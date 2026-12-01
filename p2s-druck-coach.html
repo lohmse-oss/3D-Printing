@@ -1133,6 +1133,31 @@ https://github.com/nodeca/pako/blob/main/LICENSE
     .scale-box .chip { padding: 0.25rem 0.7rem; font-size: 0.82rem; }
     .scale-box .hint strong { color: var(--text); }
 
+    /* Werkzeuge */
+    .tools { margin-bottom: 1.1rem; display: flex; flex-direction: column; gap: 0.5rem; }
+    .tools-title { font-size: 0.8rem; text-transform: uppercase; letter-spacing: 0.08em; color: var(--muted); margin: 0 0 0.1rem; }
+    .tool { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; }
+    .tool > summary { cursor: pointer; padding: 0.8rem 1.1rem; display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.2rem 0.9rem; list-style-position: inside; }
+    .tool > summary b { font-size: 0.98rem; }
+    .tool-sum { color: var(--muted); font-size: 0.84rem; }
+    .tool-body { padding: 0 1.1rem 1.1rem; }
+    .cost-inputs { display: flex; flex-wrap: wrap; gap: 1rem 1.6rem; margin-bottom: 0.9rem; }
+    .cost-inputs label { font-size: 0.82rem; color: var(--muted); display: flex; flex-direction: column; gap: 0.25rem; }
+    .unit-wrap { display: inline-flex; align-items: center; gap: 0.4rem; color: var(--muted); }
+    .unit-wrap input { width: 6.2rem; background: var(--surface-2); border: 1px solid var(--border); color: var(--text); border-radius: 7px; padding: 0.35rem 0.5rem; font: inherit; }
+    .tbl { width: 100%; border-collapse: collapse; font-size: 0.88rem; }
+    .tbl th, .tbl td { text-align: right; padding: 0.45rem 0.6rem; border-bottom: 1px solid var(--border); }
+    .tbl th:first-child, .tbl td:first-child { text-align: left; }
+    .tbl th { color: var(--muted); font-weight: 600; font-size: 0.78rem; }
+    .tbl tr.sel td { background: var(--accent-soft); }
+    .tbl .good { color: var(--ok); font-weight: 650; }
+    .tbl .bad { color: var(--warn); font-weight: 650; }
+    .tbl-scroll { overflow-x: auto; }
+    .mini-tag { display: inline-block; font-size: 0.66rem; font-weight: 700; background: var(--ok-bg); color: var(--ok); border-radius: 4px; padding: 0 0.35rem; margin-left: 0.3rem; white-space: nowrap; }
+    .tool-note { margin: 0.7rem 0 0; font-size: 0.8rem; color: var(--muted); }
+    .btn-sm { padding: 0.25rem 0.7rem; font-size: 0.8rem; }
+    .adv-act { margin-top: 0.4rem; }
+
   </style>
 </head>
 
@@ -1304,6 +1329,37 @@ https://github.com/nodeca/pako/blob/main/LICENSE
         </div>
       </section>
 
+
+      <section class="tools" id="toolsPanel">
+        <h2 class="tools-title">Werkzeuge</h2>
+        <details class="tool" id="toolCost">
+          <summary><b>Kosten &amp; Material</b><span class="tool-sum" id="costSummary"></span></summary>
+          <div class="tool-body">
+            <div class="cost-inputs">
+              <label>Spulenpreis <span class="unit-wrap"><input type="number" id="costPrice" value="20" min="1" max="500" step="0.5"><span>€/kg</span></span></label>
+              <label>Rest auf der Spule (optional) <span class="unit-wrap"><input type="number" id="costRemain" value="" min="0" max="5000" step="10" placeholder="z. B. 350"><span>g</span></span></label>
+            </div>
+            <div id="costTable"></div>
+          </div>
+        </details>
+        <details class="tool" id="toolVariants">
+          <summary><b>Varianten vergleichen</b><span class="tool-sum">alle 5 Ziele nebeneinander – Zeit, Material, Qualität</span></summary>
+          <div class="tool-body" id="variantsBody"></div>
+        </details>
+        <details class="tool" id="toolFit">
+          <summary><b>Passung &amp; Toleranz</b><span class="tool-sum" id="fitSummary">für Deckel, Steckverbindungen, Gewinde</span></summary>
+          <div class="tool-body">
+            <div class="seg" id="fitSeg">
+              <button data-value="none">Standard</button>
+              <button data-value="snap">Steck-/Deckelpassung</button>
+              <button data-value="thread">Gewinde</button>
+              <button data-value="press">Presspassung</button>
+            </div>
+            <p class="hint" id="fitHint"></p>
+          </div>
+        </details>
+      </section>
+
       <section class="panel">
         <div class="panel-header">
           <div style="display:flex;align-items:center;gap:0.6rem;">
@@ -1461,7 +1517,7 @@ https://github.com/nodeca/pako/blob/main/LICENSE
   </div>
 
   <script>
-const P2S_BUILD = {"version":"5.1.0","date":"2026-12-01","notes":[{"version":"5.1.0","date":"2026-12-01","title":"Skalieren mit Neuberechnung","items":["Größe anpassen (10–500 %, Schnellwahl, „Aufs Bett einpassen“): Bauteile werden um ihre Mitte skaliert, die Z-Unterkante bleibt auf dem Bett","Wandlinien, Deck-/Bodenschichten, Schichthöhe und Infill werden passend zur neuen Größe berechnet (Wandstärke wächst nur ~s^0,6, nie mehr als 25 % der kleinsten Kante)","Hinweise zu Aufwand (Zeit/Material), zu kleinen Details und zu Bauteilen, die nicht mehr aufs P2S-Bett passen","Neue Probleme durch die Größenänderung werden als „neu durch Größe“ markiert","Fix: Kleine Bauteile wurden vom Layout teils in die Filament-Cutter-Zone gesetzt"]},{"version":"5.0.0","date":"2026-12-01","title":"P2S Druck-Coach","items":["Neuer Name und neue, ruhige Oberfläche: ein Urteil, ein Ziel auswählen, fertig","Fünf Einsatzziele für die Heimanwendung statt Parameter-Tabellen (Alltag & Deko, Hält was aus, Passgenau, Schönste Optik, Schnell & sparsam)","Smarter Zielvorschlag aus Dateiname und Bauteilnamen","Befunde mit Vorher/Nachher-Bewertung: der Coach zeigt, was die Optimierung behebt und was offen bleibt","Empfehlungen in Klartext, nach Wichtigkeit sortiert, einzeln an- und abschaltbar","Alle Detail-Einstellungen, die vollständige Parametertabelle und das Parameter-Lexikon liegen im Experten-Bereich","Eigenständige Einzeldatei mit Versions- und Release-Info in der Fußleiste"]},{"version":"4.2.0","date":"2026-12-01","title":"Modularer Aufbau & schnelleres Laden","items":["Mesh-Auswertung im Web Worker: Laden einer 80-MB-Datei von 9 s auf unter 1 s","Exakte Bounding-Box aus allen Vertices statt Stichprobe","Quellcode in Module aufgeteilt, Single-File-Build, Unit- und E2E-Tests"]},{"version":"4.0.0","date":"2026-12-01","title":"Setup-Checker v4","items":["Audit mit Score, Optimierungs-Modus mit Zielprofilen, 2D-Bin-Packing und Parameter-Guide mit 50 Einträgen"]}]};
+const P2S_BUILD = {"version":"5.2.0","date":"2026-12-01","notes":[{"version":"5.2.0","date":"2026-12-01","title":"Kosten, Varianten & Passung","items":["Kosten & Material: Filament (g/m), Kosten und Druckzeit vorher/nachher aus dem echten Mesh-Volumen, kalibriert auf Slicer-Werte der Datei, wenn vorhanden; Spulenpreis und Restmenge mit „reicht die Spule?“","Varianten vergleichen: alle fünf Einsatzziele nebeneinander mit Zeit, Filament, Kosten und Qualitäts-Score – per Klick übernehmen","Passung & Toleranz: Steck-/Deckelpassung, Gewinde, Presspassung – empfohlenes CAD-Spiel je Material und Düse, Ausgleich für Bohrungen, Elefantenfuß und Außenwand, optionaler Schwindungsausgleich per Skalierung","Skalierung jetzt auf 0,1 % genau","Mesh-Auswertung liefert zusätzlich Volumen und Oberfläche (weiterhin im Web Worker)"]},{"version":"5.1.0","date":"2026-12-01","title":"Skalieren mit Neuberechnung","items":["Größe anpassen (10–500 %, Schnellwahl, „Aufs Bett einpassen“): Bauteile werden um ihre Mitte skaliert, die Z-Unterkante bleibt auf dem Bett","Wandlinien, Deck-/Bodenschichten, Schichthöhe und Infill werden passend zur neuen Größe berechnet (Wandstärke wächst nur ~s^0,6, nie mehr als 25 % der kleinsten Kante)","Hinweise zu Aufwand (Zeit/Material), zu kleinen Details und zu Bauteilen, die nicht mehr aufs P2S-Bett passen","Neue Probleme durch die Größenänderung werden als „neu durch Größe“ markiert","Fix: Kleine Bauteile wurden vom Layout teils in die Filament-Cutter-Zone gesetzt"]},{"version":"5.0.0","date":"2026-12-01","title":"P2S Druck-Coach","items":["Neuer Name und neue, ruhige Oberfläche: ein Urteil, ein Ziel auswählen, fertig","Fünf Einsatzziele für die Heimanwendung statt Parameter-Tabellen (Alltag & Deko, Hält was aus, Passgenau, Schönste Optik, Schnell & sparsam)","Smarter Zielvorschlag aus Dateiname und Bauteilnamen","Befunde mit Vorher/Nachher-Bewertung: der Coach zeigt, was die Optimierung behebt und was offen bleibt","Empfehlungen in Klartext, nach Wichtigkeit sortiert, einzeln an- und abschaltbar","Alle Detail-Einstellungen, die vollständige Parametertabelle und das Parameter-Lexikon liegen im Experten-Bereich","Eigenständige Einzeldatei mit Versions- und Release-Info in der Fußleiste"]},{"version":"4.2.0","date":"2026-12-01","title":"Modularer Aufbau & schnelleres Laden","items":["Mesh-Auswertung im Web Worker: Laden einer 80-MB-Datei von 9 s auf unter 1 s","Exakte Bounding-Box aus allen Vertices statt Stichprobe","Quellcode in Module aufgeteilt, Single-File-Build, Unit- und E2E-Tests"]},{"version":"4.0.0","date":"2026-12-01","title":"Setup-Checker v4","items":["Audit mit Score, Optimierungs-Modus mit Zielprofilen, 2D-Bin-Packing und Parameter-Guide mit 50 Einträgen"]}]};
   </script>
   <script>
 /*
@@ -1869,6 +1925,8 @@ function scaledObjectCopy(o, s) {
     minZ: b.minZ, maxZ: b.minZ + s * (b.maxZ - b.minZ)
   };
   c.size = { x: o.size.x * s, y: o.size.y * s, z: o.size.z * s };
+  if (o.volumeMm3) c.volumeMm3 = o.volumeMm3 * s * s * s;
+  if (o.areaMm2) c.areaMm2 = o.areaMm2 * s * s;
   c.hull = o.hull.map(pt => [grow(pt[0], cxL), grow(pt[1], cyL)]);
   const f = o.footprint;
   c.footprint = {
@@ -1927,6 +1985,62 @@ function estimateScaleEffort(scale) {
   return { material: Math.pow(scale, 2.6), time: Math.pow(scale, 2.4) };
 }
 
+// =========================================================================
+// KOSTEN/MATERIAL, PASSUNG & TOLERANZ
+// =========================================================================
+
+// Dichte (g/cm³) und typischer Schwindungsfaktor (%) je Materialkategorie
+const MATERIAL_PROPS = {
+  pla:     { density: 1.24, shrink: 0.2 },
+  pla_cf:  { density: 1.30, shrink: 0.1 },
+  petg:    { density: 1.27, shrink: 0.4 },
+  petg_cf: { density: 1.30, shrink: 0.2 },
+  abs_asa: { density: 1.05, shrink: 0.7 },
+  tpu:     { density: 1.21, shrink: 0.0 },
+  pa_cf:   { density: 1.20, shrink: 0.5 },
+  pc:      { density: 1.20, shrink: 0.7 }
+};
+const FILAMENT_AREA_MM2 = Math.PI * 1.75 * 1.75 / 4; // 1,75-mm-Filament
+
+// Grobe Verbrauchs-/Zeitschaetzung aus Mesh-Volumen und Slicer-Parametern.
+// p: { volume, area (mm³/mm²), height (mm), wallLoops, lineWidth, topLayers, bottomLayers, layerHeight,
+//      infillDensity (0..1), materialCode, speedFactor }
+function estimatePrint(p) {
+  const props = MATERIAL_PROPS[p.materialCode] || MATERIAL_PROPS.pla;
+  const mvs = (MATERIAL_THERMAL[p.materialCode] || MATERIAL_THERMAL.pla).mvs;
+  const wallT = p.wallLoops * p.lineWidth;
+  const tbT = ((p.topLayers + p.bottomLayers) / 2) * p.layerHeight;
+  const shell = Math.min(p.volume, p.area * 0.65 * wallT + p.area * 0.35 * tbT);
+  const infill = Math.max(0, p.volume - shell) * Math.max(0, Math.min(1, p.infillDensity));
+  const mm3 = shell + infill;
+  const seconds = mm3 / (0.5 * mvs * (p.speedFactor || 1)) + (p.height / p.layerHeight) * 2.5;
+  return {
+    mm3,
+    grams: (mm3 / 1000) * props.density,
+    meters: mm3 / FILAMENT_AREA_MM2 / 1000,
+    seconds
+  };
+}
+
+// Empfohlenes Spiel (mm pro Seite) fuer die Konstruktion/CAD je Passungsart, Material und Duese
+function fitClearance(mode, materialCode, nozzle) {
+  const base = { snap: 0.20, thread: 0.30, press: 0.05 }[mode];
+  if (base === undefined) return null;
+  const matF = { pla: 1, pla_cf: 1, petg: 1.15, petg_cf: 1.1, abs_asa: 1.3, tpu: 1.5, pa_cf: 1.2, pc: 1.3 }[materialCode] || 1;
+  const nozF = nozzle <= 0.2 ? 0.8 : (nozzle >= 0.8 ? 1.5 : (nozzle >= 0.6 ? 1.25 : 1));
+  return Number((Math.round((base * matF * nozF) / 0.05) * 0.05).toFixed(2));
+}
+
+// Schwindung in Prozent (fuer optionalen Massausgleich per Skalierung)
+function shrinkPercent(materialCode) {
+  return (MATERIAL_PROPS[materialCode] || MATERIAL_PROPS.pla).shrink;
+}
+
+// Determinante der linearen Teilmatrix eines 3MF-Transforms (12 Werte)
+function transformDet(m) {
+  return m[0] * (m[4] * m[8] - m[7] * m[5]) - m[3] * (m[1] * m[8] - m[7] * m[2]) + m[6] * (m[1] * m[5] - m[4] * m[2]);
+}
+
 if (typeof module !== 'undefined' && module.exports) {
   module.exports = {
     P2S_BED_X, P2S_BED_Y, P2S_MAX_Z, BAMBU_PLATE_STRIDE_X,
@@ -1935,6 +2049,7 @@ if (typeof module !== 'undefined' && module.exports) {
     parseMatrix, formatMatrix, applyTransform,
     computeConvexHull, pointToSegmentDist, segmentsIntersect, pointInPolygon, hullDistance,
     ViewerGeometry2D, evaluatePlateLayout, detectMaterialCategory, computeAuditScore,
+    MATERIAL_PROPS, estimatePrint, fitClearance, shrinkPercent, transformDet,
     scaledObjectCopy, maxFitScalePercent, computeScaledWalls, computeScaledShell, estimateScaleEffort,
     PURPOSES, computeVerdict, findingKey, annotateFindings, suggestPurpose, shortValue, friendlyParamName, paramRank
   };
@@ -1952,6 +2067,7 @@ if (typeof module !== 'undefined' && module.exports) {
  *
  * Eingabe : Uint8Array/ArrayBuffer oder String mit dem Inhalt der .model-Datei
  * Ausgabe : { objects: { [id]: { pts: Float64Array([x,y,z,...]), total: Anzahl Vertices,
+ *             volume: Volumen mm³, area: Oberflaeche mm²,
  *             comps: [{ objectid, path, transform }] } } }
  * pts enthaelt eine gleichmaessige Stichprobe (<= maxPts) PLUS die 6 Extrempunkte
  * (min/max X, Y, Z) – dadurch ist die Bounding-Box exakt, auch bei Stichprobe.
@@ -1985,6 +2101,7 @@ function scanMeshXml(input, maxPts) {
     var step = total > maxPts ? Math.ceil(total / maxPts) : 1;
 
     // 2) Alle Vertices lesen: Stichprobe + exakte Extrempunkte
+    var allV = new Float64Array(total * 3);
     var pts = [];
     var ext = [null, null, null, null, null, null]; // minX,maxX,minY,maxY,minZ,maxZ
     var vRe = /<vertex\s+x="([^"]*)"\s+y="([^"]*)"\s+z="([^"]*)"/g;
@@ -1993,6 +2110,7 @@ function scanMeshXml(input, maxPts) {
     while ((vm = vRe.exec(body)) !== null) {
       seen++;
       var x = +vm[1], y = +vm[2], z = +vm[3];
+      if (seen <= total) { allV[(seen - 1) * 3] = x; allV[(seen - 1) * 3 + 1] = y; allV[(seen - 1) * 3 + 2] = z; }
       if (i % step === 0) pts.push(x, y, z);
       if (ext[0] === null || x < ext[0][0]) ext[0] = [x, y, z];
       if (ext[1] === null || x > ext[1][0]) ext[1] = [x, y, z];
@@ -2008,6 +2126,7 @@ function scanMeshXml(input, maxPts) {
       var gRe = /<vertex\b([^>]*)>/g, gm;
       while ((gm = gRe.exec(body)) !== null) {
         var x2 = +attr(gm[1], 'x'), y2 = +attr(gm[1], 'y'), z2 = +attr(gm[1], 'z');
+        if (i < total) { allV[i * 3] = x2; allV[i * 3 + 1] = y2; allV[i * 3 + 2] = z2; }
         if (i % step === 0) pts.push(x2, y2, z2);
         if (ext[0] === null || x2 < ext[0][0]) ext[0] = [x2, y2, z2];
         if (ext[1] === null || x2 > ext[1][0]) ext[1] = [x2, y2, z2];
@@ -2020,6 +2139,28 @@ function scanMeshXml(input, maxPts) {
     }
     for (var e = 0; e < 6; e++) if (ext[e]) pts.push(ext[e][0], ext[e][1], ext[e][2]);
 
+    // 2b) Volumen (vorzeichenbehaftet) und Oberflaeche aus den Dreiecken
+    var volume = 0, area = 0;
+    var tStart = body.indexOf('<triangles');
+    if (tStart >= 0 && total > 0) {
+      var tRe = /<triangle\s+v1="(\d+)"\s+v2="(\d+)"\s+v3="(\d+)"/g, tm;
+      tRe.lastIndex = tStart;
+      while ((tm = tRe.exec(body)) !== null) {
+        var a = +tm[1] * 3, b = +tm[2] * 3, c = +tm[3] * 3;
+        if (a >= allV.length || b >= allV.length || c >= allV.length) continue;
+        var ax = allV[a], ay = allV[a + 1], az = allV[a + 2];
+        var bx = allV[b], by = allV[b + 1], bz = allV[b + 2];
+        var cx = allV[c], cy = allV[c + 1], cz = allV[c + 2];
+        var cxp = by * cz - bz * cy, cyp = bz * cx - bx * cz, czp = bx * cy - by * cx;
+        volume += ax * cxp + ay * cyp + az * czp;
+        var ux = bx - ax, uy = by - ay, uz = bz - az, vx = cx - ax, vy = cy - ay, vz = cz - az;
+        var nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
+        area += Math.sqrt(nx * nx + ny * ny + nz * nz);
+      }
+      volume = Math.abs(volume) / 6;
+      area = area / 2;
+    }
+
     // 3) Komponenten (verschachtelte Objekte, ggf. aus externer Datei)
     var comps = [];
     var cRe = /<component\b([^>]*)>/g, cm;
@@ -2030,7 +2171,7 @@ function scanMeshXml(input, maxPts) {
         transform: attr(cm[1], 'transform')
       });
     }
-    objects[id] = { pts: new Float64Array(pts), total: total, comps: comps };
+    objects[id] = { pts: new Float64Array(pts), total: total, volume: volume, area: area, comps: comps };
   }
   return { objects: objects };
 }
@@ -2599,6 +2740,8 @@ const esc = escapeHtml;
 
 let appState = {
   scalePercent: 100,
+  fitMode: 'none',
+  costPrefs: { pricePerKg: 20, remainingG: 0 },
   workPlates: [],
   scaleInfo: null,
   view: 'coach',          // 'coach' | 'guide'
@@ -3001,6 +3144,7 @@ async function handleFile(file) {
 
     errorBanner.classList.add('hidden');
     appState.scalePercent = 100;
+    appState.fitMode = 'none';
     applyPurposeSuggestion();
     runOptimization();
     appState.layoutView = 'optimized';
@@ -3160,6 +3304,21 @@ async function extractObjectVertices(zip, data, objectId, currentPath, depth = 0
   return pts;
 }
 
+async function objectMeshStats(zip, data, objectId, currentPath, depth = 0) {
+  if (!data || depth > 8) return { vol: 0, area: 0 };
+  const obj = data.objects[String(objectId)];
+  if (!obj) return { vol: 0, area: 0 };
+  let vol = obj.volume || 0, area = obj.area || 0;
+  for (const comp of obj.comps) {
+    const extPath = comp.path || currentPath;
+    const det = Math.abs(transformDet(parseMatrix(comp.transform)));
+    const sub = await objectMeshStats(zip, await loadModelData(zip, extPath), comp.objectid, extPath, depth + 1);
+    vol += sub.vol * det;
+    area += sub.area * Math.pow(det, 2 / 3);
+  }
+  return { vol, area };
+}
+
 async function parse3mfPlates(zip, rootModelXml, modelMeta, sliceInfo, settings) {
   for (const k in modelDataCache) delete modelDataCache[k];
   if (!rootModelXml) return [{ id: 1, name: 'Platte 1', objects: [], thumbnailUrl: null }];
@@ -3195,6 +3354,7 @@ async function parse3mfPlates(zip, rootModelXml, modelMeta, sliceInfo, settings)
   }
 
   const baseVertsCache = {};
+  const meshStatsCache = {};
   const resolvedPlates = [];
 
   for (const pDef of plateDefs) {
@@ -3266,6 +3426,11 @@ async function parse3mfPlates(zip, rootModelXml, modelMeta, sliceInfo, settings)
       }
 
       const hull = computeConvexHull(xyPoints);
+      if (!meshStatsCache[inst.objectId]) {
+        meshStatsCache[inst.objectId] = await objectMeshStats(zip, rootData, inst.objectId, '3D/3dmodel.model');
+      }
+      const detB = Math.abs(transformDet(buildItem.transform));
+      const meshStats = meshStatsCache[inst.objectId];
       const baseName = modelMeta.objectNames[inst.objectId] || `Objekt #${inst.objectId}`;
       const displayName = arr.length > 1 ? `${baseName} (${inst.instanceId + 1})` : baseName;
 
@@ -3288,6 +3453,8 @@ async function parse3mfPlates(zip, rootModelXml, modelMeta, sliceInfo, settings)
           y: Math.max(0.5, footMaxY - footMinY)
         },
         hull,
+        volumeMm3: meshStats.vol * detB,
+        areaMm2: meshStats.area * Math.pow(detB, 2 / 3),
         issues: [],
         severity: 'ok'
       });
@@ -3337,7 +3504,7 @@ async function parse3mfPlates(zip, rootModelXml, modelMeta, sliceInfo, settings)
 
 
 // --- MULTI-CRITERIA OPTIMIZER ---
-function runOptimization() {
+function runOptimization(dry) {
   const orig = appState.settings;
   const sf = Math.max(0.1, Math.min(5, (appState.scalePercent || 100) / 100));
   const scaled = Math.abs(sf - 1) >= 0.005;
@@ -3683,7 +3850,7 @@ function runOptimization() {
 
   // 5b. Skalierung: Wandstärke, Deckschichten, Schichthöhe & Infill an die neue Größe anpassen
   if (scaled) {
-    const pct = Math.round(sf * 100);
+    const pct = +(sf * 100).toFixed(1);
     const allObjs = appState.originalPlates.flatMap(p => p.objects);
     const minDim = allObjs.length ? arrMin(allObjs, o => Math.min(o.size.x, o.size.y, o.size.z)) : 50;
     const planned = (key, fb) => toNum(plan[key] ? plan[key].scalar : getScalarOrig(key, fb), fb);
@@ -3732,7 +3899,7 @@ function runOptimization() {
       pct, loopsFrom: baseLoops, loopsTo: loops, wallFrom, wallTo,
       biggestFrom: biggest ? dimTxt(biggest) : '', biggestTo: biggest ? dimTxt(scaledObjectCopy(biggest, sf)) : ''
     };
-    advisories.push({
+    if (Math.abs(sf - 1) >= 0.03) advisories.push({
       level: 'info', badge: 'Größe', title: `Größe ${pct} %: Aufwand grob ×${eff.time.toFixed(1)} Zeit, ×${eff.material.toFixed(1)} Material`,
       desc: `Richtwert aus der Skalierung${absTxt}. Genaue Werte liefert Bambu Studio nach dem neuen Slicen.`
     });
@@ -3748,6 +3915,37 @@ function runOptimization() {
       advisories.push({
         level: 'crit', badge: 'Größe', title: 'Passt nicht mehr aufs Druckbett',
         desc: `Maximal ${maxFitScalePercent(appState.originalPlates.flatMap(p => p.objects))} % möglich (Bauraum 256×256×256 mm). Mit „Aufs Bett einpassen“ wird das automatisch gesetzt.`
+      });
+    }
+  }
+
+  // 5c. Passung & Toleranz (Steckverbindung, Gewinde, Presspassung)
+  if (appState.fitMode !== 'none') {
+    const fm = appState.fitMode;
+    const tag = { snap: 'Steckverbindung/Deckel', thread: 'Gewinde/Schraube', press: 'Presspassung' }[fm];
+    applyRule('precise_outer_wall', '1', `Passung (${tag}): präzise Außenwand für maßhaltige Kanten.`);
+    applyRule('wall_sequence', 'inner wall/outer wall', `Passung (${tag}): erst innen, dann außen – die Außenfläche bestimmt das Maß.`);
+    applyRule('xy_hole_compensation', { snap: '0.1', thread: '0.15', press: '0.05' }[fm],
+      `Passung (${tag}): Bohrungen werden gedruckt etwas zu klein – Ausgleich.`, 'min');
+    applyRule('elefant_foot_compensation', '0.15', `Passung (${tag}): gleicht den Elefantenfuß aus, damit Bauteile plan aufeinander sitzen.`, 'min');
+    applyRule('wall_loops', '3', `Passung (${tag}): mindestens 3 Wände halten das Maß stabil.`, 'min');
+    if (fm === 'thread') {
+      applyRule('layer_height', '0.16', 'Gewinde: feine Schichten bilden die Flanken sauber ab.', 'max');
+      applyRule('outer_wall_speed', '100', 'Gewinde: langsame Außenwand für exakte Flanken.', 'max');
+    } else {
+      applyRule('outer_wall_speed', '120', `Passung (${tag}): ruhige Außenwand verbessert die Maßhaltigkeit.`, 'max');
+    }
+    const clr = fitClearance(fm, matChoice, activeNozzle);
+    advisories.push({
+      level: 'info', badge: 'Passung', title: `Empfohlenes Spiel in der Konstruktion: ${clr.toFixed(2).replace('.', ',')} mm pro Seite`,
+      desc: `Für ${tag} mit ${matChoice.toUpperCase().replace('_', '-')} und ${activeNozzle}-mm-Düse. Das Spiel gehört ins CAD-Modell – der Coach sorgt dafür, dass der Drucker die Maße trifft.`
+    });
+    const shr = shrinkPercent(matChoice);
+    if (shr >= 0.4) {
+      advisories.push({
+        level: 'info', badge: 'Passung', title: `${matChoice.toUpperCase().replace('_', '-')} schwindet ca. ${String(shr).replace('.', ',')} %`,
+        desc: 'Bei großen oder eng tolerierten Teilen hilft ein Maßausgleich durch leichtes Vergrößern.',
+        action: { type: 'apply-scale', pct: +(100 + shr).toFixed(1), label: `Auf ${(100 + shr).toFixed(1).replace('.', ',')} % skalieren` }
       });
     }
   }
@@ -3825,7 +4023,7 @@ function runOptimization() {
     { strategy, gap, allowRot, avoidAux: effectiveAvoidAux }
   );
 
-  renderLiveMetrics(effCfg, activeNozzle, matChoice);
+  if (!dry) renderLiveMetrics(effCfg, activeNozzle, matChoice);
 }
 
 function renderLiveMetrics(effCfg, nozzleMm, matCode) {
@@ -3876,6 +4074,8 @@ function cloneObjectForPacking(obj) {
     size: { ...obj.size },
     footprint: { ...obj.footprint },
     hull: obj.hull.map(p => [...p]),
+    volumeMm3: obj.volumeMm3 || 0,
+    areaMm2: obj.areaMm2 || 0,
     issues: [],
     severity: 'ok'
   };
@@ -4729,6 +4929,7 @@ function renderCoach() {
   renderFindings(annotated);
   renderRecos();
   renderScaleHint();
+  renderTools();
 }
 
 function ringClass(score) { return score >= 85 ? 'ok' : (score >= 60 ? 'warn' : 'crit'); }
@@ -4802,7 +5003,7 @@ function renderPurposeAndChoices() {
   materialPills.querySelectorAll('.chip').forEach(c => c.classList.toggle('selected', c.dataset.mat === appState.selectedMaterial));
   optMaterialExpert.value = appState.selectedMaterial;
 
-  document.querySelectorAll('.seg').forEach(seg => {
+  document.querySelectorAll('.seg[data-target]').forEach(seg => {
     const val = document.getElementById(seg.dataset.target).value;
     seg.querySelectorAll('button').forEach(b => b.classList.toggle('active', b.dataset.value === val));
   });
@@ -4881,7 +5082,7 @@ function renderRecos() {
 
   html += appState.materialAdvisories.map(adv => `<div class="finding ${adv.level}">
       <span class="ico">${adv.level === 'crit' || adv.level === 'warn' ? '!' : 'i'}</span>
-      <div><div class="finding-title">${esc(adv.title)}</div><p class="finding-desc">${esc(adv.desc)}</p></div><span></span></div>`).join('');
+      <div><div class="finding-title">${esc(adv.title)}</div><p class="finding-desc">${esc(adv.desc)}</p>${adv.action ? `<button class="btn btn-secondary btn-sm adv-act" data-act="${esc(adv.action.type)}" data-pct="${esc(String(adv.action.pct))}">${esc(adv.action.label)}</button>` : ''}</div><span></span></div>`).join('');
 
   if (diffs.length === 0) {
     html += '<div class="empty-ok">✓ Die Slicer-Einstellungen passen bereits zu deinem Ziel.</div>';
@@ -4910,7 +5111,7 @@ const scaleHint = document.getElementById('scaleHint');
 let scaleTimer = null;
 
 function setScale(pct, immediate) {
-  pct = Math.max(10, Math.min(500, Math.round(Number(pct) || 100)));
+  pct = Math.max(10, Math.min(500, Math.round((Number(pct) || 100) * 10) / 10));
   appState.scalePercent = pct;
   scaleRange.value = Math.min(300, Math.max(20, pct));
   scalePercent.value = pct;
@@ -4968,10 +5169,12 @@ document.addEventListener('click', (e) => {
   else if (a === 'findings-less') appState.showAllFindings = false;
   else if (a === 'recos-more') appState.showAllRecos = true;
   else if (a === 'recos-less') appState.showAllRecos = false;
+  else if (a === 'pick-profile') { appState.selectedProfile = act.dataset.profile; recomputeAndRefresh(); return; }
+  else if (a === 'apply-scale') { setScale(Number(act.dataset.pct), true); return; }
   else return;
   renderCoach();
 });
-document.querySelectorAll('.seg').forEach(seg => {
+document.querySelectorAll('.seg[data-target]').forEach(seg => {
   seg.addEventListener('click', (e) => {
     const btn = e.target.closest('button');
     if (!btn) return;
@@ -4979,6 +5182,207 @@ document.querySelectorAll('.seg').forEach(seg => {
     sel.value = btn.dataset.value;
     sel.dispatchEvent(new Event('change'));
   });
+});
+
+// =========================================================================
+// WERKZEUGE: Kosten & Material, Varianten-Vergleich, Passung & Toleranz
+// =========================================================================
+const costPrice = document.getElementById('costPrice');
+const costRemain = document.getElementById('costRemain');
+const costTable = document.getElementById('costTable');
+const costSummary = document.getElementById('costSummary');
+const variantsBody = document.getElementById('variantsBody');
+const toolVariants = document.getElementById('toolVariants');
+const toolCost = document.getElementById('toolCost');
+const fitSeg = document.getElementById('fitSeg');
+const fitHint = document.getElementById('fitHint');
+const fitSummary = document.getElementById('fitSummary');
+
+const fmtEuro = (n) => n.toFixed(2).replace('.', ',') + ' €';
+const fmtG = (n) => (n >= 100 ? n.toFixed(0) : n.toFixed(1)).replace('.', ',') + ' g';
+const fmtM = (n) => (n >= 100 ? n.toFixed(0) : n.toFixed(1)).replace('.', ',') + ' m';
+
+// Persistente Komfort-Einstellungen (Spulenpreis/Rest) – nur lokal im Browser
+try {
+  const saved = JSON.parse(localStorage.getItem('p2s-druck-coach.prefs') || '{}');
+  if (saved.pricePerKg > 0) appState.costPrefs.pricePerKg = saved.pricePerKg;
+  if (saved.remainingG > 0) appState.costPrefs.remainingG = saved.remainingG;
+} catch (_) { /* Speicher nicht verfügbar */ }
+costPrice.value = appState.costPrefs.pricePerKg;
+costRemain.value = appState.costPrefs.remainingG || '';
+function savePrefs() {
+  try { localStorage.setItem('p2s-druck-coach.prefs', JSON.stringify(appState.costPrefs)); } catch (_) { /* ignorieren */ }
+}
+
+function currentMaterialCode(cfgOriginal) {
+  return appState.selectedMaterial === 'auto' ? detectMaterialCategory(cfgOriginal).code : appState.selectedMaterial;
+}
+
+// Verbrauch/Zeit fuer einen Plattensatz aus Mesh-Volumen und Slicer-Parametern
+function estimateState(cfg, plates, profile, matCode) {
+  const nozzle = toNum(asArray(getVal(cfg, 'nozzle_diameter'))[0], 0.4);
+  const lw = toNum(asArray(getVal(cfg, 'line_width'))[0], +(nozzle * 1.05).toFixed(2));
+  const wallLoops = toNum(getVal(cfg, 'wall_loops'), 2);
+  const top = toNum(getVal(cfg, 'top_shell_layers'), 5);
+  const bot = toNum(getVal(cfg, 'bottom_shell_layers'), 4);
+  const lh = toNum(asArray(getVal(cfg, 'layer_height'))[0], 0.2);
+  const dens = toNum(getVal(cfg, 'sparse_infill_density'), 15) / 100;
+  const speedFactor = { quality: 0.75, speed: 1.35, strength: 0.9, stiffness: 0.9, balanced: 1 }[profile] || 1;
+  let any = false;
+  const per = plates.map(pl => {
+    let grams = 0, meters = 0, sec = 0, maxLayers = 0;
+    pl.objects.forEach(o => {
+      if (!o.volumeMm3) return;
+      any = true;
+      const e = estimatePrint({ volume: o.volumeMm3, area: o.areaMm2 || o.volumeMm3 / 5, height: o.size.z, wallLoops, lineWidth: lw,
+        topLayers: top, bottomLayers: bot, layerHeight: lh, infillDensity: dens, materialCode: matCode, speedFactor });
+      const layers = o.size.z / lh;
+      grams += e.grams; meters += e.meters; sec += e.seconds - layers * 2.5; maxLayers = Math.max(maxLayers, layers);
+    });
+    return { grams, meters, seconds: sec + maxLayers * 2.5 };
+  });
+  const total = per.reduce((a, p) => ({ grams: a.grams + p.grams, meters: a.meters + p.meters, seconds: a.seconds + p.seconds }), { grams: 0, meters: 0, seconds: 0 });
+  return { any, per, total };
+}
+
+// Kalibrierung auf die echten Slicer-Werte der Originaldatei (falls vorhanden)
+function slicerCalibration(estOrig) {
+  const sl = appState.originalPlates.map(p => p.slice).filter(Boolean);
+  if (!sl.length || sl.length !== appState.originalPlates.filter(p => p.objects.length).length) return { g: 1, t: 1, real: null };
+  const w = sl.reduce((a, s) => a + (s.weightG || 0), 0);
+  const t = sl.reduce((a, s) => a + (s.predictionSec || 0), 0);
+  return {
+    g: w > 0 && estOrig.total.grams > 0 ? w / estOrig.total.grams : 1,
+    t: t > 0 && estOrig.total.seconds > 0 ? t / estOrig.total.seconds : 1,
+    real: { grams: w, seconds: t }
+  };
+}
+
+function renderCostTool() {
+  const mat = currentMaterialCode(appState.settings);
+  const estO = estimateState(appState.settings, appState.originalPlates, 'balanced', mat);
+  if (!estO.any) {
+    costSummary.textContent = 'keine Mesh-Daten in dieser Datei';
+    costTable.innerHTML = '<p class="tool-note">Für diese Datei liegen keine Bauteil-Meshes vor (z. B. reine .json-Einstellungen) – eine Schätzung ist nicht möglich.</p>';
+    return;
+  }
+  const cal = slicerCalibration(estO);
+  const estN = estimateState(buildEffectiveSettings(), appState.optimizedPlates.length ? appState.optimizedPlates : appState.originalPlates, appState.selectedProfile, mat);
+  const price = appState.costPrefs.pricePerKg;
+  const rem = appState.costPrefs.remainingG;
+  const o = { g: estO.total.grams * cal.g, m: estO.total.meters * cal.g, s: estO.total.seconds * cal.t };
+  const n = { g: estN.total.grams * cal.g, m: estN.total.meters * cal.g, s: estN.total.seconds * cal.t };
+  const row = (label, a, b, fmt, lowerIsBetter) => {
+    const d = b - a;
+    const rel = a > 0 ? (d / a) * 100 : 0;
+    const cls = Math.abs(rel) < 1 ? '' : ((d < 0) === lowerIsBetter ? 'good' : 'bad');
+    return `<tr><td>${label}</td><td>${fmt(a)}</td><td>${fmt(b)}</td><td class="${cls}">${Math.abs(rel) < 1 ? '±0 %' : (rel > 0 ? '+' : '−') + Math.abs(rel).toFixed(0) + ' %'}</td></tr>`;
+  };
+  const perPlate = estN.per.length > 1
+    ? `<p class="tool-note">Pro Platte (nachher): ${estN.per.map((p, i) => `Platte ${i + 1}: ${fmtG(p.grams * cal.g)} · ${formatDuration(p.seconds * cal.t)}`).join(' &nbsp;|&nbsp; ')}</p>` : '';
+  let spool = '';
+  if (rem > 0) {
+    spool = n.g <= rem
+      ? `<p class="tool-note"><span class="good">✓ Die Restmenge reicht</span> – ${fmtG(rem)} auf der Spule, Bedarf ${fmtG(n.g)} (Reserve ${fmtG(rem - n.g)}).</p>`
+      : `<p class="tool-note"><span class="bad">⚠ Die Restmenge reicht nicht</span> – es fehlen ca. ${fmtG(n.g - rem)}. Neue Spule einplanen oder Infill reduzieren.</p>`;
+  }
+  const basis = cal.real
+    ? 'Basis: Slicer-Werte deiner Datei, umgerechnet auf die optimierten Einstellungen.'
+    : 'Basis: Schätzung aus dem Bauteilvolumen (keine Slicer-Werte in der Datei) – Richtwert, Abweichung ca. ±25 %.';
+  costTable.innerHTML = `<div class="tbl-scroll"><table class="tbl">
+    <thead><tr><th></th><th>Vorher</th><th>Nachher</th><th>Änderung</th></tr></thead><tbody>
+    ${row('Filament', o.g, n.g, fmtG, true)}
+    ${row('Länge (1,75 mm)', o.m, n.m, fmtM, true)}
+    ${row(`Kosten (${price.toFixed(2).replace('.', ',')} €/kg)`, o.g / 1000 * price, n.g / 1000 * price, fmtEuro, true)}
+    ${row('Druckzeit', o.s, n.s, formatDuration, true)}
+    </tbody></table></div>${perPlate}${spool}<p class="tool-note">${basis} Stützen, Brim, Purge und Wechsel sind nicht enthalten.</p>`;
+  costSummary.textContent = `nachher ca. ${fmtG(n.g)} · ${formatDuration(n.s)} · ${fmtEuro(n.g / 1000 * price)}`;
+}
+
+// --- Varianten-Vergleich ---
+const VARIANT_ORDER = ['balanced', 'strength', 'stiffness', 'quality', 'speed'];
+function evaluateVariant(profile) {
+  const snap = { profile: appState.selectedProfile, diffs: appState.paramDiffs, adv: appState.materialAdvisories,
+    opt: appState.optimizedPlates, work: appState.workPlates, si: appState.scaleInfo };
+  try {
+    appState.selectedProfile = profile;
+    runOptimization(true);
+    const cfg = buildEffectiveSettings();
+    const plates = appState.optimizedPlates;
+    const score = computeAuditScore(collectFindings(plates, cfg));
+    const mat = currentMaterialCode(appState.settings);
+    return { profile, cfg, score, est: estimateState(cfg, plates, profile, mat), changes: appState.paramDiffs.length };
+  } finally {
+    appState.selectedProfile = snap.profile; appState.paramDiffs = snap.diffs; appState.materialAdvisories = snap.adv;
+    appState.optimizedPlates = snap.opt; appState.workPlates = snap.work; appState.scaleInfo = snap.si;
+  }
+}
+
+function renderVariants() {
+  if (!toolVariants.open) return;
+  const mat = currentMaterialCode(appState.settings);
+  const cal = slicerCalibration(estimateState(appState.settings, appState.originalPlates, 'balanced', mat));
+  const vars = VARIANT_ORDER.map(evaluateVariant);
+  const hasEst = vars[0].est.any;
+  const minT = Math.min(...vars.map(v => v.est.total.seconds));
+  const minG = Math.min(...vars.map(v => v.est.total.grams));
+  const maxS = Math.max(...vars.map(v => v.score.score));
+  const scoreTie = vars.every(v => v.score.score === maxS);
+  const tTie = vars.every(v => v.est.total.seconds === minT);
+  const gTie = vars.every(v => v.est.total.grams === minG);
+  const price = appState.costPrefs.pricePerKg;
+  variantsBody.innerHTML = `<div class="tbl-scroll"><table class="tbl">
+    <thead><tr><th>Ziel</th><th>Wände / Infill / Schicht</th>${hasEst ? '<th>Zeit</th><th>Filament</th><th>Kosten</th>' : ''}<th>Qualität</th><th></th></tr></thead><tbody>
+    ${vars.map(v => {
+      const c = v.cfg;
+      const feat = `${toNum(getVal(c, 'wall_loops'), 2)} / ${toNum(getVal(c, 'sparse_infill_density'), 15)} % / ${asArray(getVal(c, 'layer_height'))[0] || '?'} mm`;
+      const t = v.est.total.seconds * cal.t, g = v.est.total.grams * cal.g;
+      const sel = v.profile === appState.selectedProfile;
+      return `<tr class="${sel ? 'sel' : ''}"><td><b>${esc(PURPOSES[v.profile].label)}</b></td><td>${esc(feat)}</td>
+        ${hasEst ? `<td>${formatDuration(t)}${!tTie && v.est.total.seconds === minT ? '<span class="mini-tag">schnellste</span>' : ''}</td>
+        <td>${fmtG(g)}${!gTie && v.est.total.grams === minG ? '<span class="mini-tag">sparsamste</span>' : ''}</td><td>${fmtEuro(g / 1000 * price)}</td>` : ''}
+        <td>${v.score.score}/100${!scoreTie && v.score.score === maxS ? '<span class="mini-tag">beste</span>' : ''}</td>
+        <td>${sel ? '✓ gewählt' : `<button class="btn btn-secondary btn-sm" data-act="pick-profile" data-profile="${v.profile}">Wählen</button>`}</td></tr>`;
+    }).join('')}</tbody></table></div>
+    <p class="tool-note">Gleiche Datei, gleiches Material – nur das Ziel wechselt. Zeit und Filament sind ${cal.real ? 'auf deine Slicer-Werte kalibriert' : 'Schätzwerte aus dem Bauteilvolumen'}; „Qualität“ ist der Prüf-Score nach der Optimierung.</p>`;
+}
+
+// --- Passung & Toleranz ---
+function renderFitTool() {
+  fitSeg.querySelectorAll('button').forEach(b => b.classList.toggle('active', b.dataset.value === appState.fitMode));
+  const mat = currentMaterialCode(appState.settings);
+  const nozzle = toNum(asArray(getVal(buildEffectiveSettings(), 'nozzle_diameter'))[0], 0.4);
+  const clr = fitClearance(appState.fitMode, mat, nozzle);
+  const label = { none: '', snap: 'Steck-/Deckelpassung', thread: 'Gewinde', press: 'Presspassung' }[appState.fitMode];
+  if (clr === null) {
+    fitSummary.textContent = 'für Deckel, Steckverbindungen, Gewinde';
+    fitHint.textContent = 'Wähle eine Passungsart: Der Coach gleicht dann Bohrungen, Elefantenfuß und Außenwand für maßhaltigen Druck aus und nennt dir das passende Spiel für deine Konstruktion.';
+  } else {
+    fitSummary.textContent = `${label} · Spiel ${clr.toFixed(2).replace('.', ',')} mm pro Seite`;
+    fitHint.innerHTML = `<strong>${esc(label)}:</strong> Plane im CAD ca. <strong>${clr.toFixed(2).replace('.', ',')} mm Spiel pro Seite</strong> ein (${esc(mat.toUpperCase().replace('_', '-'))}, ${nozzle}-mm-Düse). Der Coach aktiviert präzise Außenwand, Bohrungs- und Elefantenfuß-Ausgleich – Details unter „Das würde ich ändern“.`;
+  }
+}
+
+function renderTools() {
+  renderCostTool();
+  renderVariants();
+  renderFitTool();
+}
+
+costPrice.addEventListener('change', () => {
+  const v = parseFloat(costPrice.value);
+  if (v > 0) { appState.costPrefs.pricePerKg = v; savePrefs(); renderCostTool(); renderVariants(); }
+});
+costRemain.addEventListener('change', () => {
+  appState.costPrefs.remainingG = Math.max(0, parseFloat(costRemain.value) || 0);
+  savePrefs(); renderCostTool();
+});
+toolVariants.addEventListener('toggle', () => { if (appState.fileName) renderVariants(); });
+fitSeg.addEventListener('click', (e) => {
+  const b = e.target.closest('button');
+  if (!b) return;
+  appState.fitMode = b.dataset.value;
+  recomputeAndRefresh();
 });
 
 // --- Footer & Release-Notes ---

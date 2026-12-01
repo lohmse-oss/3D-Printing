@@ -181,6 +181,37 @@
         </div>
       </section>
 
+
+      <section class="tools" id="toolsPanel">
+        <h2 class="tools-title">Werkzeuge</h2>
+        <details class="tool" id="toolCost">
+          <summary><b>Kosten &amp; Material</b><span class="tool-sum" id="costSummary"></span></summary>
+          <div class="tool-body">
+            <div class="cost-inputs">
+              <label>Spulenpreis <span class="unit-wrap"><input type="number" id="costPrice" value="20" min="1" max="500" step="0.5"><span>€/kg</span></span></label>
+              <label>Rest auf der Spule (optional) <span class="unit-wrap"><input type="number" id="costRemain" value="" min="0" max="5000" step="10" placeholder="z. B. 350"><span>g</span></span></label>
+            </div>
+            <div id="costTable"></div>
+          </div>
+        </details>
+        <details class="tool" id="toolVariants">
+          <summary><b>Varianten vergleichen</b><span class="tool-sum">alle 5 Ziele nebeneinander – Zeit, Material, Qualität</span></summary>
+          <div class="tool-body" id="variantsBody"></div>
+        </details>
+        <details class="tool" id="toolFit">
+          <summary><b>Passung &amp; Toleranz</b><span class="tool-sum" id="fitSummary">für Deckel, Steckverbindungen, Gewinde</span></summary>
+          <div class="tool-body">
+            <div class="seg" id="fitSeg">
+              <button data-value="none">Standard</button>
+              <button data-value="snap">Steck-/Deckelpassung</button>
+              <button data-value="thread">Gewinde</button>
+              <button data-value="press">Presspassung</button>
+            </div>
+            <p class="hint" id="fitHint"></p>
+          </div>
+        </details>
+      </section>
+
       <section class="panel">
         <div class="panel-header">
           <div style="display:flex;align-items:center;gap:0.6rem;">

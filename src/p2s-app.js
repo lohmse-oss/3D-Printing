@@ -47,6 +47,8 @@ const esc = escapeHtml;
 
 let appState = {
   scalePercent: 100,
+  fitMode: 'none',
+  costPrefs: { pricePerKg: 20, remainingG: 0 },
   workPlates: [],
   scaleInfo: null,
   view: 'coach',          // 'coach' | 'guide'
@@ -449,6 +451,7 @@ async function handleFile(file) {
 
     errorBanner.classList.add('hidden');
     appState.scalePercent = 100;
+    appState.fitMode = 'none';
     applyPurposeSuggestion();
     runOptimization();
     appState.layoutView = 'optimized';
@@ -608,6 +611,21 @@ async function extractObjectVertices(zip, data, objectId, currentPath, depth = 0
   return pts;
 }
 
+async function objectMeshStats(zip, data, objectId, currentPath, depth = 0) {
+  if (!data || depth > 8) return { vol: 0, area: 0 };
+  const obj = data.objects[String(objectId)];
+  if (!obj) return { vol: 0, area: 0 };
+  let vol = obj.volume || 0, area = obj.area || 0;
+  for (const comp of obj.comps) {
+    const extPath = comp.path || currentPath;
+    const det = Math.abs(transformDet(parseMatrix(comp.transform)));
+    const sub = await objectMeshStats(zip, await loadModelData(zip, extPath), comp.objectid, extPath, depth + 1);
+    vol += sub.vol * det;
+    area += sub.area * Math.pow(det, 2 / 3);
+  }
+  return { vol, area };
+}
+
 async function parse3mfPlates(zip, rootModelXml, modelMeta, sliceInfo, settings) {
   for (const k in modelDataCache) delete modelDataCache[k];
   if (!rootModelXml) return [{ id: 1, name: 'Platte 1', objects: [], thumbnailUrl: null }];
@@ -643,6 +661,7 @@ async function parse3mfPlates(zip, rootModelXml, modelMeta, sliceInfo, settings)
   }
 
   const baseVertsCache = {};
+  const meshStatsCache = {};
   const resolvedPlates = [];
 
   for (const pDef of plateDefs) {
@@ -714,6 +733,11 @@ async function parse3mfPlates(zip, rootModelXml, modelMeta, sliceInfo, settings)
       }
 
       const hull = computeConvexHull(xyPoints);
+      if (!meshStatsCache[inst.objectId]) {
+        meshStatsCache[inst.objectId] = await objectMeshStats(zip, rootData, inst.objectId, '3D/3dmodel.model');
+      }
+      const detB = Math.abs(transformDet(buildItem.transform));
+      const meshStats = meshStatsCache[inst.objectId];
       const baseName = modelMeta.objectNames[inst.objectId] || `Objekt #${inst.objectId}`;
       const displayName = arr.length > 1 ? `${baseName} (${inst.instanceId + 1})` : baseName;
 
@@ -736,6 +760,8 @@ async function parse3mfPlates(zip, rootModelXml, modelMeta, sliceInfo, settings)
           y: Math.max(0.5, footMaxY - footMinY)
         },
         hull,
+        volumeMm3: meshStats.vol * detB,
+        areaMm2: meshStats.area * Math.pow(detB, 2 / 3),
         issues: [],
         severity: 'ok'
       });
@@ -785,7 +811,7 @@ async function parse3mfPlates(zip, rootModelXml, modelMeta, sliceInfo, settings)
 
 
 // --- MULTI-CRITERIA OPTIMIZER ---
-function runOptimization() {
+function runOptimization(dry) {
   const orig = appState.settings;
   const sf = Math.max(0.1, Math.min(5, (appState.scalePercent || 100) / 100));
   const scaled = Math.abs(sf - 1) >= 0.005;
@@ -1131,7 +1157,7 @@ function runOptimization() {
 
   // 5b. Skalierung: Wandstärke, Deckschichten, Schichthöhe & Infill an die neue Größe anpassen
   if (scaled) {
-    const pct = Math.round(sf * 100);
+    const pct = +(sf * 100).toFixed(1);
     const allObjs = appState.originalPlates.flatMap(p => p.objects);
     const minDim = allObjs.length ? arrMin(allObjs, o => Math.min(o.size.x, o.size.y, o.size.z)) : 50;
     const planned = (key, fb) => toNum(plan[key] ? plan[key].scalar : getScalarOrig(key, fb), fb);
@@ -1180,7 +1206,7 @@ function runOptimization() {
       pct, loopsFrom: baseLoops, loopsTo: loops, wallFrom, wallTo,
       biggestFrom: biggest ? dimTxt(biggest) : '', biggestTo: biggest ? dimTxt(scaledObjectCopy(biggest, sf)) : ''
     };
-    advisories.push({
+    if (Math.abs(sf - 1) >= 0.03) advisories.push({
       level: 'info', badge: 'Größe', title: `Größe ${pct} %: Aufwand grob ×${eff.time.toFixed(1)} Zeit, ×${eff.material.toFixed(1)} Material`,
       desc: `Richtwert aus der Skalierung${absTxt}. Genaue Werte liefert Bambu Studio nach dem neuen Slicen.`
     });
@@ -1196,6 +1222,37 @@ function runOptimization() {
       advisories.push({
         level: 'crit', badge: 'Größe', title: 'Passt nicht mehr aufs Druckbett',
         desc: `Maximal ${maxFitScalePercent(appState.originalPlates.flatMap(p => p.objects))} % möglich (Bauraum 256×256×256 mm). Mit „Aufs Bett einpassen“ wird das automatisch gesetzt.`
+      });
+    }
+  }
+
+  // 5c. Passung & Toleranz (Steckverbindung, Gewinde, Presspassung)
+  if (appState.fitMode !== 'none') {
+    const fm = appState.fitMode;
+    const tag = { snap: 'Steckverbindung/Deckel', thread: 'Gewinde/Schraube', press: 'Presspassung' }[fm];
+    applyRule('precise_outer_wall', '1', `Passung (${tag}): präzise Außenwand für maßhaltige Kanten.`);
+    applyRule('wall_sequence', 'inner wall/outer wall', `Passung (${tag}): erst innen, dann außen – die Außenfläche bestimmt das Maß.`);
+    applyRule('xy_hole_compensation', { snap: '0.1', thread: '0.15', press: '0.05' }[fm],
+      `Passung (${tag}): Bohrungen werden gedruckt etwas zu klein – Ausgleich.`, 'min');
+    applyRule('elefant_foot_compensation', '0.15', `Passung (${tag}): gleicht den Elefantenfuß aus, damit Bauteile plan aufeinander sitzen.`, 'min');
+    applyRule('wall_loops', '3', `Passung (${tag}): mindestens 3 Wände halten das Maß stabil.`, 'min');
+    if (fm === 'thread') {
+      applyRule('layer_height', '0.16', 'Gewinde: feine Schichten bilden die Flanken sauber ab.', 'max');
+      applyRule('outer_wall_speed', '100', 'Gewinde: langsame Außenwand für exakte Flanken.', 'max');
+    } else {
+      applyRule('outer_wall_speed', '120', `Passung (${tag}): ruhige Außenwand verbessert die Maßhaltigkeit.`, 'max');
+    }
+    const clr = fitClearance(fm, matChoice, activeNozzle);
+    advisories.push({
+      level: 'info', badge: 'Passung', title: `Empfohlenes Spiel in der Konstruktion: ${clr.toFixed(2).replace('.', ',')} mm pro Seite`,
+      desc: `Für ${tag} mit ${matChoice.toUpperCase().replace('_', '-')} und ${activeNozzle}-mm-Düse. Das Spiel gehört ins CAD-Modell – der Coach sorgt dafür, dass der Drucker die Maße trifft.`
+    });
+    const shr = shrinkPercent(matChoice);
+    if (shr >= 0.4) {
+      advisories.push({
+        level: 'info', badge: 'Passung', title: `${matChoice.toUpperCase().replace('_', '-')} schwindet ca. ${String(shr).replace('.', ',')} %`,
+        desc: 'Bei großen oder eng tolerierten Teilen hilft ein Maßausgleich durch leichtes Vergrößern.',
+        action: { type: 'apply-scale', pct: +(100 + shr).toFixed(1), label: `Auf ${(100 + shr).toFixed(1).replace('.', ',')} % skalieren` }
       });
     }
   }
@@ -1273,7 +1330,7 @@ function runOptimization() {
     { strategy, gap, allowRot, avoidAux: effectiveAvoidAux }
   );
 
-  renderLiveMetrics(effCfg, activeNozzle, matChoice);
+  if (!dry) renderLiveMetrics(effCfg, activeNozzle, matChoice);
 }
 
 function renderLiveMetrics(effCfg, nozzleMm, matCode) {
@@ -1324,6 +1381,8 @@ function cloneObjectForPacking(obj) {
     size: { ...obj.size },
     footprint: { ...obj.footprint },
     hull: obj.hull.map(p => [...p]),
+    volumeMm3: obj.volumeMm3 || 0,
+    areaMm2: obj.areaMm2 || 0,
     issues: [],
     severity: 'ok'
   };

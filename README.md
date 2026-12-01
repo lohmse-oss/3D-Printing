@@ -22,6 +22,14 @@ Der Coach zeigt oben ein **Gesamturteil mit Score vorher → nachher**, darunter
 Alle Detail-Einstellungen, die vollständige Parametertabelle und das **Parameter-Lexikon** (50 erklärte Parameter) liegen im
 zugeklappten *Experten-Bereich* bzw. hinter dem Button im Kopf.
 
+## Werkzeuge (unter dem Ergebnis, zugeklappt)
+
+- **Kosten & Material:** Filament (g/m), Kosten und Druckzeit vorher/nachher – aus dem echten Mesh-Volumen, kalibriert auf Slicer-Werte
+  der Datei (falls vorhanden); Spulenpreis/Restmenge werden lokal im Browser gemerkt
+- **Varianten vergleichen:** alle fünf Einsatzziele nebeneinander (Zeit, Filament, Kosten, Qualität) – per Klick übernehmen
+- **Passung & Toleranz:** Steck-/Deckelpassung, Gewinde, Presspassung – empfohlenes CAD-Spiel je Material/Düse, Ausgleich für Bohrungen,
+  Elefantenfuß und Außenwand, optionaler Schwindungsausgleich per Skalierung
+
 ## Was die Intelligenz im Tool macht
 
 - Layout-Prüfung: Cutter-/Purge-/Aux-Lüfter-Zonen, Kollisionen, Kippgefahr, Überstand; 2D-Bin-Packing mit Hüllenprüfung

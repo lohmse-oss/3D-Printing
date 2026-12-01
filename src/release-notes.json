@@ -1,5 +1,17 @@
 [
   {
+    "version": "5.2.0",
+    "date": "2026-12-01",
+    "title": "Kosten, Varianten & Passung",
+    "items": [
+      "Kosten & Material: Filament (g/m), Kosten und Druckzeit vorher/nachher aus dem echten Mesh-Volumen, kalibriert auf Slicer-Werte der Datei, wenn vorhanden; Spulenpreis und Restmenge mit „reicht die Spule?“",
+      "Varianten vergleichen: alle fünf Einsatzziele nebeneinander mit Zeit, Filament, Kosten und Qualitäts-Score – per Klick übernehmen",
+      "Passung & Toleranz: Steck-/Deckelpassung, Gewinde, Presspassung – empfohlenes CAD-Spiel je Material und Düse, Ausgleich für Bohrungen, Elefantenfuß und Außenwand, optionaler Schwindungsausgleich per Skalierung",
+      "Skalierung jetzt auf 0,1 % genau",
+      "Mesh-Auswertung liefert zusätzlich Volumen und Oberfläche (weiterhin im Web Worker)"
+    ]
+  },
+  {
     "version": "5.1.0",
     "date": "2026-12-01",
     "title": "Skalieren mit Neuberechnung",

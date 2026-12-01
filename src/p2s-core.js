@@ -403,6 +403,8 @@ function scaledObjectCopy(o, s) {
     minZ: b.minZ, maxZ: b.minZ + s * (b.maxZ - b.minZ)
   };
   c.size = { x: o.size.x * s, y: o.size.y * s, z: o.size.z * s };
+  if (o.volumeMm3) c.volumeMm3 = o.volumeMm3 * s * s * s;
+  if (o.areaMm2) c.areaMm2 = o.areaMm2 * s * s;
   c.hull = o.hull.map(pt => [grow(pt[0], cxL), grow(pt[1], cyL)]);
   const f = o.footprint;
   c.footprint = {
@@ -461,6 +463,62 @@ function estimateScaleEffort(scale) {
   return { material: Math.pow(scale, 2.6), time: Math.pow(scale, 2.4) };
 }
 
+// =========================================================================
+// KOSTEN/MATERIAL, PASSUNG & TOLERANZ
+// =========================================================================
+
+// Dichte (g/cm³) und typischer Schwindungsfaktor (%) je Materialkategorie
+const MATERIAL_PROPS = {
+  pla:     { density: 1.24, shrink: 0.2 },
+  pla_cf:  { density: 1.30, shrink: 0.1 },
+  petg:    { density: 1.27, shrink: 0.4 },
+  petg_cf: { density: 1.30, shrink: 0.2 },
+  abs_asa: { density: 1.05, shrink: 0.7 },
+  tpu:     { density: 1.21, shrink: 0.0 },
+  pa_cf:   { density: 1.20, shrink: 0.5 },
+  pc:      { density: 1.20, shrink: 0.7 }
+};
+const FILAMENT_AREA_MM2 = Math.PI * 1.75 * 1.75 / 4; // 1,75-mm-Filament
+
+// Grobe Verbrauchs-/Zeitschaetzung aus Mesh-Volumen und Slicer-Parametern.
+// p: { volume, area (mm³/mm²), height (mm), wallLoops, lineWidth, topLayers, bottomLayers, layerHeight,
+//      infillDensity (0..1), materialCode, speedFactor }
+function estimatePrint(p) {
+  const props = MATERIAL_PROPS[p.materialCode] || MATERIAL_PROPS.pla;
+  const mvs = (MATERIAL_THERMAL[p.materialCode] || MATERIAL_THERMAL.pla).mvs;
+  const wallT = p.wallLoops * p.lineWidth;
+  const tbT = ((p.topLayers + p.bottomLayers) / 2) * p.layerHeight;
+  const shell = Math.min(p.volume, p.area * 0.65 * wallT + p.area * 0.35 * tbT);
+  const infill = Math.max(0, p.volume - shell) * Math.max(0, Math.min(1, p.infillDensity));
+  const mm3 = shell + infill;
+  const seconds = mm3 / (0.5 * mvs * (p.speedFactor || 1)) + (p.height / p.layerHeight) * 2.5;
+  return {
+    mm3,
+    grams: (mm3 / 1000) * props.density,
+    meters: mm3 / FILAMENT_AREA_MM2 / 1000,
+    seconds
+  };
+}
+
+// Empfohlenes Spiel (mm pro Seite) fuer die Konstruktion/CAD je Passungsart, Material und Duese
+function fitClearance(mode, materialCode, nozzle) {
+  const base = { snap: 0.20, thread: 0.30, press: 0.05 }[mode];
+  if (base === undefined) return null;
+  const matF = { pla: 1, pla_cf: 1, petg: 1.15, petg_cf: 1.1, abs_asa: 1.3, tpu: 1.5, pa_cf: 1.2, pc: 1.3 }[materialCode] || 1;
+  const nozF = nozzle <= 0.2 ? 0.8 : (nozzle >= 0.8 ? 1.5 : (nozzle >= 0.6 ? 1.25 : 1));
+  return Number((Math.round((base * matF * nozF) / 0.05) * 0.05).toFixed(2));
+}
+
+// Schwindung in Prozent (fuer optionalen Massausgleich per Skalierung)
+function shrinkPercent(materialCode) {
+  return (MATERIAL_PROPS[materialCode] || MATERIAL_PROPS.pla).shrink;
+}
+
+// Determinante der linearen Teilmatrix eines 3MF-Transforms (12 Werte)
+function transformDet(m) {
+  return m[0] * (m[4] * m[8] - m[7] * m[5]) - m[3] * (m[1] * m[8] - m[7] * m[2]) + m[6] * (m[1] * m[5] - m[4] * m[2]);
+}
+
 if (typeof module !== 'undefined' && module.exports) {
   module.exports = {
     P2S_BED_X, P2S_BED_Y, P2S_MAX_Z, BAMBU_PLATE_STRIDE_X,
@@ -469,6 +527,7 @@ if (typeof module !== 'undefined' && module.exports) {
     parseMatrix, formatMatrix, applyTransform,
     computeConvexHull, pointToSegmentDist, segmentsIntersect, pointInPolygon, hullDistance,
     ViewerGeometry2D, evaluatePlateLayout, detectMaterialCategory, computeAuditScore,
+    MATERIAL_PROPS, estimatePrint, fitClearance, shrinkPercent, transformDet,
     scaledObjectCopy, maxFitScalePercent, computeScaledWalls, computeScaledShell, estimateScaleEffort,
     PURPOSES, computeVerdict, findingKey, annotateFindings, suggestPurpose, shortValue, friendlyParamName, paramRank
   };

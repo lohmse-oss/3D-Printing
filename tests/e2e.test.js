@@ -133,6 +133,39 @@ function ok(cond, name, extra) {
   await page.click('#scaleChips .chip[data-scale="100"]'); await page.waitForTimeout(400);
   ok(Number(await page.inputValue('#scalePercent')) === 100, 'Zurueck auf 100 %');
 
+  // Werkzeuge: Kosten, Varianten, Passung
+  console.log('Werkzeuge');
+  ok(/g/.test(await page.locator('#costSummary').innerText()) && /€/.test(await page.locator('#costSummary').innerText()), 'Kosten-Kurzinfo (g, €) im Kopf des Werkzeugs');
+  await page.click('#toolCost > summary');
+  const costTxt = await page.locator('#costTable').innerText();
+  ok(/Filament/.test(costTxt) && /Druckzeit/.test(costTxt) && /Kosten/.test(costTxt), 'Kostentabelle: Filament, Kosten, Druckzeit');
+  const vol = await page.evaluate(() => appState.originalPlates[0].objects[0].volumeMm3);
+  ok(vol > 50000 && vol < 400000, `Mesh-Volumen aus der Datei gelesen (${Math.round(vol)} mm3)`);
+  await page.fill('#costRemain', '5'); await page.press('#costRemain', 'Enter'); await page.waitForTimeout(200);
+  ok(/reicht nicht/.test(await page.locator('#costTable').innerText()), 'Spulen-Check: 5 g Rest reichen nicht');
+  await page.fill('#costRemain', '5000'); await page.press('#costRemain', 'Enter'); await page.waitForTimeout(200);
+  ok(/Restmenge reicht/.test(await page.locator('#costTable').innerText()), 'Spulen-Check: 5000 g reichen');
+  await page.fill('#costPrice', '40'); await page.press('#costPrice', 'Enter'); await page.waitForTimeout(200);
+  ok(/40,00 €\/kg/.test(await page.locator('#costTable').innerText()), 'Spulenpreis wirkt auf Kosten');
+
+  await page.click('#toolVariants > summary'); await page.waitForTimeout(500);
+  ok((await page.locator('#variantsBody tbody tr').count()) === 5, 'Varianten-Vergleich: 5 Zeilen');
+  await page.click('#variantsBody [data-act="pick-profile"][data-profile="speed"]'); await page.waitForTimeout(500);
+  ok(await page.locator('.purpose-card.selected[data-profile="speed"]').count() === 1, 'Variante uebernehmen setzt das Ziel');
+
+  await page.click('#toolFit > summary');
+  await page.click('#fitSeg button[data-value="thread"]'); await page.waitForTimeout(500);
+  ok(/0,30 mm/.test(await page.locator('#fitHint').innerText()), 'Passung Gewinde: Spiel 0,30 mm (PLA, 0,4 mm)');
+  const fitKeys = await page.evaluate(() => appState.paramDiffs.map(d => d.key).join(' '));
+  ok(/precise_outer_wall/.test(fitKeys) && /xy_hole_compensation/.test(fitKeys), 'Passung: Bohrungs-Ausgleich und praezise Aussenwand');
+  await page.click('#materialPills .chip[data-mat="abs_asa"]'); await page.waitForTimeout(500);
+  ok(/schwindet/.test(await page.locator('#recoList').innerText()) && (await page.locator('[data-act="apply-scale"]').count()) === 1, 'ABS + Passung: Schwindungs-Hinweis mit Skalieren-Button');
+  await page.click('[data-act="apply-scale"]'); await page.waitForTimeout(500);
+  ok(Number(await page.inputValue('#scalePercent')) === 100.7, 'Schwindungsausgleich setzt 100,7 %');
+  await page.click('#scaleChips .chip[data-scale="100"]');
+  await page.click('#materialPills .chip[data-mat="auto"]');
+  await page.click('#fitSeg button[data-value="none"]'); await page.waitForTimeout(300);
+
   // Plate, Objekte, Experte
   ok((await page.locator('#objectsTableBody tr').count()) >= 1, 'Objekttabelle gefuellt');
   await page.click('#expertPanel > summary');

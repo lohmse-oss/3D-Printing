@@ -58,6 +58,7 @@ function renderCoach() {
   renderFindings(annotated);
   renderRecos();
   renderScaleHint();
+  renderTools();
 }
 
 function ringClass(score) { return score >= 85 ? 'ok' : (score >= 60 ? 'warn' : 'crit'); }
@@ -131,7 +132,7 @@ function renderPurposeAndChoices() {
   materialPills.querySelectorAll('.chip').forEach(c => c.classList.toggle('selected', c.dataset.mat === appState.selectedMaterial));
   optMaterialExpert.value = appState.selectedMaterial;
 
-  document.querySelectorAll('.seg').forEach(seg => {
+  document.querySelectorAll('.seg[data-target]').forEach(seg => {
     const val = document.getElementById(seg.dataset.target).value;
     seg.querySelectorAll('button').forEach(b => b.classList.toggle('active', b.dataset.value === val));
   });
@@ -210,7 +211,7 @@ function renderRecos() {
 
   html += appState.materialAdvisories.map(adv => `<div class="finding ${adv.level}">
       <span class="ico">${adv.level === 'crit' || adv.level === 'warn' ? '!' : 'i'}</span>
-      <div><div class="finding-title">${esc(adv.title)}</div><p class="finding-desc">${esc(adv.desc)}</p></div><span></span></div>`).join('');
+      <div><div class="finding-title">${esc(adv.title)}</div><p class="finding-desc">${esc(adv.desc)}</p>${adv.action ? `<button class="btn btn-secondary btn-sm adv-act" data-act="${esc(adv.action.type)}" data-pct="${esc(String(adv.action.pct))}">${esc(adv.action.label)}</button>` : ''}</div><span></span></div>`).join('');
 
   if (diffs.length === 0) {
     html += '<div class="empty-ok">✓ Die Slicer-Einstellungen passen bereits zu deinem Ziel.</div>';
@@ -239,7 +240,7 @@ const scaleHint = document.getElementById('scaleHint');
 let scaleTimer = null;
 
 function setScale(pct, immediate) {
-  pct = Math.max(10, Math.min(500, Math.round(Number(pct) || 100)));
+  pct = Math.max(10, Math.min(500, Math.round((Number(pct) || 100) * 10) / 10));
   appState.scalePercent = pct;
   scaleRange.value = Math.min(300, Math.max(20, pct));
   scalePercent.value = pct;
@@ -297,10 +298,12 @@ document.addEventListener('click', (e) => {
   else if (a === 'findings-less') appState.showAllFindings = false;
   else if (a === 'recos-more') appState.showAllRecos = true;
   else if (a === 'recos-less') appState.showAllRecos = false;
+  else if (a === 'pick-profile') { appState.selectedProfile = act.dataset.profile; recomputeAndRefresh(); return; }
+  else if (a === 'apply-scale') { setScale(Number(act.dataset.pct), true); return; }
   else return;
   renderCoach();
 });
-document.querySelectorAll('.seg').forEach(seg => {
+document.querySelectorAll('.seg[data-target]').forEach(seg => {
   seg.addEventListener('click', (e) => {
     const btn = e.target.closest('button');
     if (!btn) return;
@@ -308,6 +311,207 @@ document.querySelectorAll('.seg').forEach(seg => {
     sel.value = btn.dataset.value;
     sel.dispatchEvent(new Event('change'));
   });
+});
+
+// =========================================================================
+// WERKZEUGE: Kosten & Material, Varianten-Vergleich, Passung & Toleranz
+// =========================================================================
+const costPrice = document.getElementById('costPrice');
+const costRemain = document.getElementById('costRemain');
+const costTable = document.getElementById('costTable');
+const costSummary = document.getElementById('costSummary');
+const variantsBody = document.getElementById('variantsBody');
+const toolVariants = document.getElementById('toolVariants');
+const toolCost = document.getElementById('toolCost');
+const fitSeg = document.getElementById('fitSeg');
+const fitHint = document.getElementById('fitHint');
+const fitSummary = document.getElementById('fitSummary');
+
+const fmtEuro = (n) => n.toFixed(2).replace('.', ',') + ' €';
+const fmtG = (n) => (n >= 100 ? n.toFixed(0) : n.toFixed(1)).replace('.', ',') + ' g';
+const fmtM = (n) => (n >= 100 ? n.toFixed(0) : n.toFixed(1)).replace('.', ',') + ' m';
+
+// Persistente Komfort-Einstellungen (Spulenpreis/Rest) – nur lokal im Browser
+try {
+  const saved = JSON.parse(localStorage.getItem('p2s-druck-coach.prefs') || '{}');
+  if (saved.pricePerKg > 0) appState.costPrefs.pricePerKg = saved.pricePerKg;
+  if (saved.remainingG > 0) appState.costPrefs.remainingG = saved.remainingG;
+} catch (_) { /* Speicher nicht verfügbar */ }
+costPrice.value = appState.costPrefs.pricePerKg;
+costRemain.value = appState.costPrefs.remainingG || '';
+function savePrefs() {
+  try { localStorage.setItem('p2s-druck-coach.prefs', JSON.stringify(appState.costPrefs)); } catch (_) { /* ignorieren */ }
+}
+
+function currentMaterialCode(cfgOriginal) {
+  return appState.selectedMaterial === 'auto' ? detectMaterialCategory(cfgOriginal).code : appState.selectedMaterial;
+}
+
+// Verbrauch/Zeit fuer einen Plattensatz aus Mesh-Volumen und Slicer-Parametern
+function estimateState(cfg, plates, profile, matCode) {
+  const nozzle = toNum(asArray(getVal(cfg, 'nozzle_diameter'))[0], 0.4);
+  const lw = toNum(asArray(getVal(cfg, 'line_width'))[0], +(nozzle * 1.05).toFixed(2));
+  const wallLoops = toNum(getVal(cfg, 'wall_loops'), 2);
+  const top = toNum(getVal(cfg, 'top_shell_layers'), 5);
+  const bot = toNum(getVal(cfg, 'bottom_shell_layers'), 4);
+  const lh = toNum(asArray(getVal(cfg, 'layer_height'))[0], 0.2);
+  const dens = toNum(getVal(cfg, 'sparse_infill_density'), 15) / 100;
+  const speedFactor = { quality: 0.75, speed: 1.35, strength: 0.9, stiffness: 0.9, balanced: 1 }[profile] || 1;
+  let any = false;
+  const per = plates.map(pl => {
+    let grams = 0, meters = 0, sec = 0, maxLayers = 0;
+    pl.objects.forEach(o => {
+      if (!o.volumeMm3) return;
+      any = true;
+      const e = estimatePrint({ volume: o.volumeMm3, area: o.areaMm2 || o.volumeMm3 / 5, height: o.size.z, wallLoops, lineWidth: lw,
+        topLayers: top, bottomLayers: bot, layerHeight: lh, infillDensity: dens, materialCode: matCode, speedFactor });
+      const layers = o.size.z / lh;
+      grams += e.grams; meters += e.meters; sec += e.seconds - layers * 2.5; maxLayers = Math.max(maxLayers, layers);
+    });
+    return { grams, meters, seconds: sec + maxLayers * 2.5 };
+  });
+  const total = per.reduce((a, p) => ({ grams: a.grams + p.grams, meters: a.meters + p.meters, seconds: a.seconds + p.seconds }), { grams: 0, meters: 0, seconds: 0 });
+  return { any, per, total };
+}
+
+// Kalibrierung auf die echten Slicer-Werte der Originaldatei (falls vorhanden)
+function slicerCalibration(estOrig) {
+  const sl = appState.originalPlates.map(p => p.slice).filter(Boolean);
+  if (!sl.length || sl.length !== appState.originalPlates.filter(p => p.objects.length).length) return { g: 1, t: 1, real: null };
+  const w = sl.reduce((a, s) => a + (s.weightG || 0), 0);
+  const t = sl.reduce((a, s) => a + (s.predictionSec || 0), 0);
+  return {
+    g: w > 0 && estOrig.total.grams > 0 ? w / estOrig.total.grams : 1,
+    t: t > 0 && estOrig.total.seconds > 0 ? t / estOrig.total.seconds : 1,
+    real: { grams: w, seconds: t }
+  };
+}
+
+function renderCostTool() {
+  const mat = currentMaterialCode(appState.settings);
+  const estO = estimateState(appState.settings, appState.originalPlates, 'balanced', mat);
+  if (!estO.any) {
+    costSummary.textContent = 'keine Mesh-Daten in dieser Datei';
+    costTable.innerHTML = '<p class="tool-note">Für diese Datei liegen keine Bauteil-Meshes vor (z. B. reine .json-Einstellungen) – eine Schätzung ist nicht möglich.</p>';
+    return;
+  }
+  const cal = slicerCalibration(estO);
+  const estN = estimateState(buildEffectiveSettings(), appState.optimizedPlates.length ? appState.optimizedPlates : appState.originalPlates, appState.selectedProfile, mat);
+  const price = appState.costPrefs.pricePerKg;
+  const rem = appState.costPrefs.remainingG;
+  const o = { g: estO.total.grams * cal.g, m: estO.total.meters * cal.g, s: estO.total.seconds * cal.t };
+  const n = { g: estN.total.grams * cal.g, m: estN.total.meters * cal.g, s: estN.total.seconds * cal.t };
+  const row = (label, a, b, fmt, lowerIsBetter) => {
+    const d = b - a;
+    const rel = a > 0 ? (d / a) * 100 : 0;
+    const cls = Math.abs(rel) < 1 ? '' : ((d < 0) === lowerIsBetter ? 'good' : 'bad');
+    return `<tr><td>${label}</td><td>${fmt(a)}</td><td>${fmt(b)}</td><td class="${cls}">${Math.abs(rel) < 1 ? '±0 %' : (rel > 0 ? '+' : '−') + Math.abs(rel).toFixed(0) + ' %'}</td></tr>`;
+  };
+  const perPlate = estN.per.length > 1
+    ? `<p class="tool-note">Pro Platte (nachher): ${estN.per.map((p, i) => `Platte ${i + 1}: ${fmtG(p.grams * cal.g)} · ${formatDuration(p.seconds * cal.t)}`).join(' &nbsp;|&nbsp; ')}</p>` : '';
+  let spool = '';
+  if (rem > 0) {
+    spool = n.g <= rem
+      ? `<p class="tool-note"><span class="good">✓ Die Restmenge reicht</span> – ${fmtG(rem)} auf der Spule, Bedarf ${fmtG(n.g)} (Reserve ${fmtG(rem - n.g)}).</p>`
+      : `<p class="tool-note"><span class="bad">⚠ Die Restmenge reicht nicht</span> – es fehlen ca. ${fmtG(n.g - rem)}. Neue Spule einplanen oder Infill reduzieren.</p>`;
+  }
+  const basis = cal.real
+    ? 'Basis: Slicer-Werte deiner Datei, umgerechnet auf die optimierten Einstellungen.'
+    : 'Basis: Schätzung aus dem Bauteilvolumen (keine Slicer-Werte in der Datei) – Richtwert, Abweichung ca. ±25 %.';
+  costTable.innerHTML = `<div class="tbl-scroll"><table class="tbl">
+    <thead><tr><th></th><th>Vorher</th><th>Nachher</th><th>Änderung</th></tr></thead><tbody>
+    ${row('Filament', o.g, n.g, fmtG, true)}
+    ${row('Länge (1,75 mm)', o.m, n.m, fmtM, true)}
+    ${row(`Kosten (${price.toFixed(2).replace('.', ',')} €/kg)`, o.g / 1000 * price, n.g / 1000 * price, fmtEuro, true)}
+    ${row('Druckzeit', o.s, n.s, formatDuration, true)}
+    </tbody></table></div>${perPlate}${spool}<p class="tool-note">${basis} Stützen, Brim, Purge und Wechsel sind nicht enthalten.</p>`;
+  costSummary.textContent = `nachher ca. ${fmtG(n.g)} · ${formatDuration(n.s)} · ${fmtEuro(n.g / 1000 * price)}`;
+}
+
+// --- Varianten-Vergleich ---
+const VARIANT_ORDER = ['balanced', 'strength', 'stiffness', 'quality', 'speed'];
+function evaluateVariant(profile) {
+  const snap = { profile: appState.selectedProfile, diffs: appState.paramDiffs, adv: appState.materialAdvisories,
+    opt: appState.optimizedPlates, work: appState.workPlates, si: appState.scaleInfo };
+  try {
+    appState.selectedProfile = profile;
+    runOptimization(true);
+    const cfg = buildEffectiveSettings();
+    const plates = appState.optimizedPlates;
+    const score = computeAuditScore(collectFindings(plates, cfg));
+    const mat = currentMaterialCode(appState.settings);
+    return { profile, cfg, score, est: estimateState(cfg, plates, profile, mat), changes: appState.paramDiffs.length };
+  } finally {
+    appState.selectedProfile = snap.profile; appState.paramDiffs = snap.diffs; appState.materialAdvisories = snap.adv;
+    appState.optimizedPlates = snap.opt; appState.workPlates = snap.work; appState.scaleInfo = snap.si;
+  }
+}
+
+function renderVariants() {
+  if (!toolVariants.open) return;
+  const mat = currentMaterialCode(appState.settings);
+  const cal = slicerCalibration(estimateState(appState.settings, appState.originalPlates, 'balanced', mat));
+  const vars = VARIANT_ORDER.map(evaluateVariant);
+  const hasEst = vars[0].est.any;
+  const minT = Math.min(...vars.map(v => v.est.total.seconds));
+  const minG = Math.min(...vars.map(v => v.est.total.grams));
+  const maxS = Math.max(...vars.map(v => v.score.score));
+  const scoreTie = vars.every(v => v.score.score === maxS);
+  const tTie = vars.every(v => v.est.total.seconds === minT);
+  const gTie = vars.every(v => v.est.total.grams === minG);
+  const price = appState.costPrefs.pricePerKg;
+  variantsBody.innerHTML = `<div class="tbl-scroll"><table class="tbl">
+    <thead><tr><th>Ziel</th><th>Wände / Infill / Schicht</th>${hasEst ? '<th>Zeit</th><th>Filament</th><th>Kosten</th>' : ''}<th>Qualität</th><th></th></tr></thead><tbody>
+    ${vars.map(v => {
+      const c = v.cfg;
+      const feat = `${toNum(getVal(c, 'wall_loops'), 2)} / ${toNum(getVal(c, 'sparse_infill_density'), 15)} % / ${asArray(getVal(c, 'layer_height'))[0] || '?'} mm`;
+      const t = v.est.total.seconds * cal.t, g = v.est.total.grams * cal.g;
+      const sel = v.profile === appState.selectedProfile;
+      return `<tr class="${sel ? 'sel' : ''}"><td><b>${esc(PURPOSES[v.profile].label)}</b></td><td>${esc(feat)}</td>
+        ${hasEst ? `<td>${formatDuration(t)}${!tTie && v.est.total.seconds === minT ? '<span class="mini-tag">schnellste</span>' : ''}</td>
+        <td>${fmtG(g)}${!gTie && v.est.total.grams === minG ? '<span class="mini-tag">sparsamste</span>' : ''}</td><td>${fmtEuro(g / 1000 * price)}</td>` : ''}
+        <td>${v.score.score}/100${!scoreTie && v.score.score === maxS ? '<span class="mini-tag">beste</span>' : ''}</td>
+        <td>${sel ? '✓ gewählt' : `<button class="btn btn-secondary btn-sm" data-act="pick-profile" data-profile="${v.profile}">Wählen</button>`}</td></tr>`;
+    }).join('')}</tbody></table></div>
+    <p class="tool-note">Gleiche Datei, gleiches Material – nur das Ziel wechselt. Zeit und Filament sind ${cal.real ? 'auf deine Slicer-Werte kalibriert' : 'Schätzwerte aus dem Bauteilvolumen'}; „Qualität“ ist der Prüf-Score nach der Optimierung.</p>`;
+}
+
+// --- Passung & Toleranz ---
+function renderFitTool() {
+  fitSeg.querySelectorAll('button').forEach(b => b.classList.toggle('active', b.dataset.value === appState.fitMode));
+  const mat = currentMaterialCode(appState.settings);
+  const nozzle = toNum(asArray(getVal(buildEffectiveSettings(), 'nozzle_diameter'))[0], 0.4);
+  const clr = fitClearance(appState.fitMode, mat, nozzle);
+  const label = { none: '', snap: 'Steck-/Deckelpassung', thread: 'Gewinde', press: 'Presspassung' }[appState.fitMode];
+  if (clr === null) {
+    fitSummary.textContent = 'für Deckel, Steckverbindungen, Gewinde';
+    fitHint.textContent = 'Wähle eine Passungsart: Der Coach gleicht dann Bohrungen, Elefantenfuß und Außenwand für maßhaltigen Druck aus und nennt dir das passende Spiel für deine Konstruktion.';
+  } else {
+    fitSummary.textContent = `${label} · Spiel ${clr.toFixed(2).replace('.', ',')} mm pro Seite`;
+    fitHint.innerHTML = `<strong>${esc(label)}:</strong> Plane im CAD ca. <strong>${clr.toFixed(2).replace('.', ',')} mm Spiel pro Seite</strong> ein (${esc(mat.toUpperCase().replace('_', '-'))}, ${nozzle}-mm-Düse). Der Coach aktiviert präzise Außenwand, Bohrungs- und Elefantenfuß-Ausgleich – Details unter „Das würde ich ändern“.`;
+  }
+}
+
+function renderTools() {
+  renderCostTool();
+  renderVariants();
+  renderFitTool();
+}
+
+costPrice.addEventListener('change', () => {
+  const v = parseFloat(costPrice.value);
+  if (v > 0) { appState.costPrefs.pricePerKg = v; savePrefs(); renderCostTool(); renderVariants(); }
+});
+costRemain.addEventListener('change', () => {
+  appState.costPrefs.remainingG = Math.max(0, parseFloat(costRemain.value) || 0);
+  savePrefs(); renderCostTool();
+});
+toolVariants.addEventListener('toggle', () => { if (appState.fileName) renderVariants(); });
+fitSeg.addEventListener('click', (e) => {
+  const b = e.target.closest('button');
+  if (!b) return;
+  appState.fitMode = b.dataset.value;
+  recomputeAndRefresh();
 });
 
 // --- Footer & Release-Notes ---

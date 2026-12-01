@@ -158,6 +158,16 @@ const an = C.annotateFindings(bf, af);
 ok(an[0].resolved === true && an[1].resolved === false && an[2].resolved === false, 'annotateFindings: behoben/offen (Zahlen normalisiert)');
 ok(Object.keys(C.PURPOSES).length === 5, '5 Einsatzziele');
 
+// --- Mesh: Volumen & Flaeche (Wuerfel 10x20x30) ---
+const cubeXml = '<model><resources><object id="1"><mesh><vertices>' +
+  [[0,0,0],[10,0,0],[10,20,0],[0,20,0],[0,0,30],[10,0,30],[10,20,30],[0,20,30]].map(v => `<vertex x="${v[0]}" y="${v[1]}" z="${v[2]}"/>`).join('') +
+  '</vertices><triangles>' +
+  [[0,2,1],[0,3,2],[4,5,6],[4,6,7],[0,1,5],[0,5,4],[1,2,6],[1,6,5],[2,3,7],[2,7,6],[3,0,4],[3,4,7]].map(t => `<triangle v1="${t[0]}" v2="${t[1]}" v3="${t[2]}"/>`).join('') +
+  '</triangles></mesh></object></resources></model>';
+const cube = scanMeshXml(cubeXml, 100).objects['1'];
+approx(cube.volume, 6000, 1e-6, 'Mesh-Volumen Quader = 6000 mm3');
+approx(cube.area, 2 * (200 + 300 + 600), 1e-6, 'Mesh-Oberflaeche Quader = 2200 mm2');
+
 // --- Skalierung ---
 console.log('Skalierung');
 const so = mkObj('S', 100, 100, 40, 20, 60);
@@ -186,6 +196,24 @@ ok(C.computeScaledWalls({ scale: 4, wallLoops: 6, lineWidth: 0.42, minDim: 100 }
 ok(C.computeScaledWalls({ scale: 1.5, wallLoops: 4, lineWidth: 0.42, minDim: 6 }) <= Math.max(2, Math.floor(0.25 * 6 * 1.5 / 0.42)), 'Waende nie > 25 % der kleinsten Kante');
 ok(C.computeScaledShell(5, 0.2, 1) === 5 && C.computeScaledShell(5, 0.2, 4) === 10 && C.computeScaledShell(5, 0.2, 0.25) === 3, 'Deckschichten wachsen/schrumpfen begrenzt');
 ok(C.estimateScaleEffort(2).material > 4 && C.estimateScaleEffort(0.5).time < 0.5, 'Aufwandsschaetzung monoton');
+
+// --- Kosten / Passung ---
+console.log('Kosten & Passung');
+const est = C.estimatePrint({ volume: 125000, area: 15000, height: 50, wallLoops: 3, lineWidth: 0.42, topLayers: 5, bottomLayers: 4, layerHeight: 0.2, infillDensity: 0.15, materialCode: 'pla' });
+ok(est.grams > 30 && est.grams < 55, `Schaetzung 50-mm-Wuerfel PLA plausibel (${est.grams.toFixed(0)} g)`);
+ok(est.seconds > 3600 && est.seconds < 4 * 3600, `Zeit plausibel (${(est.seconds / 3600).toFixed(1)} h)`);
+const est2 = C.estimatePrint({ volume: 125000, area: 15000, height: 50, wallLoops: 5, lineWidth: 0.42, topLayers: 5, bottomLayers: 4, layerHeight: 0.2, infillDensity: 0.25, materialCode: 'pla' });
+ok(est2.grams > est.grams && est2.seconds > est.seconds, 'mehr Waende/Infill = mehr Material und Zeit');
+const est3 = C.estimatePrint({ volume: 125000, area: 15000, height: 50, wallLoops: 3, lineWidth: 0.42, topLayers: 5, bottomLayers: 4, layerHeight: 0.2, infillDensity: 0.15, materialCode: 'abs_asa' });
+ok(est3.grams < est.grams, 'ABS leichter als PLA bei gleichem Volumen');
+ok(C.estimatePrint({ volume: 10, area: 1000, height: 5, wallLoops: 3, lineWidth: 0.42, topLayers: 5, bottomLayers: 4, layerHeight: 0.2, infillDensity: 0.15, materialCode: 'pla' }).mm3 <= 10, 'Verbrauch nie groesser als das Bauteilvolumen');
+ok(C.fitClearance('snap', 'pla', 0.4) === 0.2 && C.fitClearance('thread', 'pla', 0.4) === 0.3 && C.fitClearance('press', 'pla', 0.4) === 0.05, 'Spiel PLA/0,4: 0,20 / 0,30 / 0,05');
+ok(C.fitClearance('snap', 'abs_asa', 0.4) > C.fitClearance('snap', 'pla', 0.4), 'ABS braucht mehr Spiel als PLA');
+ok(C.fitClearance('snap', 'pla', 0.6) > C.fitClearance('snap', 'pla', 0.4) && C.fitClearance('none', 'pla', 0.4) === null, 'groessere Duese = mehr Spiel; "none" = null');
+ok(C.shrinkPercent('abs_asa') > C.shrinkPercent('pla'), 'ABS schwindet staerker');
+ok(Math.abs(C.transformDet([2, 0, 0, 0, 2, 0, 0, 0, 2, 0, 0, 0]) - 8) < 1e-9, 'transformDet');
+const vScaled = C.scaledObjectCopy(Object.assign(mkObj('V', 10, 10, 10, 10, 10), { origWorldBounds: { minX: 10, maxX: 20, minY: 10, maxY: 20, minZ: 0, maxZ: 10 }, origTransform: [1,0,0,0,1,0,0,0,1,0,0,0], footprint: { minX: 10, maxX: 20, minY: 10, maxY: 20, x: 10, y: 10 }, volumeMm3: 1000, areaMm2: 600 }), 2);
+ok(vScaled.volumeMm3 === 8000 && vScaled.areaMm2 === 2400, 'Volumen/Flaeche skalieren mit s^3 / s^2');
 
 console.log(`\n${passed} bestanden, ${failed} fehlgeschlagen`);
 process.exit(failed === 0 ? 0 : 1);
