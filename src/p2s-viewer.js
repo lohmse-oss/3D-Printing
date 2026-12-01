@@ -422,12 +422,7 @@ class BuildPlateViewer extends HTMLElement {
     sr.getElementById('btnSvgExport').addEventListener('click', () => {
       const source = new XMLSerializer().serializeToString(svg);
       const blob = new Blob([source], { type: 'image/svg+xml;charset=utf-8' });
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = `${(this.state.fileName || 'p2s-platte').replace(/\.3mf$/i, '')}-${this.state.layoutView}-platte-${this.state.plate.id || 1}.svg`;
-      a.click();
-      URL.revokeObjectURL(url);
+      triggerDownload(blob, `${(this.state.fileName || 'p2s-platte').replace(/\.3mf$/i, '')}-${this.state.layoutView}-platte-${this.state.plate.id || 1}.svg`);
     });
   }
 

@@ -1,0 +1,9 @@
+<resources>
+    <style name="Theme.P2S" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/bg</item>
+        <item name="android:statusBarColor">@color/bg</item>
+        <item name="android:navigationBarColor">@color/bg</item>
+    </style>
+    <color name="bg">#0C0F14</color>
+    <color name="icon_bg">#00AE42</color>
+</resources>

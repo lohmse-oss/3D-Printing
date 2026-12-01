@@ -1,5 +1,15 @@
 [
   {
+    "version": "5.4.0",
+    "date": "2026-12-01",
+    "title": "Android-App",
+    "items": [
+      "Als Android-App (APK, ab Android 10) installierbar – dieselbe Oberfläche, komplett offline, ohne Internet-Berechtigung",
+      "Dateien über die Android-Dateiauswahl laden; Ergebnisse landen im Ordner „Downloads/P2S-Druck-Coach“",
+      "Zurück-Taste schließt Lexikon und Dialoge, bevor die App beendet wird"
+    ]
+  },
+  {
     "version": "5.3.0",
     "date": "2026-12-01",
     "title": "Problem-Doktor",

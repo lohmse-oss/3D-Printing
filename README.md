@@ -7,6 +7,18 @@ kein CDN, kein Upload).
 **Nutzung:** Datei im Browser öffnen → `.3mf` aus Bambu Studio hineinziehen → Ziel wählen → optimierte `.3mf` herunterladen
 und in Bambu Studio neu slicen.
 
+## Android-App (APK)
+
+Dieselbe App als installierbare Android-App (ab Android 10, ohne Internet-Berechtigung, alles lokal):
+[`releases/p2s-druck-coach-5.4.0.apk`](releases/p2s-druck-coach-5.4.0.apk) – auf dem Handy öffnen und „Aus unbekannter Quelle installieren“ erlauben.
+Dateien lädst du über die Android-Dateiauswahl, Ergebnisse landen in `Downloads/P2S-Druck-Coach`.
+
+Selbst bauen: `export ANDROID_HOME=…` (SDK mit `platforms;android-34`, `build-tools;34.0.0`), dann `npm run build:apk`.
+Für Updates ohne Neuinstallation immer mit demselben Schlüssel signieren:
+`P2S_KEYSTORE=/pfad/schluessel.jks P2S_KEYSTORE_PASSWORD=… npm run build:apk` (Schlüssel einmalig mit `keytool -genkeypair …` erzeugen und
+sicher aufbewahren, **nicht** ins Repository legen). Aufbau: `android/` = minimale WebView-Hülle (`MainActivity.java`), die `p2s-druck-coach.html`
+als Asset über `WebViewAssetLoader` lädt; Downloads gehen über die Brücke `P2SNative` in den Downloads-Ordner.
+
 ## Bedienung in drei Schritten
 
 1. **Wofür druckst du?** Fünf Einsatzziele für die Heimanwendung: *Alltag & Deko*, *Hält was aus*, *Passgenau*,

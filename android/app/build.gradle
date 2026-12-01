@@ -1,0 +1,61 @@
+import groovy.json.JsonSlurper
+
+plugins {
+    id 'com.android.application'
+}
+
+// Version kommt aus der package.json (eine Quelle für Web-App und APK)
+def pkg = new JsonSlurper().parse(file('../../package.json'))
+def (maj, min, pat) = pkg.version.tokenize('.').collect { it as int }
+
+android {
+    namespace 'de.p2s.druckcoach'
+    compileSdk 34
+
+    defaultConfig {
+        applicationId 'de.p2s.druckcoach'
+        minSdk 29            // Android 10+: Speichern in "Downloads" ohne Zusatzberechtigung
+        targetSdk 34
+        versionCode maj * 10000 + min * 100 + pat
+        versionName pkg.version
+    }
+
+    signingConfigs {
+        release {
+            // Release-Signatur nur, wenn Schlüssel per Umgebungsvariable übergeben werden (siehe README)
+            if (System.getenv('P2S_KEYSTORE')) {
+                storeFile file(System.getenv('P2S_KEYSTORE'))
+                storePassword System.getenv('P2S_KEYSTORE_PASSWORD')
+                keyAlias System.getenv('P2S_KEY_ALIAS') ?: 'p2s'
+                keyPassword System.getenv('P2S_KEY_PASSWORD') ?: System.getenv('P2S_KEYSTORE_PASSWORD')
+            }
+        }
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled false
+            if (System.getenv('P2S_KEYSTORE')) {
+                signingConfig signingConfigs.release
+            }
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+}
+
+dependencies {
+    // WebViewAssetLoader: liefert die eingebettete HTML über eine sichere https-Origin (Worker, localStorage)
+    implementation 'androidx.webkit:webkit:1.12.1'
+}
+
+// Die eigenständige HTML (npm run build) wird als Asset in die App eingebettet
+tasks.register('copyWebApp', Copy) {
+    from file('../../p2s-druck-coach.html')
+    into file('src/main/assets')
+    rename { 'index.html' }
+}
+preBuild.dependsOn 'copyWebApp'
