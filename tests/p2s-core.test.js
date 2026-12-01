@@ -5,7 +5,7 @@
 'use strict';
 
 const path = require('path');
-const C = require(path.join(__dirname, '..', 'p2s-core.js'));
+const C = require(path.join(__dirname, '..', 'src', 'p2s-core.js'));
 
 let passed = 0;
 let failed = 0;
@@ -112,6 +112,30 @@ ok(s2.score === 0, 'Score begrenzt auf 0');
 console.log('MATERIAL_THERMAL');
 ok(C.MATERIAL_THERMAL.tpu.mvs === 3.5 && C.MATERIAL_THERMAL.abs_asa.enclosure === true, 'TPU/ABS-Werte vorhanden');
 ok(Object.keys(C.MATERIAL_THERMAL).length === 8, '8 Materialkategorien');
+
+
+// --- arrMin/arrMax (ohne Spread) ---
+console.log('arrMin/arrMax');
+ok(C.arrMin([{ v: 3 }, { v: 1 }, { v: 2 }], o => o.v) === 1 && C.arrMax([{ v: 3 }, { v: 1 }], o => o.v) === 3, 'arrMin/arrMax');
+const big = Array.from({ length: 300000 }, (_, i) => i);
+ok(C.arrMin(big, v => v) === 0 && C.arrMax(big, v => v) === 299999, 'arrMin/arrMax mit 300k Elementen (kein Stack-Fehler)');
+
+// --- Mesh-Scanner ---
+console.log('scanMeshXml');
+const { scanMeshXml } = require(path.join(__dirname, '..', 'src', 'p2s-mesh.js'));
+const verts = [];
+for (let i = 0; i < 1000; i++) verts.push(`<vertex x="${i}" y="${i % 7}" z="${i % 11}"/>`);
+const xml = `<model><resources><object id="2" type="model"><mesh><vertices>${verts.join('')}</vertices></mesh></object>` +
+  `<object id="5"><components><component p:path="/3D/Objects/o.model" objectid="2" transform="1 0 0 0 1 0 0 0 1 5 6 7"/></components></object></resources></model>`;
+const r = scanMeshXml(xml, 100);
+ok(r.objects['2'].total === 1000, 'Vertex-Anzahl');
+ok(r.objects['2'].pts.length / 3 < 150 && r.objects['2'].pts.length / 3 >= 100, 'Stichprobe begrenzt (~100 + 6 Extrema)');
+let maxX = -Infinity; for (let i = 0; i < r.objects['2'].pts.length; i += 3) maxX = Math.max(maxX, r.objects['2'].pts[i]);
+ok(maxX === 999, 'Extrempunkt (max X) bleibt trotz Stichprobe exakt');
+ok(r.objects['5'].comps.length === 1 && r.objects['5'].comps[0].path === '/3D/Objects/o.model' && r.objects['5'].comps[0].objectid === '2', 'Komponente + externer Pfad');
+const rg = scanMeshXml('<model><object id="1"><mesh><vertices><vertex z="3" y="2" x="1"/></vertices></mesh></object></model>', 100);
+ok(rg.objects['1'].pts[0] === 1 && rg.objects['1'].pts[2] === 3, 'abweichende Attribut-Reihenfolge (Fallback)');
+ok(scanMeshXml(new TextEncoder().encode(xml), 100).objects['2'].total === 1000, 'Uint8Array-Eingabe');
 
 console.log(`\n${passed} bestanden, ${failed} fehlgeschlagen`);
 process.exit(failed === 0 ? 0 : 1);

@@ -55,6 +55,10 @@ function asArray(val) {
   return [val];
 }
 
+// Min/Max ohne Spread (Math.min(...arr) wirft bei sehr grossen Arrays einen Stack-Fehler)
+function arrMin(arr, fn) { let m = Infinity; for (let i = 0; i < arr.length; i++) { const v = fn(arr[i]); if (v < m) m = v; } return m; }
+function arrMax(arr, fn) { let m = -Infinity; for (let i = 0; i < arr.length; i++) { const v = fn(arr[i]); if (v > m) m = v; } return m; }
+
 function formatDuration(sec) {
   if (!sec || sec <= 0) return '–';
   const h = Math.floor(sec / 3600);
@@ -294,7 +298,7 @@ if (typeof module !== 'undefined' && module.exports) {
   module.exports = {
     P2S_BED_X, P2S_BED_Y, P2S_MAX_Z, BAMBU_PLATE_STRIDE_X,
     CUTTER_ZONE, PURGE_ZONE_Y, AUX_FAN_ZONE_X, MATERIAL_THERMAL,
-    escapeHtml, getVal, toNum, asArray, formatDuration,
+    escapeHtml, getVal, toNum, asArray, formatDuration, arrMin, arrMax,
     parseMatrix, formatMatrix, applyTransform,
     computeConvexHull, pointToSegmentDist, segmentsIntersect, pointInPolygon, hullDistance,
     ViewerGeometry2D, evaluatePlateLayout, detectMaterialCategory, computeAuditScore

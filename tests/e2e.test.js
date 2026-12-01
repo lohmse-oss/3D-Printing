@@ -8,7 +8,12 @@ const path = require('path');
 const { chromium } = require('playwright');
 
 const ROOT = path.join(__dirname, '..');
-const HTML = 'file://' + path.join(ROOT, 'bambu-p2s-setup-checker-v4.html');
+const fs = require('fs');
+const os = require('os');
+// Standalone-Test: die HTML wird ALLEIN in ein leeres Verzeichnis kopiert (keine Nachbardateien).
+const TMP = fs.mkdtempSync(path.join(os.tmpdir(), 'p2s-standalone-'));
+fs.copyFileSync(path.join(ROOT, 'bambu-p2s-setup-checker-v4.html'), path.join(TMP, 'checker.html'));
+const HTML = 'file://' + path.join(TMP, 'checker.html');
 const SAMPLE = path.join(ROOT, 'testdata', 'TreeBowl12.3mf');
 
 let passed = 0, failed = 0;
@@ -33,11 +38,21 @@ function ok(cond, name, extra) {
   ok(await page.locator('#guideSearchInput').count() === 1, 'Parameter-Guide vorhanden');
 
   console.log('Datei laden (TreeBowl12.3mf, ~11 MB / 80 MB Mesh)');
+  // Main-Thread-Responsiveness: laengste Luecke zwischen zwei Animation-Frames waehrend des Ladens
+  await page.evaluate(() => {
+    window.__maxGap = 0; let last = performance.now(); window.__stop = false;
+    (function tick() { const n = performance.now(); window.__maxGap = Math.max(window.__maxGap, n - last); last = n; if (!window.__stop) requestAnimationFrame(tick); })();
+  });
   const t0 = Date.now();
   await page.setInputFiles('#fileInput', SAMPLE);
   await page.waitForFunction(() => document.querySelectorAll('#checksList > *').length > 0, null, { timeout: 120000 });
   const loadMs = Date.now() - t0;
-  console.log(`       Ladezeit: ${loadMs} ms`);
+  const maxGap = await page.evaluate(() => { window.__stop = true; return Math.round(window.__maxGap); });
+  console.log(`       Ladezeit: ${loadMs} ms, laengste UI-Blockade: ${maxGap} ms`);
+  ok(maxGap < 2000, 'UI bleibt beim Laden bedienbar (laengste Blockade < 2 s)', maxGap + ' ms');
+  const objs = await page.locator('#objectsTableBody tr').count();
+  const sizeTxt = (await page.locator('#objectsTableBody tr').first().innerText()).replace(/\s+/g, ' ');
+  console.log('       Objekt: ' + sizeTxt);
   ok(dialogs.length === 0, 'kein Fehlerdialog beim Laden', dialogs.join(' | '));
   ok(loadMs < 60000, 'Ladezeit < 60 s');
 
@@ -64,9 +79,22 @@ function ok(cond, name, extra) {
   try {
     const [download] = await Promise.all([page.waitForEvent('download', { timeout: 120000 }), dl.click()]);
     const p = await download.path();
-    const fs = require('fs');
     ok(fs.statSync(p).size > 1000, `optimierte .3mf exportiert (${fs.statSync(p).size} Bytes)`);
   } catch (e) { ok(false, 'Export-Download', e.message); }
+
+  console.log('Negativfaelle');
+  const bad = path.join(TMP, 'kaputt.3mf'); fs.writeFileSync(bad, 'das ist kein zip');
+  dialogs.length = 0;
+  await page.setInputFiles('#fileInput', bad);
+  await page.waitForTimeout(1500);
+  ok(dialogs.length === 1, 'defekte .3mf -> verstaendliche Fehlermeldung statt Absturz', dialogs.join('|'));
+  const js = path.join(TMP, 'cfg.json'); fs.writeFileSync(js, JSON.stringify({ layer_height: '0.2', filament_type: ['PETG'], nozzle_diameter: ['0.4'] }));
+  dialogs.length = 0; errors.length = 0;
+  await page.setInputFiles('#fileInput', js);
+  await page.waitForTimeout(1500);
+  ok(dialogs.length === 0 && errors.length === 0, '.json-Eingabe (project_settings) wird analysiert');
+  ok((await page.locator('#detectedMatTag').innerText()).includes('PETG'), '.json: Material PETG erkannt');
+  errors.length = 0;
 
   console.log('Offline / Fehlerfreiheit');
   ok(external.length === 0, 'keine externen Netzwerkanfragen', external.slice(0, 3).join(', '));
