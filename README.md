@@ -13,6 +13,9 @@ und in Bambu Studio neu slicen.
    *Schönste Optik*, *Schnell & sparsam*. Der Coach schlägt anhand von Datei- und Bauteilnamen selbst ein Ziel vor.
 2. **Welches Filament?** Automatisch aus der Datei, oder PLA / PETG / ABS-ASA / TPU.
 3. **Feinabstimmung:** Stützen, Haftung am Druckbett, Anordnung auf der Platte – je 2–3 Voreinstellungen.
+4. **Größe anpassen (optional):** 10–500 % oder „Aufs Bett einpassen“. Der Coach rechnet Wandlinien, Deck-/Bodenschichten,
+   Schichthöhe und Infill passend zur neuen Größe neu (Wandstärke wächst nur ~s^0,6, nie > 25 % der kleinsten Kante) und meldet
+   Aufwand, zu kleine Details und Bauraum-Überschreitungen.
 
 Der Coach zeigt oben ein **Gesamturteil mit Score vorher → nachher**, darunter *Das habe ich gefunden* (mit „wird behoben“ /
 „bleibt offen“) und *Das würde ich ändern* (Klartext, nach Wichtigkeit sortiert, einzeln abschaltbar).

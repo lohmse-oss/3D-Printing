@@ -1099,3 +1099,12 @@
       .score-pair { justify-content: flex-start; }
     }
     .brand-mark { flex: none; }
+
+    .step-opt { color: var(--muted); font-weight: 400; font-size: 0.8rem; }
+    .scale-box { background: var(--surface-2); border: 1px solid var(--border); border-radius: 10px; padding: 0.75rem 0.85rem; }
+    .scale-row { display: flex; align-items: center; gap: 0.8rem; margin-bottom: 0.65rem; }
+    .scale-row input[type="range"] { flex: 1; accent-color: var(--accent); min-width: 0; }
+    .scale-input { display: flex; align-items: center; gap: 0.3rem; color: var(--muted); }
+    .scale-input input { width: 4.6rem; background: var(--surface); border: 1px solid var(--border); color: var(--text); border-radius: 7px; padding: 0.3rem 0.4rem; font: inherit; text-align: right; }
+    .scale-box .chip { padding: 0.25rem 0.7rem; font-size: 0.82rem; }
+    .scale-box .hint strong { color: var(--text); }

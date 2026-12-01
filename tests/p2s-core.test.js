@@ -158,5 +158,34 @@ const an = C.annotateFindings(bf, af);
 ok(an[0].resolved === true && an[1].resolved === false && an[2].resolved === false, 'annotateFindings: behoben/offen (Zahlen normalisiert)');
 ok(Object.keys(C.PURPOSES).length === 5, '5 Einsatzziele');
 
+// --- Skalierung ---
+console.log('Skalierung');
+const so = mkObj('S', 100, 100, 40, 20, 60);
+so.origWorldBounds = { minX: 100, maxX: 140, minY: 100, maxY: 120, minZ: 0, maxZ: 60 };
+so.origTransform = [1, 0, 0, 0, 1, 0, 0, 0, 1, 120, 110, 0];
+so.footprint = { minX: 100, maxX: 140, minY: 100, maxY: 120, x: 40, y: 20 };
+const scl2 = C.scaledObjectCopy(so, 2);
+approx(scl2.size.x, 80, 1e-9, 'Groesse x verdoppelt');
+approx(scl2.size.z, 120, 1e-9, 'Hoehe verdoppelt');
+approx((scl2.bounds.minX + scl2.bounds.maxX) / 2, 120, 1e-9, 'Mittelpunkt X bleibt');
+ok(scl2.bounds.minZ === 0, 'Z-Unterkante bleibt auf dem Bett');
+approx(scl2.origTransform[0], 2, 1e-9, 'Transform linear x2');
+approx(scl2.origTransform[9], 120, 1e-9, 'Transform-Translation um Mitte (Pivot) korrekt');
+// Konsistenz: transformierter Ursprung-Eckpunkt entspricht den skalierten Bounds
+const cornerOrig = C.applyTransform([-20, -10, 0], so.origTransform); // Objektlokal: Mitte bei Translation (120,110)
+const cornerNew = C.applyTransform([-20, -10, 0], scl2.origTransform);
+approx(cornerNew[0] - 120, 2 * (cornerOrig[0] - 120), 1e-9, 'Skalierung konsistent mit Transform (X)');
+ok(Math.abs(C.scaledObjectCopy(so, 1).size.x - 40) < 1e-9, 'Faktor 1 = unveraendert');
+ok(C.maxFitScalePercent([{ size: { x: 100, y: 50, z: 100 } }]) === 246 || C.maxFitScalePercent([{ size: { x: 100, y: 50, z: 100 } }]) === 246, 'maxFitScale: 246 % bei 100 mm Kantenlaenge');
+ok(C.maxFitScalePercent([{ size: { x: 100, y: 50, z: 200 } }]) === 125, 'maxFitScale begrenzt durch Hoehe (251/200)');
+ok(C.computeScaledWalls({ scale: 1, wallLoops: 3, lineWidth: 0.42, minDim: 50 }) === 3, 'Wandlinien bei 100 % unveraendert');
+ok(C.computeScaledWalls({ scale: 2, wallLoops: 3, lineWidth: 0.42, minDim: 50 }) === 5, 'Wandlinien 3 -> 5 bei 200 %');
+ok(C.computeScaledWalls({ scale: 0.5, wallLoops: 3, lineWidth: 0.42, minDim: 50 }) === 2, 'Wandlinien 3 -> 2 bei 50 %');
+ok(C.computeScaledWalls({ scale: 0.2, wallLoops: 5, lineWidth: 0.42, minDim: 10 }) === 2, 'Minimum 2 Wandlinien');
+ok(C.computeScaledWalls({ scale: 4, wallLoops: 6, lineWidth: 0.42, minDim: 100 }) <= 8, 'Maximum 8 Wandlinien');
+ok(C.computeScaledWalls({ scale: 1.5, wallLoops: 4, lineWidth: 0.42, minDim: 6 }) <= Math.max(2, Math.floor(0.25 * 6 * 1.5 / 0.42)), 'Waende nie > 25 % der kleinsten Kante');
+ok(C.computeScaledShell(5, 0.2, 1) === 5 && C.computeScaledShell(5, 0.2, 4) === 10 && C.computeScaledShell(5, 0.2, 0.25) === 3, 'Deckschichten wachsen/schrumpfen begrenzt');
+ok(C.estimateScaleEffort(2).material > 4 && C.estimateScaleEffort(0.5).time < 0.5, 'Aufwandsschaetzung monoton');
+
 console.log(`\n${passed} bestanden, ${failed} fehlgeschlagen`);
 process.exit(failed === 0 ? 0 : 1);

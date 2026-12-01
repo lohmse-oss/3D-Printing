@@ -46,6 +46,9 @@ const btnDownloadJson = document.getElementById('btnDownloadJson');
 const esc = escapeHtml;
 
 let appState = {
+  scalePercent: 100,
+  workPlates: [],
+  scaleInfo: null,
   view: 'coach',          // 'coach' | 'guide'
   purposeSuggestion: null,
   findings: { before: [], after: [] },
@@ -445,6 +448,7 @@ async function handleFile(file) {
     appState.showAllRecos = false;
 
     errorBanner.classList.add('hidden');
+    appState.scalePercent = 100;
     applyPurposeSuggestion();
     runOptimization();
     appState.layoutView = 'optimized';
@@ -783,6 +787,13 @@ async function parse3mfPlates(zip, rootModelXml, modelMeta, sliceInfo, settings)
 // --- MULTI-CRITERIA OPTIMIZER ---
 function runOptimization() {
   const orig = appState.settings;
+  const sf = Math.max(0.1, Math.min(5, (appState.scalePercent || 100) / 100));
+  const scaled = Math.abs(sf - 1) >= 0.005;
+  const workPlates = scaled
+    ? appState.originalPlates.map(p => Object.assign({}, p, { objects: p.objects.map(o => scaledObjectCopy(o, sf)) }))
+    : appState.originalPlates;
+  appState.workPlates = workPlates;
+  appState.scaleInfo = null;
   const profile = appState.selectedProfile;
   const matChoice = appState.selectedMaterial === 'auto'
     ? detectMaterialCategory(orig).code
@@ -1118,8 +1129,79 @@ function runOptimization() {
     applyRule('support_on_build_plate_only', '1', 'Vermeidet Stützen auf sichtbaren Modellflächen.');
   }
 
+  // 5b. Skalierung: Wandstärke, Deckschichten, Schichthöhe & Infill an die neue Größe anpassen
+  if (scaled) {
+    const pct = Math.round(sf * 100);
+    const allObjs = appState.originalPlates.flatMap(p => p.objects);
+    const minDim = allObjs.length ? arrMin(allObjs, o => Math.min(o.size.x, o.size.y, o.size.z)) : 50;
+    const planned = (key, fb) => toNum(plan[key] ? plan[key].scalar : getScalarOrig(key, fb), fb);
+
+    // Schichthöhe: kleine Teile feiner (Details), sehr große Teile gröber (Zeit)
+    if (sf <= 0.6 && activeNozzle <= 0.4) {
+      applyRule('layer_height', '0.16', `Auf ${pct} % verkleinert: feinere Schichten erhalten Details und Rundungen.`, 'max');
+    } else if (sf >= 1.6 && activeNozzle >= 0.4 && ['balanced', 'speed', 'strength'].includes(profile)) {
+      applyRule('layer_height', String(Math.min(0.24, +(activeNozzle * 0.6).toFixed(2))), `Auf ${pct} % vergrößert: gröbere Schichten sparen Druckzeit, ohne sichtbar zu leiden.`, 'min');
+    }
+    const layerH = planned('layer_height', 0.2);
+
+    // Wandlinien: Wandstärke wächst nur ~s^0.6, nie > 25 % der kleinsten Kante
+    const lw = planned('line_width', +(activeNozzle * 1.05).toFixed(2));
+    const baseLoops = planned('wall_loops', 2);
+    const loops = computeScaledWalls({ scale: sf, wallLoops: baseLoops, lineWidth: lw, minDim });
+    const wallFrom = baseLoops * lw, wallTo = loops * lw;
+    if (loops !== baseLoops) {
+      applyRule('wall_loops', String(loops),
+        `Auf ${pct} % skaliert: Wandstärke ${wallFrom.toFixed(1)} → ${wallTo.toFixed(1)} mm (${loops} Wände) – passend zur neuen Größe, ohne dünne Teile komplett zu füllen.`);
+    }
+
+    // Deck-/Bodenschichten: Dicke in mm wächst ~s^0.5
+    const topBase = planned('top_shell_layers', 5);
+    const botBase = planned('bottom_shell_layers', 4);
+    const topNew = computeScaledShell(topBase, layerH, sf);
+    const botNew = computeScaledShell(botBase, layerH, sf);
+    if (topNew !== topBase) applyRule('top_shell_layers', String(topNew), `Auf ${pct} % skaliert: Deckschicht ~${(topNew * layerH).toFixed(1)} mm bleibt tragfähig und dicht.`);
+    if (botNew !== botBase) applyRule('bottom_shell_layers', String(botNew), `Auf ${pct} % skaliert: Bodenschicht ~${(botNew * layerH).toFixed(1)} mm.`);
+
+    // Infill: große Teile sparen Material, sehr kleine brauchen Mindest-Stabilität
+    if (sf >= 1.5 && ['balanced', 'quality', 'speed'].includes(profile)) {
+      applyRule('sparse_infill_density', '12%', `Auf ${pct} % vergrößert: Materialverbrauch wächst ~hoch drei – 12 % Infill genügt für Sicht-/Alltagsteile.`, 'max');
+    } else if (sf <= 0.5) {
+      applyRule('sparse_infill_density', '15%', `Auf ${pct} % verkleinert: kleine Teile haben wenig Volumen – 15 % Infill sichert Stabilität.`, 'min');
+    }
+
+    // Hinweise
+    const eff = estimateScaleEffort(sf);
+    const sliceBase = appState.originalPlates.map(pl => pl.slice).find(Boolean);
+    const absTxt = sliceBase && sliceBase.predictionSec
+      ? ` (alt ${formatDuration(sliceBase.predictionSec)} → ca. ${formatDuration(sliceBase.predictionSec * eff.time)})` : '';
+    const dimTxt = (o) => `${o.size.x.toFixed(0)}×${o.size.y.toFixed(0)}×${o.size.z.toFixed(0)}`;
+    const biggest = allObjs.slice().sort((a, b) => b.size.x * b.size.y * b.size.z - a.size.x * a.size.y * a.size.z)[0];
+    appState.scaleInfo = {
+      pct, loopsFrom: baseLoops, loopsTo: loops, wallFrom, wallTo,
+      biggestFrom: biggest ? dimTxt(biggest) : '', biggestTo: biggest ? dimTxt(scaledObjectCopy(biggest, sf)) : ''
+    };
+    advisories.push({
+      level: 'info', badge: 'Größe', title: `Größe ${pct} %: Aufwand grob ×${eff.time.toFixed(1)} Zeit, ×${eff.material.toFixed(1)} Material`,
+      desc: `Richtwert aus der Skalierung${absTxt}. Genaue Werte liefert Bambu Studio nach dem neuen Slicen.`
+    });
+    const smallest = minDim * sf;
+    if (smallest < 4) {
+      advisories.push({
+        level: 'warn', badge: 'Größe', title: `Kleinste Kante nur ${smallest.toFixed(1)} mm`,
+        desc: 'Feine Details unter ca. 0,8 mm (z. B. dünne Stege, kleine Schrift) werden mit einer 0,4-mm-Düse nicht sauber gedruckt.'
+      });
+    }
+    const over = workPlates.flatMap(p => p.objects).filter(o => Math.max(o.size.x, o.size.y) > P2S_BED_X - 10 || o.size.z > P2S_MAX_Z - 5);
+    if (over.length) {
+      advisories.push({
+        level: 'crit', badge: 'Größe', title: 'Passt nicht mehr aufs Druckbett',
+        desc: `Maximal ${maxFitScalePercent(appState.originalPlates.flatMap(p => p.objects))} % möglich (Bauraum 256×256×256 mm). Mit „Aufs Bett einpassen“ wird das automatisch gesetzt.`
+      });
+    }
+  }
+
   // 6. Druckbetthaftung & Anti-Warping
-  const allOrigObjects = appState.originalPlates.flatMap(p => p.objects);
+  const allOrigObjects = workPlates.flatMap(p => p.objects);
   const hasTallSlenderPart = allOrigObjects.some(o => {
     const minFoot = Math.min(o.footprint.x, o.footprint.y);
     return o.size.z > 25 && (o.size.z / minFoot) > 3.0;
@@ -1186,7 +1268,7 @@ function runOptimization() {
   const effCfg = buildEffectiveSettings();
   const effectiveAvoidAux = avoidAux || forceAuxFanProtection;
   appState.optimizedPlates = optimizePlatesLayout(
-    appState.originalPlates,
+    workPlates,
     effCfg,
     { strategy, gap, allowRot, avoidAux: effectiveAvoidAux }
   );
@@ -1413,6 +1495,7 @@ function optimizePlatesLayout(originalPlates, effCfg, opts) {
             if (y + ori.d > safeMaxY) continue;
             for (const x of xs) {
               if (x < itemMinX || x + ori.w > safeMaxX) continue;
+              if (x < CUTTER_ZONE.x1 && y < CUTTER_ZONE.y1) continue; // Filament-Cutter-Sperrzone vorne links
 
               const halfGap = opts.gap / 2;
               const rx0 = x - halfGap, ry0 = y - halfGap;

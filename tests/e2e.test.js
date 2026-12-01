@@ -113,6 +113,26 @@ function ok(cond, name, extra) {
   ok(/PETG/.test(await page.locator('.verdict-card').innerText()), 'Materialwechsel (PETG) im Urteil sichtbar');
   await page.click('#materialPills .chip[data-mat="auto"]');
 
+  // Skalierung mit Neuberechnung
+  console.log('Skalierung');
+  await page.fill('#scalePercent', '150'); await page.press('#scalePercent', 'Enter'); await page.waitForTimeout(500);
+  ok(/→/.test(await page.locator('#scaleHint').innerText()), 'Skalierung 150 %: neue Abmessungen/Wandstaerke angezeigt');
+  ok(/neu durch Größe/.test(await page.locator('#findingsList').innerText()), '150 %: Bauraum-Ueberschreitung als "neu durch Groesse" gemeldet');
+  ok(/Passt nicht mehr aufs Druckbett/.test(await page.locator('#recoList').innerText()), '150 %: Hinweis "passt nicht mehr aufs Druckbett"');
+  const wallTxt = await page.evaluate(() => appState.paramDiffs.map(d => d.key + ':' + d.newDisplay).join(' '));
+  ok(/wall_loops:[4-8]/.test(wallTxt) && /top_shell_layers:/.test(wallTxt), 'Skalierung 150 %: Wandlinien und Deckschichten neu berechnet', wallTxt);
+  await page.click('#btnFitBed'); await page.waitForTimeout(500);
+  ok(Number(await page.inputValue('#scalePercent')) === 123, 'Aufs Bett einpassen = 123 %');
+  ok(/bereit zum Druck/.test(await page.locator('.verdict-title').innerText()), 'eingepasst: keine Bauraum-Verletzung mehr');
+  await page.fill('#scalePercent', '50'); await page.press('#scalePercent', 'Enter'); await page.waitForTimeout(500);
+  ok(!/Cutter/.test(await page.locator('#findingsList').innerText()), '50 %: kleines Bauteil landet nicht in der Cutter-Sperrzone');
+  const si = await page.evaluate(() => appState.scaleInfo);
+  ok(si && si.loopsTo < si.loopsFrom && si.wallTo < si.wallFrom, `50 %: Wandstaerke reduziert (${si && si.loopsFrom} -> ${si && si.loopsTo} Waende)`);
+  const dims = await page.evaluate(() => { const o = appState.optimizedPlates[0].objects[0]; return [o.size.x, o.size.z]; });
+  ok(dims[1] > 95 && dims[1] < 110, 'optimiertes Bauteil ist auf ~50 % skaliert (Hoehe ' + dims[1].toFixed(0) + ' mm)');
+  await page.click('#scaleChips .chip[data-scale="100"]'); await page.waitForTimeout(400);
+  ok(Number(await page.inputValue('#scalePercent')) === 100, 'Zurueck auf 100 %');
+
   // Plate, Objekte, Experte
   ok((await page.locator('#objectsTableBody tr').count()) >= 1, 'Objekttabelle gefuellt');
   await page.click('#expertPanel > summary');

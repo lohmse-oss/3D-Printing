@@ -1124,6 +1124,15 @@ https://github.com/nodeca/pako/blob/main/LICENSE
     }
     .brand-mark { flex: none; }
 
+    .step-opt { color: var(--muted); font-weight: 400; font-size: 0.8rem; }
+    .scale-box { background: var(--surface-2); border: 1px solid var(--border); border-radius: 10px; padding: 0.75rem 0.85rem; }
+    .scale-row { display: flex; align-items: center; gap: 0.8rem; margin-bottom: 0.65rem; }
+    .scale-row input[type="range"] { flex: 1; accent-color: var(--accent); min-width: 0; }
+    .scale-input { display: flex; align-items: center; gap: 0.3rem; color: var(--muted); }
+    .scale-input input { width: 4.6rem; background: var(--surface); border: 1px solid var(--border); color: var(--text); border-radius: 7px; padding: 0.3rem 0.4rem; font: inherit; text-align: right; }
+    .scale-box .chip { padding: 0.25rem 0.7rem; font-size: 0.82rem; }
+    .scale-box .hint strong { color: var(--text); }
+
   </style>
 </head>
 
@@ -1244,6 +1253,23 @@ https://github.com/nodeca/pako/blob/main/LICENSE
               <button data-value="consolidate">Automatisch optimieren</button>
               <button data-value="keep_original">Nicht verändern</button>
             </div>
+          </div>
+
+          <h2 class="step-title"><span class="step-no">4</span> Größe anpassen <small class="step-opt">(optional)</small></h2>
+          <div class="scale-box">
+            <div class="scale-row">
+              <input type="range" id="scaleRange" min="20" max="300" step="1" value="100" aria-label="Skalierung in Prozent">
+              <label class="scale-input"><input type="number" id="scalePercent" min="10" max="500" step="1" value="100" aria-label="Skalierung in Prozent"><span>%</span></label>
+            </div>
+            <div class="chip-row" id="scaleChips">
+              <button class="chip" data-scale="50">50 %</button>
+              <button class="chip" data-scale="75">75 %</button>
+              <button class="chip" data-scale="100">100 %</button>
+              <button class="chip" data-scale="125">125 %</button>
+              <button class="chip" data-scale="150">150 %</button>
+              <button class="chip" id="btnFitBed">Aufs Bett einpassen</button>
+            </div>
+            <p class="hint" id="scaleHint"></p>
           </div>
         </section>
 
@@ -1435,7 +1461,7 @@ https://github.com/nodeca/pako/blob/main/LICENSE
   </div>
 
   <script>
-const P2S_BUILD = {"version":"5.0.0","date":"2026-12-01","notes":[{"version":"5.0.0","date":"2026-12-01","title":"P2S Druck-Coach","items":["Neuer Name und neue, ruhige Oberfläche: ein Urteil, ein Ziel auswählen, fertig","Fünf Einsatzziele für die Heimanwendung statt Parameter-Tabellen (Alltag & Deko, Hält was aus, Passgenau, Schönste Optik, Schnell & sparsam)","Smarter Zielvorschlag aus Dateiname und Bauteilnamen","Befunde mit Vorher/Nachher-Bewertung: der Coach zeigt, was die Optimierung behebt und was offen bleibt","Empfehlungen in Klartext, nach Wichtigkeit sortiert, einzeln an- und abschaltbar","Alle Detail-Einstellungen, die vollständige Parametertabelle und das Parameter-Lexikon liegen im Experten-Bereich","Eigenständige Einzeldatei mit Versions- und Release-Info in der Fußleiste"]},{"version":"4.2.0","date":"2026-12-01","title":"Modularer Aufbau & schnelleres Laden","items":["Mesh-Auswertung im Web Worker: Laden einer 80-MB-Datei von 9 s auf unter 1 s","Exakte Bounding-Box aus allen Vertices statt Stichprobe","Quellcode in Module aufgeteilt, Single-File-Build, Unit- und E2E-Tests"]},{"version":"4.0.0","date":"2026-12-01","title":"Setup-Checker v4","items":["Audit mit Score, Optimierungs-Modus mit Zielprofilen, 2D-Bin-Packing und Parameter-Guide mit 50 Einträgen"]}]};
+const P2S_BUILD = {"version":"5.1.0","date":"2026-12-01","notes":[{"version":"5.1.0","date":"2026-12-01","title":"Skalieren mit Neuberechnung","items":["Größe anpassen (10–500 %, Schnellwahl, „Aufs Bett einpassen“): Bauteile werden um ihre Mitte skaliert, die Z-Unterkante bleibt auf dem Bett","Wandlinien, Deck-/Bodenschichten, Schichthöhe und Infill werden passend zur neuen Größe berechnet (Wandstärke wächst nur ~s^0,6, nie mehr als 25 % der kleinsten Kante)","Hinweise zu Aufwand (Zeit/Material), zu kleinen Details und zu Bauteilen, die nicht mehr aufs P2S-Bett passen","Neue Probleme durch die Größenänderung werden als „neu durch Größe“ markiert","Fix: Kleine Bauteile wurden vom Layout teils in die Filament-Cutter-Zone gesetzt"]},{"version":"5.0.0","date":"2026-12-01","title":"P2S Druck-Coach","items":["Neuer Name und neue, ruhige Oberfläche: ein Urteil, ein Ziel auswählen, fertig","Fünf Einsatzziele für die Heimanwendung statt Parameter-Tabellen (Alltag & Deko, Hält was aus, Passgenau, Schönste Optik, Schnell & sparsam)","Smarter Zielvorschlag aus Dateiname und Bauteilnamen","Befunde mit Vorher/Nachher-Bewertung: der Coach zeigt, was die Optimierung behebt und was offen bleibt","Empfehlungen in Klartext, nach Wichtigkeit sortiert, einzeln an- und abschaltbar","Alle Detail-Einstellungen, die vollständige Parametertabelle und das Parameter-Lexikon liegen im Experten-Bereich","Eigenständige Einzeldatei mit Versions- und Release-Info in der Fußleiste"]},{"version":"4.2.0","date":"2026-12-01","title":"Modularer Aufbau & schnelleres Laden","items":["Mesh-Auswertung im Web Worker: Laden einer 80-MB-Datei von 9 s auf unter 1 s","Exakte Bounding-Box aus allen Vertices statt Stichprobe","Quellcode in Module aufgeteilt, Single-File-Build, Unit- und E2E-Tests"]},{"version":"4.0.0","date":"2026-12-01","title":"Setup-Checker v4","items":["Audit mit Score, Optimierungs-Modus mit Zielprofilen, 2D-Bin-Packing und Parameter-Guide mit 50 Einträgen"]}]};
   </script>
   <script>
 /*
@@ -1824,6 +1850,83 @@ function paramRank(key) {
   return 6;
 }
 
+// =========================================================================
+// SKALIERUNG: Geometrie + sinnvolle Neuberechnung von Wandstaerke, Deckschichten usw.
+// =========================================================================
+
+// Kopie eines ausgewerteten Bauteils, gleichmaessig skaliert um die Mitte der Grundflaeche
+// (Z-Unterkante bleibt auf dem Druckbett). Skaliert Bounds, Huelle, Standflaeche und Build-Transform.
+function scaledObjectCopy(o, s) {
+  const c = JSON.parse(JSON.stringify(o));
+  if (!isFinite(s) || s <= 0 || Math.abs(s - 1) < 1e-9) return c;
+  const grow = (v, p) => p + s * (v - p);
+
+  const b = o.bounds;
+  const cxL = (b.minX + b.maxX) / 2, cyL = (b.minY + b.maxY) / 2;
+  c.bounds = {
+    minX: grow(b.minX, cxL), maxX: grow(b.maxX, cxL),
+    minY: grow(b.minY, cyL), maxY: grow(b.maxY, cyL),
+    minZ: b.minZ, maxZ: b.minZ + s * (b.maxZ - b.minZ)
+  };
+  c.size = { x: o.size.x * s, y: o.size.y * s, z: o.size.z * s };
+  c.hull = o.hull.map(pt => [grow(pt[0], cxL), grow(pt[1], cyL)]);
+  const f = o.footprint;
+  c.footprint = {
+    minX: grow(f.minX, cxL), maxX: grow(f.maxX, cxL),
+    minY: grow(f.minY, cyL), maxY: grow(f.maxY, cyL),
+    x: Math.max(0.5, f.x * s), y: Math.max(0.5, f.y * s)
+  };
+
+  const w = o.origWorldBounds;
+  const cxW = (w.minX + w.maxX) / 2, cyW = (w.minY + w.maxY) / 2;
+  c.origWorldBounds = {
+    minX: grow(w.minX, cxW), maxX: grow(w.maxX, cxW),
+    minY: grow(w.minY, cyW), maxY: grow(w.maxY, cyW),
+    minZ: w.minZ, maxZ: w.minZ + s * (w.maxZ - w.minZ)
+  };
+
+  const scaleM = (m) => [
+    m[0] * s, m[1] * s, m[2] * s, m[3] * s, m[4] * s, m[5] * s, m[6] * s, m[7] * s, m[8] * s,
+    s * m[9] + (1 - s) * cxW, s * m[10] + (1 - s) * cyW, s * m[11] + (1 - s) * w.minZ
+  ];
+  c.origTransform = scaleM(o.origTransform);
+  c.newTransform = c.origTransform.slice();
+  return c;
+}
+
+// Groesster Skalierungsfaktor (in ganzen Prozent), bei dem jedes Bauteil noch aufs P2S-Bett passt
+function maxFitScalePercent(objects, margin) {
+  margin = margin === undefined ? 5 : margin;
+  let best = Infinity;
+  for (const o of objects) {
+    const longSide = Math.max(o.size.x, o.size.y), z = o.size.z;
+    if (longSide > 0) best = Math.min(best, (P2S_BED_X - 2 * margin) / longSide);
+    if (z > 0) best = Math.min(best, (P2S_MAX_Z - margin) / z);
+  }
+  return isFinite(best) ? Math.max(1, Math.floor(best * 100)) : 100;
+}
+
+// Wandlinien fuer neue Groesse. Wandstaerke waechst nur ~s^0.6 (nicht proportional), min. 2, max. 8,
+// und nie mehr als 25 % der kleinsten Bauteilkante.
+function computeScaledWalls(p) {
+  const target = p.wallLoops * p.lineWidth * Math.pow(p.scale, 0.6);
+  let loops = Math.round(target / p.lineWidth);
+  const maxByDim = Math.max(2, Math.floor((0.25 * p.minDim * p.scale) / p.lineWidth));
+  loops = Math.max(2, Math.min(8, loops, maxByDim));
+  return loops;
+}
+
+// Deckschichten fuer neue Groesse: Dicke in mm waechst ~s^0.5, 3..10 Schichten
+function computeScaledShell(baseLayers, layerHeight, scale) {
+  const shellMm = baseLayers * layerHeight * Math.pow(scale, 0.5);
+  return Math.max(3, Math.min(10, Math.ceil(shellMm / layerHeight - 1e-9)));
+}
+
+// Grobe Aufwandsschaetzung: Material ~ s^2.6 (Waende ~s^2, Infill ~s^3), Zeit ~ s^2.4
+function estimateScaleEffort(scale) {
+  return { material: Math.pow(scale, 2.6), time: Math.pow(scale, 2.4) };
+}
+
 if (typeof module !== 'undefined' && module.exports) {
   module.exports = {
     P2S_BED_X, P2S_BED_Y, P2S_MAX_Z, BAMBU_PLATE_STRIDE_X,
@@ -1832,6 +1935,7 @@ if (typeof module !== 'undefined' && module.exports) {
     parseMatrix, formatMatrix, applyTransform,
     computeConvexHull, pointToSegmentDist, segmentsIntersect, pointInPolygon, hullDistance,
     ViewerGeometry2D, evaluatePlateLayout, detectMaterialCategory, computeAuditScore,
+    scaledObjectCopy, maxFitScalePercent, computeScaledWalls, computeScaledShell, estimateScaleEffort,
     PURPOSES, computeVerdict, findingKey, annotateFindings, suggestPurpose, shortValue, friendlyParamName, paramRank
   };
 }
@@ -2494,6 +2598,9 @@ const btnDownloadJson = document.getElementById('btnDownloadJson');
 const esc = escapeHtml;
 
 let appState = {
+  scalePercent: 100,
+  workPlates: [],
+  scaleInfo: null,
   view: 'coach',          // 'coach' | 'guide'
   purposeSuggestion: null,
   findings: { before: [], after: [] },
@@ -2893,6 +3000,7 @@ async function handleFile(file) {
     appState.showAllRecos = false;
 
     errorBanner.classList.add('hidden');
+    appState.scalePercent = 100;
     applyPurposeSuggestion();
     runOptimization();
     appState.layoutView = 'optimized';
@@ -3231,6 +3339,13 @@ async function parse3mfPlates(zip, rootModelXml, modelMeta, sliceInfo, settings)
 // --- MULTI-CRITERIA OPTIMIZER ---
 function runOptimization() {
   const orig = appState.settings;
+  const sf = Math.max(0.1, Math.min(5, (appState.scalePercent || 100) / 100));
+  const scaled = Math.abs(sf - 1) >= 0.005;
+  const workPlates = scaled
+    ? appState.originalPlates.map(p => Object.assign({}, p, { objects: p.objects.map(o => scaledObjectCopy(o, sf)) }))
+    : appState.originalPlates;
+  appState.workPlates = workPlates;
+  appState.scaleInfo = null;
   const profile = appState.selectedProfile;
   const matChoice = appState.selectedMaterial === 'auto'
     ? detectMaterialCategory(orig).code
@@ -3566,8 +3681,79 @@ function runOptimization() {
     applyRule('support_on_build_plate_only', '1', 'Vermeidet Stützen auf sichtbaren Modellflächen.');
   }
 
+  // 5b. Skalierung: Wandstärke, Deckschichten, Schichthöhe & Infill an die neue Größe anpassen
+  if (scaled) {
+    const pct = Math.round(sf * 100);
+    const allObjs = appState.originalPlates.flatMap(p => p.objects);
+    const minDim = allObjs.length ? arrMin(allObjs, o => Math.min(o.size.x, o.size.y, o.size.z)) : 50;
+    const planned = (key, fb) => toNum(plan[key] ? plan[key].scalar : getScalarOrig(key, fb), fb);
+
+    // Schichthöhe: kleine Teile feiner (Details), sehr große Teile gröber (Zeit)
+    if (sf <= 0.6 && activeNozzle <= 0.4) {
+      applyRule('layer_height', '0.16', `Auf ${pct} % verkleinert: feinere Schichten erhalten Details und Rundungen.`, 'max');
+    } else if (sf >= 1.6 && activeNozzle >= 0.4 && ['balanced', 'speed', 'strength'].includes(profile)) {
+      applyRule('layer_height', String(Math.min(0.24, +(activeNozzle * 0.6).toFixed(2))), `Auf ${pct} % vergrößert: gröbere Schichten sparen Druckzeit, ohne sichtbar zu leiden.`, 'min');
+    }
+    const layerH = planned('layer_height', 0.2);
+
+    // Wandlinien: Wandstärke wächst nur ~s^0.6, nie > 25 % der kleinsten Kante
+    const lw = planned('line_width', +(activeNozzle * 1.05).toFixed(2));
+    const baseLoops = planned('wall_loops', 2);
+    const loops = computeScaledWalls({ scale: sf, wallLoops: baseLoops, lineWidth: lw, minDim });
+    const wallFrom = baseLoops * lw, wallTo = loops * lw;
+    if (loops !== baseLoops) {
+      applyRule('wall_loops', String(loops),
+        `Auf ${pct} % skaliert: Wandstärke ${wallFrom.toFixed(1)} → ${wallTo.toFixed(1)} mm (${loops} Wände) – passend zur neuen Größe, ohne dünne Teile komplett zu füllen.`);
+    }
+
+    // Deck-/Bodenschichten: Dicke in mm wächst ~s^0.5
+    const topBase = planned('top_shell_layers', 5);
+    const botBase = planned('bottom_shell_layers', 4);
+    const topNew = computeScaledShell(topBase, layerH, sf);
+    const botNew = computeScaledShell(botBase, layerH, sf);
+    if (topNew !== topBase) applyRule('top_shell_layers', String(topNew), `Auf ${pct} % skaliert: Deckschicht ~${(topNew * layerH).toFixed(1)} mm bleibt tragfähig und dicht.`);
+    if (botNew !== botBase) applyRule('bottom_shell_layers', String(botNew), `Auf ${pct} % skaliert: Bodenschicht ~${(botNew * layerH).toFixed(1)} mm.`);
+
+    // Infill: große Teile sparen Material, sehr kleine brauchen Mindest-Stabilität
+    if (sf >= 1.5 && ['balanced', 'quality', 'speed'].includes(profile)) {
+      applyRule('sparse_infill_density', '12%', `Auf ${pct} % vergrößert: Materialverbrauch wächst ~hoch drei – 12 % Infill genügt für Sicht-/Alltagsteile.`, 'max');
+    } else if (sf <= 0.5) {
+      applyRule('sparse_infill_density', '15%', `Auf ${pct} % verkleinert: kleine Teile haben wenig Volumen – 15 % Infill sichert Stabilität.`, 'min');
+    }
+
+    // Hinweise
+    const eff = estimateScaleEffort(sf);
+    const sliceBase = appState.originalPlates.map(pl => pl.slice).find(Boolean);
+    const absTxt = sliceBase && sliceBase.predictionSec
+      ? ` (alt ${formatDuration(sliceBase.predictionSec)} → ca. ${formatDuration(sliceBase.predictionSec * eff.time)})` : '';
+    const dimTxt = (o) => `${o.size.x.toFixed(0)}×${o.size.y.toFixed(0)}×${o.size.z.toFixed(0)}`;
+    const biggest = allObjs.slice().sort((a, b) => b.size.x * b.size.y * b.size.z - a.size.x * a.size.y * a.size.z)[0];
+    appState.scaleInfo = {
+      pct, loopsFrom: baseLoops, loopsTo: loops, wallFrom, wallTo,
+      biggestFrom: biggest ? dimTxt(biggest) : '', biggestTo: biggest ? dimTxt(scaledObjectCopy(biggest, sf)) : ''
+    };
+    advisories.push({
+      level: 'info', badge: 'Größe', title: `Größe ${pct} %: Aufwand grob ×${eff.time.toFixed(1)} Zeit, ×${eff.material.toFixed(1)} Material`,
+      desc: `Richtwert aus der Skalierung${absTxt}. Genaue Werte liefert Bambu Studio nach dem neuen Slicen.`
+    });
+    const smallest = minDim * sf;
+    if (smallest < 4) {
+      advisories.push({
+        level: 'warn', badge: 'Größe', title: `Kleinste Kante nur ${smallest.toFixed(1)} mm`,
+        desc: 'Feine Details unter ca. 0,8 mm (z. B. dünne Stege, kleine Schrift) werden mit einer 0,4-mm-Düse nicht sauber gedruckt.'
+      });
+    }
+    const over = workPlates.flatMap(p => p.objects).filter(o => Math.max(o.size.x, o.size.y) > P2S_BED_X - 10 || o.size.z > P2S_MAX_Z - 5);
+    if (over.length) {
+      advisories.push({
+        level: 'crit', badge: 'Größe', title: 'Passt nicht mehr aufs Druckbett',
+        desc: `Maximal ${maxFitScalePercent(appState.originalPlates.flatMap(p => p.objects))} % möglich (Bauraum 256×256×256 mm). Mit „Aufs Bett einpassen“ wird das automatisch gesetzt.`
+      });
+    }
+  }
+
   // 6. Druckbetthaftung & Anti-Warping
-  const allOrigObjects = appState.originalPlates.flatMap(p => p.objects);
+  const allOrigObjects = workPlates.flatMap(p => p.objects);
   const hasTallSlenderPart = allOrigObjects.some(o => {
     const minFoot = Math.min(o.footprint.x, o.footprint.y);
     return o.size.z > 25 && (o.size.z / minFoot) > 3.0;
@@ -3634,7 +3820,7 @@ function runOptimization() {
   const effCfg = buildEffectiveSettings();
   const effectiveAvoidAux = avoidAux || forceAuxFanProtection;
   appState.optimizedPlates = optimizePlatesLayout(
-    appState.originalPlates,
+    workPlates,
     effCfg,
     { strategy, gap, allowRot, avoidAux: effectiveAvoidAux }
   );
@@ -3861,6 +4047,7 @@ function optimizePlatesLayout(originalPlates, effCfg, opts) {
             if (y + ori.d > safeMaxY) continue;
             for (const x of xs) {
               if (x < itemMinX || x + ori.w > safeMaxX) continue;
+              if (x < CUTTER_ZONE.x1 && y < CUTTER_ZONE.y1) continue; // Filament-Cutter-Sperrzone vorne links
 
               const halfGap = opts.gap / 2;
               const rx0 = x - halfGap, ry0 = y - halfGap;
@@ -4529,6 +4716,10 @@ function renderCoach() {
   const before = collectFindings(origPlates, appState.settings);
   const after = collectFindings(optPlates, buildEffectiveSettings());
   const annotated = annotateFindings(before, after);
+  // Probleme, die erst durch die Größenänderung entstehen
+  const beforeKeys = new Set(before.map(findingKey));
+  after.filter(f => (f.level === 'crit' || f.level === 'warn') && !beforeKeys.has(findingKey(f)))
+    .forEach(f => annotated.push(Object.assign({}, f, { resolved: false, isNew: true })));
   appState.findings = { before: annotated, after };
 
   const sBefore = computeAuditScore(before);
@@ -4537,6 +4728,7 @@ function renderCoach() {
   renderPurposeAndChoices();
   renderFindings(annotated);
   renderRecos();
+  renderScaleHint();
 }
 
 function ringClass(score) { return score >= 85 ? 'ok' : (score >= 60 ? 'warn' : 'crit'); }
@@ -4573,6 +4765,7 @@ function renderVerdict(annotated, sBefore, sAfter) {
     ['Material', matLabel],
     ['Düse / Schicht', `${nozzle} mm / ${layer} mm`]
   ];
+  if (appState.scalePercent !== 100) facts.splice(1, 0, ['Größe', `${appState.scalePercent} %`]);
   if (slice && slice.predictionSec) facts.push(['Druckzeit (alt)', `${formatDuration(slice.predictionSec)} · ${slice.weightG.toFixed(0)} g`]);
 
   const changed = sAfter.score !== sBefore.score;
@@ -4618,7 +4811,7 @@ function renderPurposeAndChoices() {
 function findingHtml(f) {
   const icon = { crit: '!', warn: '!', ok: '✓', info: 'i' }[f.level] || 'i';
   const tag = (f.level === 'crit' || f.level === 'warn')
-    ? (f.resolved ? '<span class="state-tag fixed">wird behoben</span>' : '<span class="state-tag open">bleibt offen</span>')
+    ? (f.resolved ? '<span class="state-tag fixed">wird behoben</span>' : (f.isNew ? '<span class="state-tag open">neu durch Größe</span>' : '<span class="state-tag open">bleibt offen</span>'))
     : '';
   const info = f.kbKey && resolveKbEntry(f.kbKey) ? ` <span class="info-tip" data-kb="${esc(f.kbKey)}">i</span>` : '';
   return `<div class="finding ${f.level}">
@@ -4709,6 +4902,55 @@ function renderRecos() {
     ? `${enabled} Einstellungs-Änderung${enabled === 1 ? '' : 'en'} + ${layoutNote}. Danach in Bambu Studio neu slicen.`
     : `${enabled} Einstellungs-Änderung${enabled === 1 ? '' : 'en'} – für den .3mf-Export bitte eine .3mf laden.`;
 }
+
+// --- Skalierung ---
+const scaleRange = document.getElementById('scaleRange');
+const scalePercent = document.getElementById('scalePercent');
+const scaleHint = document.getElementById('scaleHint');
+let scaleTimer = null;
+
+function setScale(pct, immediate) {
+  pct = Math.max(10, Math.min(500, Math.round(Number(pct) || 100)));
+  appState.scalePercent = pct;
+  scaleRange.value = Math.min(300, Math.max(20, pct));
+  scalePercent.value = pct;
+  clearTimeout(scaleTimer);
+  if (!appState.fileName) return;
+  if (immediate) recomputeAndRefresh();
+  else scaleTimer = setTimeout(recomputeAndRefresh, 120);
+}
+
+function renderScaleHint() {
+  document.querySelectorAll('#scaleChips .chip[data-scale]').forEach(c =>
+    c.classList.toggle('selected', Number(c.dataset.scale) === appState.scalePercent));
+  scaleRange.value = Math.min(300, Math.max(20, appState.scalePercent));
+  scalePercent.value = appState.scalePercent;
+  const info = appState.scaleInfo;
+  const all = appState.originalPlates.flatMap(p => p.objects);
+  if (!all.length) { scaleHint.textContent = ''; return; }
+  if (!info) {
+    const fit = maxFitScalePercent(all);
+    scaleHint.innerHTML = `Original-Größe. Maximal <strong>${fit} %</strong> passen aufs Druckbett.`;
+    return;
+  }
+  const wall = info.loopsFrom !== info.loopsTo
+    ? `Wandstärke <strong>${info.wallFrom.toFixed(1)} → ${info.wallTo.toFixed(1)} mm</strong> (${info.loopsFrom} → ${info.loopsTo} Wände)`
+    : `Wandstärke bleibt <strong>${info.wallTo.toFixed(1)} mm</strong>`;
+  scaleHint.innerHTML = `Größtes Bauteil: ${esc(info.biggestFrom)} → <strong>${esc(info.biggestTo)} mm</strong><br>${wall} – Deckschichten und Infill werden mitgerechnet.`;
+}
+
+scaleRange.addEventListener('input', () => setScale(scaleRange.value, false));
+scalePercent.addEventListener('change', () => setScale(scalePercent.value, true));
+document.getElementById('scaleChips').addEventListener('click', (e) => {
+  const b = e.target.closest('.chip');
+  if (!b) return;
+  if (b.id === 'btnFitBed') {
+    const all = appState.originalPlates.flatMap(p => p.objects);
+    if (all.length) setScale(maxFitScalePercent(all), true);
+  } else if (b.dataset.scale) {
+    setScale(b.dataset.scale, true);
+  }
+});
 
 // --- Interaktion ---
 recoList.addEventListener('change', (e) => {

@@ -45,6 +45,10 @@ function renderCoach() {
   const before = collectFindings(origPlates, appState.settings);
   const after = collectFindings(optPlates, buildEffectiveSettings());
   const annotated = annotateFindings(before, after);
+  // Probleme, die erst durch die Größenänderung entstehen
+  const beforeKeys = new Set(before.map(findingKey));
+  after.filter(f => (f.level === 'crit' || f.level === 'warn') && !beforeKeys.has(findingKey(f)))
+    .forEach(f => annotated.push(Object.assign({}, f, { resolved: false, isNew: true })));
   appState.findings = { before: annotated, after };
 
   const sBefore = computeAuditScore(before);
@@ -53,6 +57,7 @@ function renderCoach() {
   renderPurposeAndChoices();
   renderFindings(annotated);
   renderRecos();
+  renderScaleHint();
 }
 
 function ringClass(score) { return score >= 85 ? 'ok' : (score >= 60 ? 'warn' : 'crit'); }
@@ -89,6 +94,7 @@ function renderVerdict(annotated, sBefore, sAfter) {
     ['Material', matLabel],
     ['Düse / Schicht', `${nozzle} mm / ${layer} mm`]
   ];
+  if (appState.scalePercent !== 100) facts.splice(1, 0, ['Größe', `${appState.scalePercent} %`]);
   if (slice && slice.predictionSec) facts.push(['Druckzeit (alt)', `${formatDuration(slice.predictionSec)} · ${slice.weightG.toFixed(0)} g`]);
 
   const changed = sAfter.score !== sBefore.score;
@@ -134,7 +140,7 @@ function renderPurposeAndChoices() {
 function findingHtml(f) {
   const icon = { crit: '!', warn: '!', ok: '✓', info: 'i' }[f.level] || 'i';
   const tag = (f.level === 'crit' || f.level === 'warn')
-    ? (f.resolved ? '<span class="state-tag fixed">wird behoben</span>' : '<span class="state-tag open">bleibt offen</span>')
+    ? (f.resolved ? '<span class="state-tag fixed">wird behoben</span>' : (f.isNew ? '<span class="state-tag open">neu durch Größe</span>' : '<span class="state-tag open">bleibt offen</span>'))
     : '';
   const info = f.kbKey && resolveKbEntry(f.kbKey) ? ` <span class="info-tip" data-kb="${esc(f.kbKey)}">i</span>` : '';
   return `<div class="finding ${f.level}">
@@ -225,6 +231,55 @@ function renderRecos() {
     ? `${enabled} Einstellungs-Änderung${enabled === 1 ? '' : 'en'} + ${layoutNote}. Danach in Bambu Studio neu slicen.`
     : `${enabled} Einstellungs-Änderung${enabled === 1 ? '' : 'en'} – für den .3mf-Export bitte eine .3mf laden.`;
 }
+
+// --- Skalierung ---
+const scaleRange = document.getElementById('scaleRange');
+const scalePercent = document.getElementById('scalePercent');
+const scaleHint = document.getElementById('scaleHint');
+let scaleTimer = null;
+
+function setScale(pct, immediate) {
+  pct = Math.max(10, Math.min(500, Math.round(Number(pct) || 100)));
+  appState.scalePercent = pct;
+  scaleRange.value = Math.min(300, Math.max(20, pct));
+  scalePercent.value = pct;
+  clearTimeout(scaleTimer);
+  if (!appState.fileName) return;
+  if (immediate) recomputeAndRefresh();
+  else scaleTimer = setTimeout(recomputeAndRefresh, 120);
+}
+
+function renderScaleHint() {
+  document.querySelectorAll('#scaleChips .chip[data-scale]').forEach(c =>
+    c.classList.toggle('selected', Number(c.dataset.scale) === appState.scalePercent));
+  scaleRange.value = Math.min(300, Math.max(20, appState.scalePercent));
+  scalePercent.value = appState.scalePercent;
+  const info = appState.scaleInfo;
+  const all = appState.originalPlates.flatMap(p => p.objects);
+  if (!all.length) { scaleHint.textContent = ''; return; }
+  if (!info) {
+    const fit = maxFitScalePercent(all);
+    scaleHint.innerHTML = `Original-Größe. Maximal <strong>${fit} %</strong> passen aufs Druckbett.`;
+    return;
+  }
+  const wall = info.loopsFrom !== info.loopsTo
+    ? `Wandstärke <strong>${info.wallFrom.toFixed(1)} → ${info.wallTo.toFixed(1)} mm</strong> (${info.loopsFrom} → ${info.loopsTo} Wände)`
+    : `Wandstärke bleibt <strong>${info.wallTo.toFixed(1)} mm</strong>`;
+  scaleHint.innerHTML = `Größtes Bauteil: ${esc(info.biggestFrom)} → <strong>${esc(info.biggestTo)} mm</strong><br>${wall} – Deckschichten und Infill werden mitgerechnet.`;
+}
+
+scaleRange.addEventListener('input', () => setScale(scaleRange.value, false));
+scalePercent.addEventListener('change', () => setScale(scalePercent.value, true));
+document.getElementById('scaleChips').addEventListener('click', (e) => {
+  const b = e.target.closest('.chip');
+  if (!b) return;
+  if (b.id === 'btnFitBed') {
+    const all = appState.originalPlates.flatMap(p => p.objects);
+    if (all.length) setScale(maxFitScalePercent(all), true);
+  } else if (b.dataset.scale) {
+    setScale(b.dataset.scale, true);
+  }
+});
 
 // --- Interaktion ---
 recoList.addEventListener('change', (e) => {

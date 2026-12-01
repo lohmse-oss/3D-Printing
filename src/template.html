@@ -131,6 +131,23 @@
               <button data-value="keep_original">Nicht verändern</button>
             </div>
           </div>
+
+          <h2 class="step-title"><span class="step-no">4</span> Größe anpassen <small class="step-opt">(optional)</small></h2>
+          <div class="scale-box">
+            <div class="scale-row">
+              <input type="range" id="scaleRange" min="20" max="300" step="1" value="100" aria-label="Skalierung in Prozent">
+              <label class="scale-input"><input type="number" id="scalePercent" min="10" max="500" step="1" value="100" aria-label="Skalierung in Prozent"><span>%</span></label>
+            </div>
+            <div class="chip-row" id="scaleChips">
+              <button class="chip" data-scale="50">50 %</button>
+              <button class="chip" data-scale="75">75 %</button>
+              <button class="chip" data-scale="100">100 %</button>
+              <button class="chip" data-scale="125">125 %</button>
+              <button class="chip" data-scale="150">150 %</button>
+              <button class="chip" id="btnFitBed">Aufs Bett einpassen</button>
+            </div>
+            <p class="hint" id="scaleHint"></p>
+          </div>
         </section>
 
         <div class="coach-col">

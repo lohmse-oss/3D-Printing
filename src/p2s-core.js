@@ -384,6 +384,83 @@ function paramRank(key) {
   return 6;
 }
 
+// =========================================================================
+// SKALIERUNG: Geometrie + sinnvolle Neuberechnung von Wandstaerke, Deckschichten usw.
+// =========================================================================
+
+// Kopie eines ausgewerteten Bauteils, gleichmaessig skaliert um die Mitte der Grundflaeche
+// (Z-Unterkante bleibt auf dem Druckbett). Skaliert Bounds, Huelle, Standflaeche und Build-Transform.
+function scaledObjectCopy(o, s) {
+  const c = JSON.parse(JSON.stringify(o));
+  if (!isFinite(s) || s <= 0 || Math.abs(s - 1) < 1e-9) return c;
+  const grow = (v, p) => p + s * (v - p);
+
+  const b = o.bounds;
+  const cxL = (b.minX + b.maxX) / 2, cyL = (b.minY + b.maxY) / 2;
+  c.bounds = {
+    minX: grow(b.minX, cxL), maxX: grow(b.maxX, cxL),
+    minY: grow(b.minY, cyL), maxY: grow(b.maxY, cyL),
+    minZ: b.minZ, maxZ: b.minZ + s * (b.maxZ - b.minZ)
+  };
+  c.size = { x: o.size.x * s, y: o.size.y * s, z: o.size.z * s };
+  c.hull = o.hull.map(pt => [grow(pt[0], cxL), grow(pt[1], cyL)]);
+  const f = o.footprint;
+  c.footprint = {
+    minX: grow(f.minX, cxL), maxX: grow(f.maxX, cxL),
+    minY: grow(f.minY, cyL), maxY: grow(f.maxY, cyL),
+    x: Math.max(0.5, f.x * s), y: Math.max(0.5, f.y * s)
+  };
+
+  const w = o.origWorldBounds;
+  const cxW = (w.minX + w.maxX) / 2, cyW = (w.minY + w.maxY) / 2;
+  c.origWorldBounds = {
+    minX: grow(w.minX, cxW), maxX: grow(w.maxX, cxW),
+    minY: grow(w.minY, cyW), maxY: grow(w.maxY, cyW),
+    minZ: w.minZ, maxZ: w.minZ + s * (w.maxZ - w.minZ)
+  };
+
+  const scaleM = (m) => [
+    m[0] * s, m[1] * s, m[2] * s, m[3] * s, m[4] * s, m[5] * s, m[6] * s, m[7] * s, m[8] * s,
+    s * m[9] + (1 - s) * cxW, s * m[10] + (1 - s) * cyW, s * m[11] + (1 - s) * w.minZ
+  ];
+  c.origTransform = scaleM(o.origTransform);
+  c.newTransform = c.origTransform.slice();
+  return c;
+}
+
+// Groesster Skalierungsfaktor (in ganzen Prozent), bei dem jedes Bauteil noch aufs P2S-Bett passt
+function maxFitScalePercent(objects, margin) {
+  margin = margin === undefined ? 5 : margin;
+  let best = Infinity;
+  for (const o of objects) {
+    const longSide = Math.max(o.size.x, o.size.y), z = o.size.z;
+    if (longSide > 0) best = Math.min(best, (P2S_BED_X - 2 * margin) / longSide);
+    if (z > 0) best = Math.min(best, (P2S_MAX_Z - margin) / z);
+  }
+  return isFinite(best) ? Math.max(1, Math.floor(best * 100)) : 100;
+}
+
+// Wandlinien fuer neue Groesse. Wandstaerke waechst nur ~s^0.6 (nicht proportional), min. 2, max. 8,
+// und nie mehr als 25 % der kleinsten Bauteilkante.
+function computeScaledWalls(p) {
+  const target = p.wallLoops * p.lineWidth * Math.pow(p.scale, 0.6);
+  let loops = Math.round(target / p.lineWidth);
+  const maxByDim = Math.max(2, Math.floor((0.25 * p.minDim * p.scale) / p.lineWidth));
+  loops = Math.max(2, Math.min(8, loops, maxByDim));
+  return loops;
+}
+
+// Deckschichten fuer neue Groesse: Dicke in mm waechst ~s^0.5, 3..10 Schichten
+function computeScaledShell(baseLayers, layerHeight, scale) {
+  const shellMm = baseLayers * layerHeight * Math.pow(scale, 0.5);
+  return Math.max(3, Math.min(10, Math.ceil(shellMm / layerHeight - 1e-9)));
+}
+
+// Grobe Aufwandsschaetzung: Material ~ s^2.6 (Waende ~s^2, Infill ~s^3), Zeit ~ s^2.4
+function estimateScaleEffort(scale) {
+  return { material: Math.pow(scale, 2.6), time: Math.pow(scale, 2.4) };
+}
+
 if (typeof module !== 'undefined' && module.exports) {
   module.exports = {
     P2S_BED_X, P2S_BED_Y, P2S_MAX_Z, BAMBU_PLATE_STRIDE_X,
@@ -392,6 +469,7 @@ if (typeof module !== 'undefined' && module.exports) {
     parseMatrix, formatMatrix, applyTransform,
     computeConvexHull, pointToSegmentDist, segmentsIntersect, pointInPolygon, hullDistance,
     ViewerGeometry2D, evaluatePlateLayout, detectMaterialCategory, computeAuditScore,
+    scaledObjectCopy, maxFitScalePercent, computeScaledWalls, computeScaledShell, estimateScaleEffort,
     PURPOSES, computeVerdict, findingKey, annotateFindings, suggestPurpose, shortValue, friendlyParamName, paramRank
   };
 }

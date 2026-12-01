@@ -1,5 +1,17 @@
 [
   {
+    "version": "5.1.0",
+    "date": "2026-12-01",
+    "title": "Skalieren mit Neuberechnung",
+    "items": [
+      "Größe anpassen (10–500 %, Schnellwahl, „Aufs Bett einpassen“): Bauteile werden um ihre Mitte skaliert, die Z-Unterkante bleibt auf dem Bett",
+      "Wandlinien, Deck-/Bodenschichten, Schichthöhe und Infill werden passend zur neuen Größe berechnet (Wandstärke wächst nur ~s^0,6, nie mehr als 25 % der kleinsten Kante)",
+      "Hinweise zu Aufwand (Zeit/Material), zu kleinen Details und zu Bauteilen, die nicht mehr aufs P2S-Bett passen",
+      "Neue Probleme durch die Größenänderung werden als „neu durch Größe“ markiert",
+      "Fix: Kleine Bauteile wurden vom Layout teils in die Filament-Cutter-Zone gesetzt"
+    ]
+  },
+  {
     "version": "5.0.0",
     "date": "2026-12-01",
     "title": "P2S Druck-Coach",
