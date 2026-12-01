@@ -211,6 +211,16 @@ function ok(cond, name, extra) {
   ok(await page.locator('#errorBanner').isHidden(), 'Fehlerbanner verschwindet nach gueltiger Datei');
   errors.length = 0;
 
+  console.log('Mobil (390 px)');
+  const mob = await browser.newPage({ viewport: { width: 390, height: 844 } });
+  await mob.goto(HTML);
+  await mob.setInputFiles('#fileInput', SAMPLE);
+  await mob.waitForFunction(() => document.querySelectorAll('#findingsList > *').length > 0, null, { timeout: 120000 });
+  for (const id of ['#toolCost', '#toolVariants', '#toolFit']) await mob.click(id + ' > summary');
+  await mob.waitForTimeout(400);
+  ok(!(await mob.evaluate(() => document.documentElement.scrollWidth > window.innerWidth)), 'kein horizontales Scrollen auf dem Handy');
+  await mob.close();
+
   console.log('Offline / Fehlerfreiheit');
   ok(external.length === 0, 'keine externen Netzwerkanfragen', external.slice(0, 3).join(', '));
   ok(errors.length === 0, 'keine JS-Konsolenfehler', errors.slice(0, 3).join(' | '));

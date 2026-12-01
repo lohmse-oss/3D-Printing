@@ -1133,3 +1133,9 @@
     .tool-note { margin: 0.7rem 0 0; font-size: 0.8rem; color: var(--muted); }
     .btn-sm { padding: 0.25rem 0.7rem; font-size: 0.8rem; }
     .adv-act { margin-top: 0.4rem; }
+    .seg button { min-width: 0; }
+    @media (max-width: 560px) {
+      .seg { flex-wrap: wrap; }
+      .seg button { flex: 1 1 45%; }
+      .tool > summary, .expert > summary { padding-left: 0.8rem; padding-right: 0.8rem; }
+    }
