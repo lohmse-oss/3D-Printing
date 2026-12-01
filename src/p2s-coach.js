@@ -1,0 +1,562 @@
+// =========================================================================
+// DRUCK-COACH: vereinfachte Oberflaeche (Urteil, Ziel-Auswahl, Befunde, Empfehlungen, Footer)
+// Nutzt die Engine aus p2s-app.js (runOptimization, buildSlicerChecks, buildEffectiveSettings)
+// und die reine Logik aus p2s-core.js.
+// =========================================================================
+
+const verdictCard = document.getElementById('verdictCard');
+const findingsList = document.getElementById('findingsList');
+const recoList = document.getElementById('recoList');
+const findingsCount = document.getElementById('findingsCount');
+const recoCount = document.getElementById('recoCount');
+const purposeHint = document.getElementById('purposeHint');
+const actionTitle = document.getElementById('actionTitle');
+const actionSub = document.getElementById('actionSub');
+
+const FINDINGS_PREVIEW = 4;
+const RECOS_PREVIEW = 5;
+
+// --- Befunde einsammeln (Layout + Slicer) ---
+function collectFindings(plates, cfg) {
+  const out = [];
+  plates.forEach(p => p.objects.forEach(o => o.issues.forEach(iss => {
+    out.push({
+      level: iss.severity,
+      badge: iss.severity === 'crit' ? 'Layout-Fehler' : 'Layout-Hinweis',
+      title: plates.length > 1 ? `${o.name} (Platte ${p.id})` : o.name,
+      desc: iss.msg
+    });
+  })));
+  return out.concat(buildSlicerChecks(cfg));
+}
+
+function applyPurposeSuggestion() {
+  const names = appState.originalPlates.flatMap(p => p.objects.map(o => o.name));
+  const sug = suggestPurpose(appState.fileName, names, detectMaterialCategory(appState.settings).code);
+  appState.purposeSuggestion = sug;
+  appState.selectedProfile = sug.profile;
+}
+
+// --- Rendering ---
+function renderCoach() {
+  const origPlates = appState.originalPlates;
+  const optPlates = appState.optimizedPlates.length ? appState.optimizedPlates : origPlates;
+
+  const before = collectFindings(origPlates, appState.settings);
+  const after = collectFindings(optPlates, buildEffectiveSettings());
+  const annotated = annotateFindings(before, after);
+  // Probleme, die erst durch die Größenänderung entstehen
+  const beforeKeys = new Set(before.map(findingKey));
+  after.filter(f => (f.level === 'crit' || f.level === 'warn') && !beforeKeys.has(findingKey(f)))
+    .forEach(f => annotated.push(Object.assign({}, f, { resolved: false, isNew: true })));
+  appState.findings = { before: annotated, after };
+
+  const sBefore = computeAuditScore(before);
+  const sAfter = computeAuditScore(after);
+  renderVerdict(annotated, sBefore, sAfter);
+  renderPurposeAndChoices();
+  renderFindings(annotated);
+  renderRecos();
+  renderScaleHint();
+  renderTools();
+}
+
+function ringClass(score) { return score >= 85 ? 'ok' : (score >= 60 ? 'warn' : 'crit'); }
+
+function renderVerdict(annotated, sBefore, sAfter) {
+  const problems = annotated.filter(f => f.level === 'crit' || f.level === 'warn');
+  const fixed = problems.filter(f => f.resolved).length;
+  const open = problems.length - fixed;
+
+  let verdict;
+  if (problems.length === 0) {
+    verdict = computeVerdict(sBefore);
+  } else if (open === 0) {
+    verdict = { level: 'ok', title: 'Probleme behoben – bereit zum Druck',
+      text: `${fixed} ${fixed === 1 ? 'Punkt wird' : 'Punkte werden'} durch die Optimierung gelöst.` };
+  } else {
+    const v = computeVerdict(sAfter);
+    verdict = { level: v.level, title: v.title,
+      text: `${problems.length} ${problems.length === 1 ? 'Punkt' : 'Punkte'} gefunden, ${fixed} behoben, ${open} ${open === 1 ? 'bleibt' : 'bleiben'} offen – Details unten.` };
+  }
+
+  const cfg = buildEffectiveSettings();
+  const plates = appState.originalPlates;
+  const objCount = plates.reduce((n, p) => n + p.objects.length, 0);
+  const nozzle = asArray(getVal(cfg, 'nozzle_diameter'))[0] || '0.4';
+  const layer = asArray(getVal(cfg, 'layer_height'))[0] || '?';
+  const matLabel = appState.selectedMaterial === 'auto'
+    ? detectMaterialCategory(appState.settings).label
+    : appState.selectedMaterial.toUpperCase().replace('_', '-');
+  const slice = plates.map(p => p.slice).find(Boolean);
+  const facts = [
+    ['Datei', appState.fileName],
+    ['Bauteile', `${objCount} auf ${plates.length} Platte${plates.length === 1 ? '' : 'n'}`],
+    ['Material', matLabel],
+    ['Düse / Schicht', `${nozzle} mm / ${layer} mm`]
+  ];
+  if (appState.scalePercent !== 100) facts.splice(1, 0, ['Größe', `${appState.scalePercent} %`]);
+  if (slice && slice.predictionSec) facts.push(['Druckzeit (alt)', `${formatDuration(slice.predictionSec)} · ${slice.weightG.toFixed(0)} g`]);
+
+  const changed = sAfter.score !== sBefore.score;
+  verdictCard.className = `verdict-card ${verdict.level}`;
+  verdictCard.innerHTML = `
+    <div class="score-pair" title="Qualitätswert vor und nach der Optimierung">
+      <div class="score-ring ${ringClass(sBefore.score)}" style="--p:${sBefore.score}"><span>${sBefore.score}<small>vorher</small></span></div>
+      ${changed ? `<span class="score-arrow">→</span>
+      <div class="score-ring ${ringClass(sAfter.score)}" style="--p:${sAfter.score}"><span>${sAfter.score}<small>nachher</small></span></div>` : ''}
+    </div>
+    <div>
+      <h2 class="verdict-title">${esc(verdict.title)}</h2>
+      <p class="verdict-text">${esc(verdict.text)}</p>
+      <div class="facts">${facts.map(([k, v]) => `<span class="fact">${esc(k)}: <b>${esc(String(v))}</b></span>`).join('')}</div>
+    </div>
+    <div></div>`;
+}
+
+function renderPurposeAndChoices() {
+  const sug = appState.purposeSuggestion;
+  profileCards.querySelectorAll('.purpose-card').forEach(card => {
+    const prof = card.dataset.profile;
+    card.classList.toggle('selected', prof === appState.selectedProfile);
+    const old = card.querySelector('.tag');
+    if (old) old.remove();
+    if (sug && sug.reason && sug.profile === prof) {
+      card.insertAdjacentHTML('afterbegin', '<span class="tag">Vorschlag</span>');
+    }
+  });
+  purposeHint.innerHTML = sug && sug.reason
+    ? `<strong>Vorschlag:</strong> ${esc(PURPOSES[sug.profile].label)} – ${esc(sug.reason)}. Du kannst jederzeit ein anderes Ziel wählen.`
+    : '';
+
+  materialPills.querySelectorAll('.chip').forEach(c => c.classList.toggle('selected', c.dataset.mat === appState.selectedMaterial));
+  optMaterialExpert.value = appState.selectedMaterial;
+
+  document.querySelectorAll('.seg[data-target]').forEach(seg => {
+    const val = document.getElementById(seg.dataset.target).value;
+    seg.querySelectorAll('button').forEach(b => b.classList.toggle('active', b.dataset.value === val));
+  });
+}
+
+function findingHtml(f) {
+  const icon = { crit: '!', warn: '!', ok: '✓', info: 'i' }[f.level] || 'i';
+  const tag = (f.level === 'crit' || f.level === 'warn')
+    ? (f.resolved ? '<span class="state-tag fixed">wird behoben</span>' : (f.isNew ? '<span class="state-tag open">neu durch Größe</span>' : '<span class="state-tag open">bleibt offen</span>'))
+    : '';
+  const info = f.kbKey && resolveKbEntry(f.kbKey) ? ` <span class="info-tip" data-kb="${esc(f.kbKey)}">i</span>` : '';
+  return `<div class="finding ${f.level}">
+    <span class="ico">${icon}</span>
+    <div><div class="finding-title">${esc(f.title)}${info}</div><p class="finding-desc">${esc(f.desc)}</p></div>
+    ${tag}
+  </div>`;
+}
+
+function renderFindings(annotated) {
+  const rank = { crit: 0, warn: 1, info: 2, ok: 3 };
+  const sorted = annotated.slice().sort((a, b) => (rank[a.level] ?? 4) - (rank[b.level] ?? 4));
+  const problems = sorted.filter(f => f.level === 'crit' || f.level === 'warn');
+  const rest = sorted.filter(f => !(f.level === 'crit' || f.level === 'warn'));
+  const fixed = problems.filter(f => f.resolved).length;
+  findingsCount.textContent = problems.length ? `${problems.length} Punkte · ${fixed} behoben` : 'alles in Ordnung';
+
+  const shown = appState.showAllFindings ? sorted : problems.slice(0, FINDINGS_PREVIEW);
+  let html = problems.length === 0 && !appState.showAllFindings
+    ? '<div class="empty-ok">✓ Keine Probleme gefunden – Layout und Einstellungen passen zum P2S.</div>'
+    : shown.map(findingHtml).join('');
+  const hidden = appState.showAllFindings ? 0 : (problems.length - Math.min(problems.length, FINDINGS_PREVIEW)) + rest.length;
+  if (appState.showAllFindings) {
+    html += '<button class="more-btn" data-act="findings-less">Weniger anzeigen</button>';
+  } else if (hidden > 0) {
+    html += `<button class="more-btn" data-act="findings-more">${hidden} weitere Prüfungen anzeigen</button>`;
+  }
+  findingsList.innerHTML = html;
+}
+
+function recoItemHtml(d, idx) {
+  const entry = resolveKbEntry(d.key);
+  const name = friendlyParamName(d.key, entry && entry.title);
+  const link = entry ? ` <span class="info-tip" data-kb="${esc(d.key)}">i</span>` : '';
+  const reason = d.reason.length > 220 ? d.reason.slice(0, 219) + '…' : d.reason;
+  return `<div class="finding reco">
+    <div>
+      <div class="finding-title">${esc(name)}${link}</div>
+      <p class="finding-desc">${esc(reason)}</p>
+      <div class="chg"><span class="val-old" title="${esc(d.oldDisplay)}">${esc(shortValue(d.oldDisplay))}</span> → <span class="val-new" title="${esc(d.newDisplay)}">${esc(shortValue(d.newDisplay))}</span></div>
+    </div>
+    <label class="switch" title="Änderung ein-/ausschalten"><input type="checkbox" class="reco-cb" data-idx="${idx}" ${d.enabled ? 'checked' : ''}><span></span></label>
+  </div>`;
+}
+
+function renderRecos() {
+  const diffs = appState.paramDiffs.map((d, idx) => ({ d, idx }))
+    .sort((a, b) => paramRank(a.d.key) - paramRank(b.d.key));
+  const enabled = diffs.filter(x => x.d.enabled).length;
+  recoCount.textContent = diffs.length ? `${enabled} von ${diffs.length} aktiv` : '';
+
+  const origCount = appState.originalPlates.filter(p => p.objects.length > 0).length || appState.originalPlates.length;
+  const optCount = appState.optimizedPlates.length;
+  const rotated = appState.optimizedPlates.flatMap(p => p.objects).filter(o => o.rotated90).length;
+  const layoutOn = layoutStrategyEl.value !== 'keep_original';
+  let html = '';
+
+  if (layoutOn && appState.originalPlates.some(p => p.objects.length)) {
+    const origIssues = appState.originalPlates.flatMap(p => p.objects.flatMap(o => o.issues)).length;
+    const optIssues = appState.optimizedPlates.flatMap(p => p.objects.flatMap(o => o.issues)).length;
+    html += `<div class="finding ${optIssues === 0 ? 'ok' : 'warn'}">
+      <span class="ico">▦</span>
+      <div><div class="finding-title">Anordnung auf der Platte</div>
+      <p class="finding-desc">${origCount} → ${optCount} Platte${optCount === 1 ? '' : 'n'}, Layout-Warnungen ${origIssues} → ${optIssues}${rotated ? `, ${rotated} Bauteil${rotated === 1 ? '' : 'e'} gedreht` : ''}. Sperrzonen von Cutter, Purge-Linie und Zusatzlüfter sind berücksichtigt.</p></div>
+      <span></span></div>`;
+  }
+
+  html += appState.materialAdvisories.map(adv => `<div class="finding ${adv.level}">
+      <span class="ico">${adv.level === 'crit' || adv.level === 'warn' ? '!' : 'i'}</span>
+      <div><div class="finding-title">${esc(adv.title)}</div><p class="finding-desc">${esc(adv.desc)}</p>${adv.action ? `<button class="btn btn-secondary btn-sm adv-act" data-act="${esc(adv.action.type)}" data-pct="${esc(String(adv.action.pct))}">${esc(adv.action.label)}</button>` : ''}</div><span></span></div>`).join('');
+
+  if (diffs.length === 0) {
+    html += '<div class="empty-ok">✓ Die Slicer-Einstellungen passen bereits zu deinem Ziel.</div>';
+  } else {
+    const shown = appState.showAllRecos ? diffs : diffs.slice(0, RECOS_PREVIEW);
+    html += shown.map(x => recoItemHtml(x.d, x.idx)).join('');
+    if (appState.showAllRecos) {
+      html += '<button class="more-btn" data-act="recos-less">Weniger anzeigen</button>';
+    } else if (diffs.length > RECOS_PREVIEW) {
+      html += `<button class="more-btn" data-act="recos-more">${diffs.length - RECOS_PREVIEW} weitere Änderungen anzeigen</button>`;
+    }
+  }
+  recoList.innerHTML = html;
+
+  const layoutNote = layoutOn ? 'neue Anordnung' : 'Anordnung unverändert';
+  actionTitle.textContent = appState.is3mf ? 'Optimierte Datei bereit' : 'Einstellungen bereit';
+  actionSub.textContent = appState.is3mf
+    ? `${enabled} Einstellungs-Änderung${enabled === 1 ? '' : 'en'} + ${layoutNote}. Danach in Bambu Studio neu slicen.`
+    : `${enabled} Einstellungs-Änderung${enabled === 1 ? '' : 'en'} – für den .3mf-Export bitte eine .3mf laden.`;
+}
+
+// --- Skalierung ---
+const scaleRange = document.getElementById('scaleRange');
+const scalePercent = document.getElementById('scalePercent');
+const scaleHint = document.getElementById('scaleHint');
+let scaleTimer = null;
+
+function setScale(pct, immediate) {
+  pct = Math.max(10, Math.min(500, Math.round((Number(pct) || 100) * 10) / 10));
+  appState.scalePercent = pct;
+  scaleRange.value = Math.min(300, Math.max(20, pct));
+  scalePercent.value = pct;
+  clearTimeout(scaleTimer);
+  if (!appState.fileName) return;
+  if (immediate) recomputeAndRefresh();
+  else scaleTimer = setTimeout(recomputeAndRefresh, 120);
+}
+
+function renderScaleHint() {
+  document.querySelectorAll('#scaleChips .chip[data-scale]').forEach(c =>
+    c.classList.toggle('selected', Number(c.dataset.scale) === appState.scalePercent));
+  scaleRange.value = Math.min(300, Math.max(20, appState.scalePercent));
+  scalePercent.value = appState.scalePercent;
+  const info = appState.scaleInfo;
+  const all = appState.originalPlates.flatMap(p => p.objects);
+  if (!all.length) { scaleHint.textContent = ''; return; }
+  if (!info) {
+    const fit = maxFitScalePercent(all);
+    scaleHint.innerHTML = `Original-Größe. Maximal <strong>${fit} %</strong> passen aufs Druckbett.`;
+    return;
+  }
+  const wall = info.loopsFrom !== info.loopsTo
+    ? `Wandstärke <strong>${info.wallFrom.toFixed(1)} → ${info.wallTo.toFixed(1)} mm</strong> (${info.loopsFrom} → ${info.loopsTo} Wände)`
+    : `Wandstärke bleibt <strong>${info.wallTo.toFixed(1)} mm</strong>`;
+  scaleHint.innerHTML = `Größtes Bauteil: ${esc(info.biggestFrom)} → <strong>${esc(info.biggestTo)} mm</strong><br>${wall} – Deckschichten und Infill werden mitgerechnet.`;
+}
+
+scaleRange.addEventListener('input', () => setScale(scaleRange.value, false));
+scalePercent.addEventListener('change', () => setScale(scalePercent.value, true));
+document.getElementById('scaleChips').addEventListener('click', (e) => {
+  const b = e.target.closest('.chip');
+  if (!b) return;
+  if (b.id === 'btnFitBed') {
+    const all = appState.originalPlates.flatMap(p => p.objects);
+    if (all.length) setScale(maxFitScalePercent(all), true);
+  } else if (b.dataset.scale) {
+    setScale(b.dataset.scale, true);
+  }
+});
+
+// --- Interaktion ---
+recoList.addEventListener('change', (e) => {
+  if (!e.target.classList.contains('reco-cb')) return;
+  appState.paramDiffs[parseInt(e.target.dataset.idx, 10)].enabled = e.target.checked;
+  renderCoach();
+  renderActivePlate();
+  renderRawTable(buildEffectiveSettings(), searchInput.value);
+});
+document.addEventListener('click', (e) => {
+  const act = e.target.closest && e.target.closest('[data-act]');
+  if (!act) return;
+  const a = act.dataset.act;
+  if (a === 'findings-more') appState.showAllFindings = true;
+  else if (a === 'findings-less') appState.showAllFindings = false;
+  else if (a === 'recos-more') appState.showAllRecos = true;
+  else if (a === 'recos-less') appState.showAllRecos = false;
+  else if (a === 'pick-profile') { appState.selectedProfile = act.dataset.profile; recomputeAndRefresh(); return; }
+  else if (a === 'apply-scale') { setScale(Number(act.dataset.pct), true); return; }
+  else return;
+  renderCoach();
+});
+document.querySelectorAll('.seg[data-target]').forEach(seg => {
+  seg.addEventListener('click', (e) => {
+    const btn = e.target.closest('button');
+    if (!btn) return;
+    const sel = document.getElementById(seg.dataset.target);
+    sel.value = btn.dataset.value;
+    sel.dispatchEvent(new Event('change'));
+  });
+});
+
+// =========================================================================
+// WERKZEUGE: Kosten & Material, Varianten-Vergleich, Passung & Toleranz
+// =========================================================================
+const costPrice = document.getElementById('costPrice');
+const costRemain = document.getElementById('costRemain');
+const costTable = document.getElementById('costTable');
+const costSummary = document.getElementById('costSummary');
+const variantsBody = document.getElementById('variantsBody');
+const toolVariants = document.getElementById('toolVariants');
+const toolCost = document.getElementById('toolCost');
+const fitSeg = document.getElementById('fitSeg');
+const fitHint = document.getElementById('fitHint');
+const fitSummary = document.getElementById('fitSummary');
+
+const fmtEuro = (n) => n.toFixed(2).replace('.', ',') + ' €';
+const fmtG = (n) => (n >= 100 ? n.toFixed(0) : n.toFixed(1)).replace('.', ',') + ' g';
+const fmtM = (n) => (n >= 100 ? n.toFixed(0) : n.toFixed(1)).replace('.', ',') + ' m';
+
+// Persistente Komfort-Einstellungen (Spulenpreis/Rest) – nur lokal im Browser
+try {
+  const saved = JSON.parse(localStorage.getItem('p2s-druck-coach.prefs') || '{}');
+  if (saved.pricePerKg > 0) appState.costPrefs.pricePerKg = saved.pricePerKg;
+  if (saved.remainingG > 0) appState.costPrefs.remainingG = saved.remainingG;
+} catch (_) { /* Speicher nicht verfügbar */ }
+costPrice.value = appState.costPrefs.pricePerKg;
+costRemain.value = appState.costPrefs.remainingG || '';
+function savePrefs() {
+  try { localStorage.setItem('p2s-druck-coach.prefs', JSON.stringify(appState.costPrefs)); } catch (_) { /* ignorieren */ }
+}
+
+function currentMaterialCode(cfgOriginal) {
+  return appState.selectedMaterial === 'auto' ? detectMaterialCategory(cfgOriginal).code : appState.selectedMaterial;
+}
+
+// Verbrauch/Zeit fuer einen Plattensatz aus Mesh-Volumen und Slicer-Parametern
+function estimateState(cfg, plates, profile, matCode) {
+  const nozzle = toNum(asArray(getVal(cfg, 'nozzle_diameter'))[0], 0.4);
+  const lw = toNum(asArray(getVal(cfg, 'line_width'))[0], +(nozzle * 1.05).toFixed(2));
+  const wallLoops = toNum(getVal(cfg, 'wall_loops'), 2);
+  const top = toNum(getVal(cfg, 'top_shell_layers'), 5);
+  const bot = toNum(getVal(cfg, 'bottom_shell_layers'), 4);
+  const lh = toNum(asArray(getVal(cfg, 'layer_height'))[0], 0.2);
+  const dens = toNum(getVal(cfg, 'sparse_infill_density'), 15) / 100;
+  const speedFactor = { quality: 0.75, speed: 1.35, strength: 0.9, stiffness: 0.9, balanced: 1 }[profile] || 1;
+  let any = false;
+  const per = plates.map(pl => {
+    let grams = 0, meters = 0, sec = 0, maxLayers = 0;
+    pl.objects.forEach(o => {
+      if (!o.volumeMm3) return;
+      any = true;
+      const e = estimatePrint({ volume: o.volumeMm3, area: o.areaMm2 || o.volumeMm3 / 5, height: o.size.z, wallLoops, lineWidth: lw,
+        topLayers: top, bottomLayers: bot, layerHeight: lh, infillDensity: dens, materialCode: matCode, speedFactor });
+      const layers = o.size.z / lh;
+      grams += e.grams; meters += e.meters; sec += e.seconds - layers * 2.5; maxLayers = Math.max(maxLayers, layers);
+    });
+    return { grams, meters, seconds: sec + maxLayers * 2.5 };
+  });
+  const total = per.reduce((a, p) => ({ grams: a.grams + p.grams, meters: a.meters + p.meters, seconds: a.seconds + p.seconds }), { grams: 0, meters: 0, seconds: 0 });
+  return { any, per, total };
+}
+
+// Kalibrierung auf die echten Slicer-Werte der Originaldatei (falls vorhanden)
+function slicerCalibration(estOrig) {
+  const sl = appState.originalPlates.map(p => p.slice).filter(Boolean);
+  if (!sl.length || sl.length !== appState.originalPlates.filter(p => p.objects.length).length) return { g: 1, t: 1, real: null };
+  const w = sl.reduce((a, s) => a + (s.weightG || 0), 0);
+  const t = sl.reduce((a, s) => a + (s.predictionSec || 0), 0);
+  return {
+    g: w > 0 && estOrig.total.grams > 0 ? w / estOrig.total.grams : 1,
+    t: t > 0 && estOrig.total.seconds > 0 ? t / estOrig.total.seconds : 1,
+    real: { grams: w, seconds: t }
+  };
+}
+
+function renderCostTool() {
+  const mat = currentMaterialCode(appState.settings);
+  const estO = estimateState(appState.settings, appState.originalPlates, 'balanced', mat);
+  if (!estO.any) {
+    costSummary.textContent = 'keine Mesh-Daten in dieser Datei';
+    costTable.innerHTML = '<p class="tool-note">Für diese Datei liegen keine Bauteil-Meshes vor (z. B. reine .json-Einstellungen) – eine Schätzung ist nicht möglich.</p>';
+    return;
+  }
+  const cal = slicerCalibration(estO);
+  const estN = estimateState(buildEffectiveSettings(), appState.optimizedPlates.length ? appState.optimizedPlates : appState.originalPlates, appState.selectedProfile, mat);
+  const price = appState.costPrefs.pricePerKg;
+  const rem = appState.costPrefs.remainingG;
+  const o = { g: estO.total.grams * cal.g, m: estO.total.meters * cal.g, s: estO.total.seconds * cal.t };
+  const n = { g: estN.total.grams * cal.g, m: estN.total.meters * cal.g, s: estN.total.seconds * cal.t };
+  const row = (label, a, b, fmt, lowerIsBetter) => {
+    const d = b - a;
+    const rel = a > 0 ? (d / a) * 100 : 0;
+    const cls = Math.abs(rel) < 1 ? '' : ((d < 0) === lowerIsBetter ? 'good' : 'bad');
+    return `<tr><td>${label}</td><td>${fmt(a)}</td><td>${fmt(b)}</td><td class="${cls}">${Math.abs(rel) < 1 ? '±0 %' : (rel > 0 ? '+' : '−') + Math.abs(rel).toFixed(0) + ' %'}</td></tr>`;
+  };
+  const perPlate = estN.per.length > 1
+    ? `<p class="tool-note">Pro Platte (nachher): ${estN.per.map((p, i) => `Platte ${i + 1}: ${fmtG(p.grams * cal.g)} · ${formatDuration(p.seconds * cal.t)}`).join(' &nbsp;|&nbsp; ')}</p>` : '';
+  let spool = '';
+  if (rem > 0) {
+    spool = n.g <= rem
+      ? `<p class="tool-note"><span class="good">✓ Die Restmenge reicht</span> – ${fmtG(rem)} auf der Spule, Bedarf ${fmtG(n.g)} (Reserve ${fmtG(rem - n.g)}).</p>`
+      : `<p class="tool-note"><span class="bad">⚠ Die Restmenge reicht nicht</span> – es fehlen ca. ${fmtG(n.g - rem)}. Neue Spule einplanen oder Infill reduzieren.</p>`;
+  }
+  const basis = cal.real
+    ? 'Basis: Slicer-Werte deiner Datei, umgerechnet auf die optimierten Einstellungen.'
+    : 'Basis: Schätzung aus dem Bauteilvolumen (keine Slicer-Werte in der Datei) – Richtwert, Abweichung ca. ±25 %.';
+  costTable.innerHTML = `<div class="tbl-scroll"><table class="tbl">
+    <thead><tr><th></th><th>Vorher</th><th>Nachher</th><th>Änderung</th></tr></thead><tbody>
+    ${row('Filament', o.g, n.g, fmtG, true)}
+    ${row('Länge (1,75 mm)', o.m, n.m, fmtM, true)}
+    ${row(`Kosten (${price.toFixed(2).replace('.', ',')} €/kg)`, o.g / 1000 * price, n.g / 1000 * price, fmtEuro, true)}
+    ${row('Druckzeit', o.s, n.s, formatDuration, true)}
+    </tbody></table></div>${perPlate}${spool}<p class="tool-note">${basis} Stützen, Brim, Purge und Wechsel sind nicht enthalten.</p>`;
+  costSummary.textContent = `nachher ca. ${fmtG(n.g)} · ${formatDuration(n.s)} · ${fmtEuro(n.g / 1000 * price)}`;
+}
+
+// --- Varianten-Vergleich ---
+const VARIANT_ORDER = ['balanced', 'strength', 'stiffness', 'quality', 'speed'];
+function evaluateVariant(profile) {
+  const snap = { profile: appState.selectedProfile, diffs: appState.paramDiffs, adv: appState.materialAdvisories,
+    opt: appState.optimizedPlates, work: appState.workPlates, si: appState.scaleInfo };
+  try {
+    appState.selectedProfile = profile;
+    runOptimization(true);
+    const cfg = buildEffectiveSettings();
+    const plates = appState.optimizedPlates;
+    const score = computeAuditScore(collectFindings(plates, cfg));
+    const mat = currentMaterialCode(appState.settings);
+    return { profile, cfg, score, est: estimateState(cfg, plates, profile, mat), changes: appState.paramDiffs.length };
+  } finally {
+    appState.selectedProfile = snap.profile; appState.paramDiffs = snap.diffs; appState.materialAdvisories = snap.adv;
+    appState.optimizedPlates = snap.opt; appState.workPlates = snap.work; appState.scaleInfo = snap.si;
+  }
+}
+
+function renderVariants() {
+  if (!toolVariants.open) return;
+  const mat = currentMaterialCode(appState.settings);
+  const cal = slicerCalibration(estimateState(appState.settings, appState.originalPlates, 'balanced', mat));
+  const vars = VARIANT_ORDER.map(evaluateVariant);
+  const hasEst = vars[0].est.any;
+  const minT = Math.min(...vars.map(v => v.est.total.seconds));
+  const minG = Math.min(...vars.map(v => v.est.total.grams));
+  const maxS = Math.max(...vars.map(v => v.score.score));
+  const scoreTie = vars.every(v => v.score.score === maxS);
+  const tTie = vars.every(v => v.est.total.seconds === minT);
+  const gTie = vars.every(v => v.est.total.grams === minG);
+  const price = appState.costPrefs.pricePerKg;
+  variantsBody.innerHTML = `<div class="tbl-scroll"><table class="tbl">
+    <thead><tr><th>Ziel</th><th>Wände / Infill / Schicht</th>${hasEst ? '<th>Zeit</th><th>Filament</th><th>Kosten</th>' : ''}<th>Qualität</th><th></th></tr></thead><tbody>
+    ${vars.map(v => {
+      const c = v.cfg;
+      const feat = `${toNum(getVal(c, 'wall_loops'), 2)} / ${toNum(getVal(c, 'sparse_infill_density'), 15)} % / ${asArray(getVal(c, 'layer_height'))[0] || '?'} mm`;
+      const t = v.est.total.seconds * cal.t, g = v.est.total.grams * cal.g;
+      const sel = v.profile === appState.selectedProfile;
+      return `<tr class="${sel ? 'sel' : ''}"><td><b>${esc(PURPOSES[v.profile].label)}</b></td><td>${esc(feat)}</td>
+        ${hasEst ? `<td>${formatDuration(t)}${!tTie && v.est.total.seconds === minT ? '<span class="mini-tag">schnellste</span>' : ''}</td>
+        <td>${fmtG(g)}${!gTie && v.est.total.grams === minG ? '<span class="mini-tag">sparsamste</span>' : ''}</td><td>${fmtEuro(g / 1000 * price)}</td>` : ''}
+        <td>${v.score.score}/100${!scoreTie && v.score.score === maxS ? '<span class="mini-tag">beste</span>' : ''}</td>
+        <td>${sel ? '✓ gewählt' : `<button class="btn btn-secondary btn-sm" data-act="pick-profile" data-profile="${v.profile}">Wählen</button>`}</td></tr>`;
+    }).join('')}</tbody></table></div>
+    <p class="tool-note">Gleiche Datei, gleiches Material – nur das Ziel wechselt. Zeit und Filament sind ${cal.real ? 'auf deine Slicer-Werte kalibriert' : 'Schätzwerte aus dem Bauteilvolumen'}; „Qualität“ ist der Prüf-Score nach der Optimierung.</p>`;
+}
+
+// --- Problem-Doktor ---
+const doctorChips = document.getElementById('doctorChips');
+const doctorHint = document.getElementById('doctorHint');
+const doctorSummary = document.getElementById('doctorSummary');
+doctorChips.innerHTML = SYMPTOMS.map(s => `<button class="chip" data-symptom="${s.id}">${esc(s.label)}</button>`).join('');
+doctorChips.addEventListener('click', (e) => {
+  const b = e.target.closest('.chip');
+  if (!b) return;
+  const id = b.dataset.symptom;
+  const i = appState.symptoms.indexOf(id);
+  if (i >= 0) appState.symptoms.splice(i, 1); else appState.symptoms.push(id);
+  if (appState.fileName) recomputeAndRefresh(); else renderDoctor();
+});
+function renderDoctor() {
+  doctorChips.querySelectorAll('.chip').forEach(c => c.classList.toggle('selected', appState.symptoms.includes(c.dataset.symptom)));
+  const n = appState.symptoms.length;
+  doctorSummary.textContent = n
+    ? `${n} Symptom${n === 1 ? '' : 'e'} gewählt: ${appState.symptoms.map(id => SYMPTOMS.find(s => s.id === id).label).join(', ')}`
+    : 'Was stört dich am Druck? Symptom wählen, Coach korrigiert';
+  doctorHint.textContent = n
+    ? 'Die Korrekturen stehen unter „Das würde ich ändern“, Ursache und Praxistipps (Trocknen, Platte reinigen …) direkt dort als Hinweis.'
+    : 'Mehrfachauswahl möglich. Der Coach ändert nur Einstellungen, die zum Symptom und zu deinem Material passen.';
+}
+
+// --- Passung & Toleranz ---
+function renderFitTool() {
+  fitSeg.querySelectorAll('button').forEach(b => b.classList.toggle('active', b.dataset.value === appState.fitMode));
+  const mat = currentMaterialCode(appState.settings);
+  const nozzle = toNum(asArray(getVal(buildEffectiveSettings(), 'nozzle_diameter'))[0], 0.4);
+  const clr = fitClearance(appState.fitMode, mat, nozzle);
+  const label = { none: '', snap: 'Steck-/Deckelpassung', thread: 'Gewinde', press: 'Presspassung' }[appState.fitMode];
+  if (clr === null) {
+    fitSummary.textContent = 'für Deckel, Steckverbindungen, Gewinde';
+    fitHint.textContent = 'Wähle eine Passungsart: Der Coach gleicht dann Bohrungen, Elefantenfuß und Außenwand für maßhaltigen Druck aus und nennt dir das passende Spiel für deine Konstruktion.';
+  } else {
+    fitSummary.textContent = `${label} · Spiel ${clr.toFixed(2).replace('.', ',')} mm pro Seite`;
+    fitHint.innerHTML = `<strong>${esc(label)}:</strong> Plane im CAD ca. <strong>${clr.toFixed(2).replace('.', ',')} mm Spiel pro Seite</strong> ein (${esc(mat.toUpperCase().replace('_', '-'))}, ${nozzle}-mm-Düse). Der Coach aktiviert präzise Außenwand, Bohrungs- und Elefantenfuß-Ausgleich – Details unter „Das würde ich ändern“.`;
+  }
+}
+
+function renderTools() {
+  renderCostTool();
+  renderVariants();
+  renderFitTool();
+  renderDoctor();
+}
+
+costPrice.addEventListener('change', () => {
+  const v = parseFloat(costPrice.value);
+  if (v > 0) { appState.costPrefs.pricePerKg = v; savePrefs(); renderCostTool(); renderVariants(); }
+});
+costRemain.addEventListener('change', () => {
+  appState.costPrefs.remainingG = Math.max(0, parseFloat(costRemain.value) || 0);
+  savePrefs(); renderCostTool();
+});
+toolVariants.addEventListener('toggle', () => { if (appState.fileName) renderVariants(); });
+fitSeg.addEventListener('click', (e) => {
+  const b = e.target.closest('button');
+  if (!b) return;
+  appState.fitMode = b.dataset.value;
+  recomputeAndRefresh();
+});
+
+// --- Footer & Release-Notes ---
+(function initFooter() {
+  const B = (typeof P2S_BUILD !== 'undefined') ? P2S_BUILD : { version: '?', date: '', notes: [] };
+  document.getElementById('footVersion').textContent = 'v' + B.version;
+  document.getElementById('footRelease').textContent = B.date ? 'Release ' + B.date : '';
+  document.getElementById('footBuild').textContent =
+    `Erstellt für Bambu Lab P2S (256×256×256 mm) · Bambu Studio .3mf · ${B.notes.length ? 'Zuletzt: ' + B.notes[0].title : ''}`;
+  const modal = document.getElementById('releaseModal');
+  const card = document.getElementById('releaseModalCard');
+  document.getElementById('btnReleaseNotes').addEventListener('click', () => {
+    card.innerHTML = `
+      <div class="modal-head"><h3>Neuigkeiten &amp; Versionshistorie</h3>
+        <button class="modal-close" id="closeReleaseBtn">Schließen ✕</button></div>
+      ${B.notes.map(n => `<div class="rel-entry"><h4>v${esc(n.version)} – ${esc(n.title)}<small>${esc(n.date)}</small></h4>
+        <ul>${n.items.map(i => `<li>${esc(i)}</li>`).join('')}</ul></div>`).join('')}`;
+    modal.classList.remove('hidden');
+    document.getElementById('closeReleaseBtn').addEventListener('click', () => modal.classList.add('hidden'));
+  });
+  modal.addEventListener('click', (e) => { if (e.target === modal) modal.classList.add('hidden'); });
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape') modal.classList.add('hidden'); });
+})();

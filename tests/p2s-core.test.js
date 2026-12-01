@@ -98,6 +98,7 @@ ok(C.detectMaterialCategory({ filament_type: ['PETG'] }).code === 'petg', 'PETG 
 ok(C.detectMaterialCategory({ filament_settings_id: ['Bambu PA-CF'] }).code === 'pa_cf', 'PA-CF erkannt');
 ok(C.detectMaterialCategory({ filament_type: ['TPU 95A'] }).code === 'tpu', 'TPU erkannt');
 ok(C.detectMaterialCategory({}).code === 'pla', 'Fallback PLA');
+ok(C.detectMaterialCategory({ filament_type: ['PLA', 'PLA', 'PLA'] }).label === 'PLA', 'Material-Label ohne Duplikate');
 
 // --- computeAuditScore ---
 console.log('computeAuditScore');
@@ -136,6 +137,111 @@ ok(r.objects['5'].comps.length === 1 && r.objects['5'].comps[0].path === '/3D/Ob
 const rg = scanMeshXml('<model><object id="1"><mesh><vertices><vertex z="3" y="2" x="1"/></vertices></mesh></object></model>', 100);
 ok(rg.objects['1'].pts[0] === 1 && rg.objects['1'].pts[2] === 3, 'abweichende Attribut-Reihenfolge (Fallback)');
 ok(scanMeshXml(new TextEncoder().encode(xml), 100).objects['2'].total === 1000, 'Uint8Array-Eingabe');
+
+// --- Coach-Logik ---
+console.log('Coach: Urteil / Vorschlag / Anzeige');
+ok(C.computeVerdict({ score: 100, crit: 0, warn: 0, info: 0 }).level === 'ok', 'Urteil ok');
+ok(C.computeVerdict({ score: 86, crit: 0, warn: 2, info: 1 }).level === 'warn', 'Urteil warn');
+ok(C.computeVerdict({ score: 60, crit: 1, warn: 0, info: 0 }).level === 'crit', 'Urteil crit');
+ok(C.suggestPurpose('TreeBowl12.3mf', ['TreeBowl1.stl']).profile === 'quality', 'Vorschlag: Bowl -> Optik');
+ok(C.suggestPurpose('Wandhalter.3mf', []).profile === 'strength', 'Vorschlag: Halter -> Festigkeit');
+ok(C.suggestPurpose('Gewinde-Deckel.3mf', []).profile === 'stiffness', 'Vorschlag: Gewinde -> Passgenau');
+ok(C.suggestPurpose('xyz.3mf', ['Teil1']).profile === 'balanced' && C.suggestPurpose('xyz.3mf', ['Teil1']).reason === null, 'Vorschlag: neutral ohne Begruendung');
+ok(C.shortValue('["0.2","0.2","0.2"]') === '0.2' && C.shortValue('"abc"') === '"abc"', 'shortValue Arrays zusammengefasst');
+ok(C.shortValue('x'.repeat(60)).length === 28, 'shortValue kuerzt');
+ok(C.friendlyParamName('wall_loops', 'Wandlinien / Außenkonturen (Wall Loops)') === 'Wandlinien / Außenkonturen', 'friendlyParamName mit KB-Titel');
+ok(C.friendlyParamName('brim_width') === 'Brim width', 'friendlyParamName ohne KB-Titel');
+ok(C.paramRank('nozzle_temperature_initial_layer') < C.paramRank('sparse_infill_density'), 'Rang: Temperatur vor Infill');
+const bf = [{ level: 'warn', badge: 'Infill', title: 'Kreuzendes Muster (grid)', desc: 'A 5 mm' }, { level: 'crit', badge: 'Layout-Fehler', title: 'Teil', desc: 'Kollision 2.5 mm' }, { level: 'ok', badge: 'OK', title: 'x', desc: 'y' }];
+const af = [{ level: 'crit', badge: 'Layout-Fehler', title: 'Teil', desc: 'Kollision 3.1 mm' }];
+const an = C.annotateFindings(bf, af);
+ok(an[0].resolved === true && an[1].resolved === false && an[2].resolved === false, 'annotateFindings: behoben/offen (Zahlen normalisiert)');
+ok(Object.keys(C.PURPOSES).length === 5, '5 Einsatzziele');
+
+// --- Mesh: Volumen & Flaeche (Wuerfel 10x20x30) ---
+const cubeXml = '<model><resources><object id="1"><mesh><vertices>' +
+  [[0,0,0],[10,0,0],[10,20,0],[0,20,0],[0,0,30],[10,0,30],[10,20,30],[0,20,30]].map(v => `<vertex x="${v[0]}" y="${v[1]}" z="${v[2]}"/>`).join('') +
+  '</vertices><triangles>' +
+  [[0,2,1],[0,3,2],[4,5,6],[4,6,7],[0,1,5],[0,5,4],[1,2,6],[1,6,5],[2,3,7],[2,7,6],[3,0,4],[3,4,7]].map(t => `<triangle v1="${t[0]}" v2="${t[1]}" v3="${t[2]}"/>`).join('') +
+  '</triangles></mesh></object></resources></model>';
+const cube = scanMeshXml(cubeXml, 100).objects['1'];
+approx(cube.volume, 6000, 1e-6, 'Mesh-Volumen Quader = 6000 mm3');
+approx(cube.area, 2 * (200 + 300 + 600), 1e-6, 'Mesh-Oberflaeche Quader = 2200 mm2');
+
+// --- Skalierung ---
+console.log('Skalierung');
+const so = mkObj('S', 100, 100, 40, 20, 60);
+so.origWorldBounds = { minX: 100, maxX: 140, minY: 100, maxY: 120, minZ: 0, maxZ: 60 };
+so.origTransform = [1, 0, 0, 0, 1, 0, 0, 0, 1, 120, 110, 0];
+so.footprint = { minX: 100, maxX: 140, minY: 100, maxY: 120, x: 40, y: 20 };
+const scl2 = C.scaledObjectCopy(so, 2);
+approx(scl2.size.x, 80, 1e-9, 'Groesse x verdoppelt');
+approx(scl2.size.z, 120, 1e-9, 'Hoehe verdoppelt');
+approx((scl2.bounds.minX + scl2.bounds.maxX) / 2, 120, 1e-9, 'Mittelpunkt X bleibt');
+ok(scl2.bounds.minZ === 0, 'Z-Unterkante bleibt auf dem Bett');
+approx(scl2.origTransform[0], 2, 1e-9, 'Transform linear x2');
+approx(scl2.origTransform[9], 120, 1e-9, 'Transform-Translation um Mitte (Pivot) korrekt');
+// Konsistenz: transformierter Ursprung-Eckpunkt entspricht den skalierten Bounds
+const cornerOrig = C.applyTransform([-20, -10, 0], so.origTransform); // Objektlokal: Mitte bei Translation (120,110)
+const cornerNew = C.applyTransform([-20, -10, 0], scl2.origTransform);
+approx(cornerNew[0] - 120, 2 * (cornerOrig[0] - 120), 1e-9, 'Skalierung konsistent mit Transform (X)');
+ok(Math.abs(C.scaledObjectCopy(so, 1).size.x - 40) < 1e-9, 'Faktor 1 = unveraendert');
+ok(C.maxFitScalePercent([{ size: { x: 100, y: 50, z: 100 } }]) === 246 || C.maxFitScalePercent([{ size: { x: 100, y: 50, z: 100 } }]) === 246, 'maxFitScale: 246 % bei 100 mm Kantenlaenge');
+ok(C.maxFitScalePercent([{ size: { x: 100, y: 50, z: 200 } }]) === 125, 'maxFitScale begrenzt durch Hoehe (251/200)');
+ok(C.computeScaledWalls({ scale: 1, wallLoops: 3, lineWidth: 0.42, minDim: 50 }) === 3, 'Wandlinien bei 100 % unveraendert');
+ok(C.computeScaledWalls({ scale: 2, wallLoops: 3, lineWidth: 0.42, minDim: 50 }) === 5, 'Wandlinien 3 -> 5 bei 200 %');
+ok(C.computeScaledWalls({ scale: 0.5, wallLoops: 3, lineWidth: 0.42, minDim: 50 }) === 2, 'Wandlinien 3 -> 2 bei 50 %');
+ok(C.computeScaledWalls({ scale: 0.2, wallLoops: 5, lineWidth: 0.42, minDim: 10 }) === 2, 'Minimum 2 Wandlinien');
+ok(C.computeScaledWalls({ scale: 4, wallLoops: 6, lineWidth: 0.42, minDim: 100 }) <= 8, 'Maximum 8 Wandlinien');
+ok(C.computeScaledWalls({ scale: 1.5, wallLoops: 4, lineWidth: 0.42, minDim: 6 }) <= Math.max(2, Math.floor(0.25 * 6 * 1.5 / 0.42)), 'Waende nie > 25 % der kleinsten Kante');
+ok(C.computeScaledShell(5, 0.2, 1) === 5 && C.computeScaledShell(5, 0.2, 4) === 10 && C.computeScaledShell(5, 0.2, 0.25) === 3, 'Deckschichten wachsen/schrumpfen begrenzt');
+ok(C.estimateScaleEffort(2).material > 4 && C.estimateScaleEffort(0.5).time < 0.5, 'Aufwandsschaetzung monoton');
+
+// --- Kosten / Passung ---
+console.log('Kosten & Passung');
+const est = C.estimatePrint({ volume: 125000, area: 15000, height: 50, wallLoops: 3, lineWidth: 0.42, topLayers: 5, bottomLayers: 4, layerHeight: 0.2, infillDensity: 0.15, materialCode: 'pla' });
+ok(est.grams > 30 && est.grams < 55, `Schaetzung 50-mm-Wuerfel PLA plausibel (${est.grams.toFixed(0)} g)`);
+ok(est.seconds > 3600 && est.seconds < 4 * 3600, `Zeit plausibel (${(est.seconds / 3600).toFixed(1)} h)`);
+const est2 = C.estimatePrint({ volume: 125000, area: 15000, height: 50, wallLoops: 5, lineWidth: 0.42, topLayers: 5, bottomLayers: 4, layerHeight: 0.2, infillDensity: 0.25, materialCode: 'pla' });
+ok(est2.grams > est.grams && est2.seconds > est.seconds, 'mehr Waende/Infill = mehr Material und Zeit');
+const est3 = C.estimatePrint({ volume: 125000, area: 15000, height: 50, wallLoops: 3, lineWidth: 0.42, topLayers: 5, bottomLayers: 4, layerHeight: 0.2, infillDensity: 0.15, materialCode: 'abs_asa' });
+ok(est3.grams < est.grams, 'ABS leichter als PLA bei gleichem Volumen');
+ok(C.estimatePrint({ volume: 10, area: 1000, height: 5, wallLoops: 3, lineWidth: 0.42, topLayers: 5, bottomLayers: 4, layerHeight: 0.2, infillDensity: 0.15, materialCode: 'pla' }).mm3 <= 10, 'Verbrauch nie groesser als das Bauteilvolumen');
+ok(C.fitClearance('snap', 'pla', 0.4) === 0.2 && C.fitClearance('thread', 'pla', 0.4) === 0.3 && C.fitClearance('press', 'pla', 0.4) === 0.05, 'Spiel PLA/0,4: 0,20 / 0,30 / 0,05');
+ok(C.fitClearance('snap', 'abs_asa', 0.4) > C.fitClearance('snap', 'pla', 0.4), 'ABS braucht mehr Spiel als PLA');
+ok(C.fitClearance('snap', 'pla', 0.6) > C.fitClearance('snap', 'pla', 0.4) && C.fitClearance('none', 'pla', 0.4) === null, 'groessere Duese = mehr Spiel; "none" = null');
+ok(C.shrinkPercent('abs_asa') > C.shrinkPercent('pla'), 'ABS schwindet staerker');
+ok(Math.abs(C.transformDet([2, 0, 0, 0, 2, 0, 0, 0, 2, 0, 0, 0]) - 8) < 1e-9, 'transformDet');
+const vScaled = C.scaledObjectCopy(Object.assign(mkObj('V', 10, 10, 10, 10, 10), { origWorldBounds: { minX: 10, maxX: 20, minY: 10, maxY: 20, minZ: 0, maxZ: 10 }, origTransform: [1,0,0,0,1,0,0,0,1,0,0,0], footprint: { minX: 10, maxX: 20, minY: 10, maxY: 20, x: 10, y: 10 }, volumeMm3: 1000, areaMm2: 600 }), 2);
+ok(vScaled.volumeMm3 === 8000 && vScaled.areaMm2 === 2400, 'Volumen/Flaeche skalieren mit s^3 / s^2');
+
+// --- Problem-Doktor Katalog ---
+console.log('Problem-Doktor');
+const { SYMPTOMS } = require(path.join(__dirname, '..', 'src', 'p2s-doctor.js'));
+ok(SYMPTOMS.length === 12 && new Set(SYMPTOMS.map(s => s.id)).size === 12, '12 Symptome mit eindeutiger ID');
+const dctx = (mat, cur) => ({ mat, nozzle: 0.4, therm: C.MATERIAL_THERMAL[mat], get: (k, fb) => fb,
+  temp: d => Math.round(Math.max(C.MATERIAL_THERMAL[mat].nozzle[0], Math.min(C.MATERIAL_THERMAL[mat].nozzle[1] + 5, cur + d))) });
+let catalogOk = true, catalogMsg = '';
+for (const sy of SYMPTOMS) {
+  if (!sy.label || !sy.cause || !sy.rules.length || typeof sy.tips !== 'function') { catalogOk = false; catalogMsg = sy.id + ': Pflichtfelder'; }
+  for (const mat of Object.keys(C.MATERIAL_THERMAL)) {
+    const c = dctx(mat, C.MATERIAL_THERMAL[mat].nozzleInit);
+    if (!sy.tips(c).length) { catalogOk = false; catalogMsg = sy.id + ': keine Tipps'; }
+    for (const r of sy.rules) {
+      if (r.when && !r.when(c)) continue;
+      const v = typeof r.v === 'function' ? r.v(c) : r.v;
+      if (typeof v !== 'string' || v === '' || /NaN|undefined/.test(v)) { catalogOk = false; catalogMsg = `${sy.id}/${r.k}/${mat}: Wert ${v}`; }
+      if (!['set', 'min', 'max'].includes(r.m) || !r.why || !r.k) { catalogOk = false; catalogMsg = `${sy.id}/${r.k}: Regelformat`; }
+    }
+  }
+}
+ok(catalogOk, 'Katalog: alle Regeln/Tipps fuer alle 8 Materialien gueltig', catalogMsg);
+const strRule = SYMPTOMS.find(s => s.id === 'stringing').rules.find(r => r.k === 'nozzle_temperature');
+ok(strRule.v(dctx('pla', 220)) === '215' && strRule.v(dctx('pla', 210)) === '210', 'Fäden: -5 °C, aber nie unter den Materialbereich');
+const delRule = SYMPTOMS.find(s => s.id === 'delamination').rules.find(r => r.k === 'nozzle_temperature');
+ok(Number(delRule.v(dctx('pla', 238))) <= C.MATERIAL_THERMAL.pla.nozzle[1] + 5, 'Schichttrennung: +5 °C bleibt begrenzt');
+const warpFan = SYMPTOMS.find(s => s.id === 'warping').rules.find(r => r.k === 'fan_max_speed');
+ok(warpFan.when(dctx('abs_asa', 255)) === true && warpFan.when(dctx('pla', 225)) === false, 'Warping-Kühlregel nur fuer warp-anfaellige Materialien');
 
 console.log(`\n${passed} bestanden, ${failed} fehlgeschlagen`);
 process.exit(failed === 0 ? 0 : 1);

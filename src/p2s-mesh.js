@@ -8,6 +8,7 @@
  *
  * Eingabe : Uint8Array/ArrayBuffer oder String mit dem Inhalt der .model-Datei
  * Ausgabe : { objects: { [id]: { pts: Float64Array([x,y,z,...]), total: Anzahl Vertices,
+ *             volume: Volumen mm³, area: Oberflaeche mm²,
  *             comps: [{ objectid, path, transform }] } } }
  * pts enthaelt eine gleichmaessige Stichprobe (<= maxPts) PLUS die 6 Extrempunkte
  * (min/max X, Y, Z) – dadurch ist die Bounding-Box exakt, auch bei Stichprobe.
@@ -41,6 +42,7 @@ function scanMeshXml(input, maxPts) {
     var step = total > maxPts ? Math.ceil(total / maxPts) : 1;
 
     // 2) Alle Vertices lesen: Stichprobe + exakte Extrempunkte
+    var allV = new Float64Array(total * 3);
     var pts = [];
     var ext = [null, null, null, null, null, null]; // minX,maxX,minY,maxY,minZ,maxZ
     var vRe = /<vertex\s+x="([^"]*)"\s+y="([^"]*)"\s+z="([^"]*)"/g;
@@ -49,6 +51,7 @@ function scanMeshXml(input, maxPts) {
     while ((vm = vRe.exec(body)) !== null) {
       seen++;
       var x = +vm[1], y = +vm[2], z = +vm[3];
+      if (seen <= total) { allV[(seen - 1) * 3] = x; allV[(seen - 1) * 3 + 1] = y; allV[(seen - 1) * 3 + 2] = z; }
       if (i % step === 0) pts.push(x, y, z);
       if (ext[0] === null || x < ext[0][0]) ext[0] = [x, y, z];
       if (ext[1] === null || x > ext[1][0]) ext[1] = [x, y, z];
@@ -64,6 +67,7 @@ function scanMeshXml(input, maxPts) {
       var gRe = /<vertex\b([^>]*)>/g, gm;
       while ((gm = gRe.exec(body)) !== null) {
         var x2 = +attr(gm[1], 'x'), y2 = +attr(gm[1], 'y'), z2 = +attr(gm[1], 'z');
+        if (i < total) { allV[i * 3] = x2; allV[i * 3 + 1] = y2; allV[i * 3 + 2] = z2; }
         if (i % step === 0) pts.push(x2, y2, z2);
         if (ext[0] === null || x2 < ext[0][0]) ext[0] = [x2, y2, z2];
         if (ext[1] === null || x2 > ext[1][0]) ext[1] = [x2, y2, z2];
@@ -76,6 +80,28 @@ function scanMeshXml(input, maxPts) {
     }
     for (var e = 0; e < 6; e++) if (ext[e]) pts.push(ext[e][0], ext[e][1], ext[e][2]);
 
+    // 2b) Volumen (vorzeichenbehaftet) und Oberflaeche aus den Dreiecken
+    var volume = 0, area = 0;
+    var tStart = body.indexOf('<triangles');
+    if (tStart >= 0 && total > 0) {
+      var tRe = /<triangle\s+v1="(\d+)"\s+v2="(\d+)"\s+v3="(\d+)"/g, tm;
+      tRe.lastIndex = tStart;
+      while ((tm = tRe.exec(body)) !== null) {
+        var a = +tm[1] * 3, b = +tm[2] * 3, c = +tm[3] * 3;
+        if (a >= allV.length || b >= allV.length || c >= allV.length) continue;
+        var ax = allV[a], ay = allV[a + 1], az = allV[a + 2];
+        var bx = allV[b], by = allV[b + 1], bz = allV[b + 2];
+        var cx = allV[c], cy = allV[c + 1], cz = allV[c + 2];
+        var cxp = by * cz - bz * cy, cyp = bz * cx - bx * cz, czp = bx * cy - by * cx;
+        volume += ax * cxp + ay * cyp + az * czp;
+        var ux = bx - ax, uy = by - ay, uz = bz - az, vx = cx - ax, vy = cy - ay, vz = cz - az;
+        var nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
+        area += Math.sqrt(nx * nx + ny * ny + nz * nz);
+      }
+      volume = Math.abs(volume) / 6;
+      area = area / 2;
+    }
+
     // 3) Komponenten (verschachtelte Objekte, ggf. aus externer Datei)
     var comps = [];
     var cRe = /<component\b([^>]*)>/g, cm;
@@ -86,7 +112,7 @@ function scanMeshXml(input, maxPts) {
         transform: attr(cm[1], 'transform')
       });
     }
-    objects[id] = { pts: new Float64Array(pts), total: total, comps: comps };
+    objects[id] = { pts: new Float64Array(pts), total: total, volume: volume, area: area, comps: comps };
   }
   return { objects: objects };
 }

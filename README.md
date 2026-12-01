@@ -1,68 +1,82 @@
-# 3D-Printing
+# P2S Druck-Coach
 
-## Bambu Lab P2S Setup-Checker (`bambu-p2s-setup-checker-v4.html`)
+**Prüfen & Optimieren für den Bambu Lab P2S** – eine einzige, eigenständige HTML-Datei:
+[`p2s-druck-coach.html`](p2s-druck-coach.html) (deutsches UI, **komplett lokal und offline**, keine Nachbardateien,
+kein CDN, kein Upload).
 
-**Eine einzige, eigenständige HTML-Datei** (deutsches UI) – läuft komplett **lokal und offline** im Browser.
-JSZip, Kernlogik, Mesh-Scanner (Web Worker) und Styles sind eingebettet; es gibt keine Nachbardateien
-und keine CDN-/Netzwerk-Abhängigkeit. Die Datei kann einzeln kopiert, verschickt oder per Doppelklick geöffnet werden.
+**Nutzung:** Datei im Browser öffnen → `.3mf` aus Bambu Studio hineinziehen → Ziel wählen → optimierte `.3mf` herunterladen
+und in Bambu Studio neu slicen.
 
-**Nutzung:** `bambu-p2s-setup-checker-v4.html` im Browser öffnen und eine Bambu-Studio-`.3mf`-Projektdatei
-(oder `project_settings.config` als `.json`) per Drag & Drop laden.
+## Bedienung in drei Schritten
 
-### Funktionen
+1. **Wofür druckst du?** Fünf Einsatzziele für die Heimanwendung: *Alltag & Deko*, *Hält was aus*, *Passgenau*,
+   *Schönste Optik*, *Schnell & sparsam*. Der Coach schlägt anhand von Datei- und Bauteilnamen selbst ein Ziel vor.
+2. **Welches Filament?** Automatisch aus der Datei, oder PLA / PETG / ABS-ASA / TPU.
+3. **Feinabstimmung:** Stützen, Haftung am Druckbett, Anordnung auf der Platte – je 2–3 Voreinstellungen.
+4. **Größe anpassen (optional):** 10–500 % oder „Aufs Bett einpassen“. Der Coach rechnet Wandlinien, Deck-/Bodenschichten,
+   Schichthöhe und Infill passend zur neuen Größe neu (Wandstärke wächst nur ~s^0,6, nie > 25 % der kleinsten Kante) und meldet
+   Aufwand, zu kleine Details und Bauraum-Überschreitungen.
 
-- **Analyse & Audit:** parst `.3mf` (Slicer-Settings, Meshes, Plattenbelegung), prüft Layout
-  (Cutter-/Purge-/Aux-Lüfter-Zonen, Kollisionen, Kippgefahr) und Slicer-Parameter
-  (u. a. Schichthöhe vs. Düse, Volumenstrom-Limit, Flow-Faktor, Retraction, Düsen-/Bett-Temperatur
-  vs. erkanntem Material) – mit gewichtetem **Score (0–100)** und **Audit-Report-Export** (HTML).
-- **Optimierungs-Modus:** heuristischer Optimierer mit Zielprofilen, Material-Regeln
-  (inkl. Temperaturen & Volumenstrom), 2D-Bin-Packing mit Hüll-Kollisionsprüfung, Export der
-  optimierten `.3mf` / JSON.
-- **Parameter-Guide:** 50 erklärende Einträge (Was/Wirkung/Fehler/Best Practice) mit Tooltips,
-  Alias- und Fuzzy-Mapping für Slicer-Keys.
+Der Coach zeigt oben ein **Gesamturteil mit Score vorher → nachher**, darunter *Das habe ich gefunden* (mit „wird behoben“ /
+„bleibt offen“) und *Das würde ich ändern* (Klartext, nach Wichtigkeit sortiert, einzeln abschaltbar).
+Alle Detail-Einstellungen, die vollständige Parametertabelle und das **Parameter-Lexikon** (50 erklärte Parameter) liegen im
+zugeklappten *Experten-Bereich* bzw. hinter dem Button im Kopf.
 
-### Entwicklung: Quellcode → Single-File
+## Werkzeuge (unter dem Ergebnis, zugeklappt)
 
-Die HTML-Datei wird **generiert**. Bearbeitet wird `src/`, danach `node build.js`:
+- **Kosten & Material:** Filament (g/m), Kosten und Druckzeit vorher/nachher – aus dem echten Mesh-Volumen, kalibriert auf Slicer-Werte
+  der Datei (falls vorhanden); Spulenpreis/Restmenge werden lokal im Browser gemerkt
+- **Varianten vergleichen:** alle fünf Einsatzziele nebeneinander (Zeit, Filament, Kosten, Qualität) – per Klick übernehmen
+- **Problem-Doktor:** 12 typische Symptome (Fäden, Warping, Elefantenfuß, Überhänge, Z-Naht, Schichttrennung, Ringing, Deckflächen-Lücken,
+  raue Oberfläche, Haftung, Brücken, Unterextrusion) → materialabhängige Korrekturen plus Ursache und Praxistipps
+- **Passung & Toleranz:** Steck-/Deckelpassung, Gewinde, Presspassung – empfohlenes CAD-Spiel je Material/Düse, Ausgleich für Bohrungen,
+  Elefantenfuß und Außenwand, optionaler Schwindungsausgleich per Skalierung
+
+## Was die Intelligenz im Tool macht
+
+- Layout-Prüfung: Cutter-/Purge-/Aux-Lüfter-Zonen, Kollisionen, Kippgefahr, Überstand; 2D-Bin-Packing mit Hüllenprüfung
+- Slicer-Prüfung: Schichthöhe vs. Düse, Volumenstrom, Temperaturen je Material, Infill-Muster, Brim, Stützen u. a.
+- Zielvorschlag aus Namen, Material-Regeln, automatischer Brim bei schlanken/hohen Teilen, Anti-Warping bei ABS/ASA/PA/PC
+- Bewertung **vor und nach** der Optimierung – inklusive Aussage, welche Befunde die Optimierung tatsächlich löst
+- Exakte Bounding-Box aus allen Vertices; Mesh-Auswertung im Web Worker (80-MB-Datei in < 1 s)
+
+## Entwicklung: Quellcode → Single-File
+
+Die HTML-Datei wird **generiert**. Bearbeitet wird `src/`, danach `npm run build` (`node build.js`):
 
 | Datei | Inhalt |
 |---|---|
 | `src/template.html` | HTML-Gerüst mit Platzhaltern |
 | `src/styles.css` | Styles |
-| `src/p2s-core.js` | reine Kernlogik (Geometrie, Layout-Evaluation, Material-Erkennung, Score), ohne DOM, in Node testbar |
-| `src/p2s-mesh.js` | Vertex-Scanner für `.model`-Dateien; läuft im **Web Worker** (per `toString()` als Blob eingebettet) |
-| `src/p2s-guide.js` | Wissensdatenbank des Parameter-Guides |
-| `src/p2s-app.js` | App-Logik (UI, Parsing, Optimierer, Packer, Export) |
+| `src/p2s-core.js` | reine Logik (Geometrie, Layout, Material, Score, Urteil, Zielvorschlag), ohne DOM, in Node testbar |
+| `src/p2s-mesh.js` | Vertex-Scanner für `.model`-Dateien (läuft im eingebetteten Web Worker) |
+| `src/p2s-guide.js` | Wissensdatenbank des Parameter-Lexikons |
+| `src/p2s-doctor.js` | Symptom-Katalog des Problem-Doktors (Ursache, Regeln, Tipps) |
+| `src/p2s-app.js` | Engine: Parsing, Optimierer, Packer, Export |
+| `src/p2s-coach.js` | vereinfachte Oberfläche: Urteil, Auswahl, Befunde, Empfehlungen, Footer |
 | `src/p2s-viewer.js` | `<build-plate-viewer>` Web Component |
-| `src/vendor/jszip.min.js` | JSZip 3.10.2 (vendored) |
-| `build.js` | fügt alles zur Single-HTML zusammen (`--check` prüft, ob sie aktuell ist; bricht bei externen `<script src>`/`<link>` ab) |
+| `src/release-notes.json` | Versionshistorie (Quelle für Footer & „Neuigkeiten“) |
+| `src/vendor/jszip.min.js` | JSZip 3.10.2 (MIT) |
+| `build.js` | fügt alles zur Single-HTML zusammen; `--check` prüft Aktualität; bricht bei externen Referenzen ab |
 
-### Tests
+### Release-Prozess
+
+1. Version in `package.json` erhöhen und **oben** in `src/release-notes.json` einen Eintrag ergänzen (Build prüft, dass beide übereinstimmen)
+2. `npm run build`, `npm test`, `npm run test:e2e`
+3. `p2s-druck-coach.html` mit committen – Footer zeigt Version, Release-Datum und die Historie
+
+## Tests
 
 ```bash
-npm test                 # build-Check + 39 Unit-Tests (keine Abhängigkeiten außer Node)
+npm test                 # build-Check + Unit-Tests (nur Node)
 npm i && npx playwright install chromium
 npm run test:e2e         # baut neu und testet die Single-HTML im Browser
 ```
 
-Der E2E-Test kopiert die HTML **allein** in ein leeres Verzeichnis (Standalone-Beweis), lädt
-`testdata/TreeBowl12.3mf` (11 MB, 80 MB Mesh) und prüft Audit, Optimierungs-Modus, `.3mf`-Export,
-Responsiveness (längste UI-Blockade), Negativfälle (defekte `.3mf`, `.json`), keine externen Netzwerkanfragen
-und keine JS-Konsolenfehler (20 Checks).
+Der E2E-Test kopiert die HTML **allein** in ein leeres Verzeichnis (Standalone-Beweis), lädt `testdata/TreeBowl12.3mf`
+(11 MB, 80 MB Mesh) und prüft Urteil, Zielvorschlag, Befunde/Empfehlungen, Bedienelemente, Lexikon, Footer/Release-Notes,
+`.3mf`-Export, Responsiveness, Negativfälle (defekte `.3mf`, `.json`), keine externen Netzwerkanfragen, keine JS-Fehler.
 
-### Änderungen gegenüber der ersten Version (Review-Ergebnis)
+## Hinweis
 
-- **Standalone:** `p2s-core.js` & Co. sind wieder in die HTML eingebettet (Build aus `src/`)
-- **Performance:** Mesh-Parsing im Web Worker ohne DOMParser – TreeBowl12: Laden **9,1 s → 0,9 s**,
-  längste UI-Blockade **53 ms** (vorher ~9 s Freeze)
-- **Genauigkeit:** Bounding-Box wird jetzt aus *allen* Vertices exakt bestimmt (Stichprobe + 6 Extrempunkte);
-  vorher bei großen Meshes unterschätzt (TreeBowl12: Höhe 202,35 → 203,2 mm)
-- **Robustheit:** `Math.min/max(...array)` durch `arrMin/arrMax` ersetzt (kein Stack-Fehler bei vielen Objekten);
-  Blob-URLs der Vorschaubilder werden freigegeben; Browser-Erweiterungs-Reste aus der HTML entfernt
-- **Wartbarkeit:** Quelltext in Module aufgeteilt; Mesh-Scanner und Hilfsfunktionen unit-getestet
-
-### Offene Ideen
-
-- Optimierer/Bin-Packing (`p2s-app.js`) nach `p2s-core.js` verlagern und unit-testen
-- E2E: mehrere Platten, Mehrfach-Instanzen, `.3mf` mit externen Komponenten
-- Hüllen-Berechnung mit mehr Stichprobenpunkten für sehr komplexe Teile (Rendering/Performance abwägen)
+Nicht mit Bambu Lab verbunden. Empfehlungen sind Heuristiken – maßgeblich bleibt das Ergebnis in Bambu Studio.

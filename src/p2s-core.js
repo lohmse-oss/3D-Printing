@@ -270,7 +270,8 @@ function evaluatePlateLayout(objects, cfg) {
 
 // --- MATERIAL RECOGNITION ---
 function detectMaterialCategory(cfg) {
-  const types = asArray(getVal(cfg, 'filament_type')).join(' ');
+  const typeList = asArray(getVal(cfg, 'filament_type'));
+  const types = Array.from(new Set(typeList.map(String))).join(' / ');
   const ids = asArray(getVal(cfg, 'filament_settings_id')).join(' ');
   const combined = `${types} ${ids}`.toUpperCase();
 
@@ -294,6 +295,230 @@ function computeAuditScore(checks) {
   return { score, crit, warn, info };
 }
 
+
+// =========================================================================
+// COACH-LOGIK: Urteil, Zielvorschlag, Priorisierung, Anzeige-Helfer (ohne DOM)
+// =========================================================================
+
+// Einsatzziele fuer die Heimanwendung (Schluessel = interne Optimierer-Profile)
+const PURPOSES = {
+  balanced:  { label: 'Alltag & Deko',      desc: 'Solide Allround-Einstellung für die meisten Drucke.' },
+  strength:  { label: 'Hält was aus',        desc: 'Halter, Klammern, Werkzeug – mechanisch belastbar.' },
+  stiffness: { label: 'Passgenau',           desc: 'Gewinde, Bohrungen, Steckverbindungen und Gehäuse.' },
+  quality:   { label: 'Schönste Optik',      desc: 'Glatte Oberflächen für Sichtteile, Figuren und Geschenke.' },
+  speed:     { label: 'Schnell & sparsam',   desc: 'Prototypen und Testdrucke mit wenig Zeit und Material.' }
+};
+
+// Gesamturteil aus einem Audit-Score ({score, crit, warn, info})
+function computeVerdict(scoreInfo) {
+  const s = scoreInfo || { score: 100, crit: 0, warn: 0, info: 0 };
+  if (s.crit > 0) {
+    return { level: 'crit', title: 'Vor dem Druck anpassen',
+      text: s.crit === 1 ? 'Ein kritisches Problem würde den Druck gefährden.' : `${s.crit} kritische Probleme würden den Druck gefährden.` };
+  }
+  if (s.warn > 0 || s.score < 90) {
+    return { level: 'warn', title: 'Druckbar – mit Hinweisen',
+      text: s.warn === 1 ? 'Ein Hinweis kann Qualität oder Zuverlässigkeit verbessern.' : `${s.warn} Hinweise können Qualität oder Zuverlässigkeit verbessern.` };
+  }
+  return { level: 'ok', title: 'Bereit zum Druck', text: 'Keine Auffälligkeiten – Layout und Einstellungen passen zum P2S.' };
+}
+
+// Schluesselfuer den Vorher/Nachher-Vergleich eines Befunds (Zahlen normalisiert)
+function findingKey(f) {
+  return `${f.badge || ''}|${f.title || ''}|${String(f.desc || '').replace(/[\d.,]+/g, '#')}`;
+}
+
+// Markiert Befunde aus "vorher" als behoben, wenn sie "nachher" nicht mehr auftreten
+function annotateFindings(before, after) {
+  const open = new Set((after || []).filter(f => f.level === 'crit' || f.level === 'warn').map(findingKey));
+  return (before || []).map(f => Object.assign({}, f, {
+    resolved: (f.level === 'crit' || f.level === 'warn') && !open.has(findingKey(f))
+  }));
+}
+
+// Erkennt aus Dateiname/Objektnamen den wahrscheinlichen Einsatzzweck
+function suggestPurpose(fileName, objectNames, materialCode) {
+  const text = [fileName].concat(objectNames || []).join(' ').toLowerCase();
+  const rules = [
+    ['strength',  /halter|klammer|clip|hook|haken|bracket|mount|gear|zahnrad|hinge|scharnier|handle|griff|tool|werkzeug|spanner|lever|hebel/, 'Name deutet auf ein belastetes Funktionsteil hin'],
+    ['stiffness', /gewinde|thread|schraube|screw|bolt|mutter|nut|deckel|lid|gehäuse|gehaeuse|case|enclosure|box|adapter|connector|stecker|socket|fit|passung/, 'Name deutet auf Passungen oder ein Gehäuse hin'],
+    ['quality',   /vase|bowl|schale|figur|figure|statue|deko|decor|lamp|lampe|miniatur|mini|dragon|drache|tree|baum|art|sculpt|skulptur|logo|schild|sign|geschenk|gift/, 'Name deutet auf ein Sicht- oder Dekoteil hin'],
+    ['speed',     /test|calib|kalib|proto|benchy|sample|probe|draft|entwurf/, 'Name deutet auf einen Test- oder Prototypdruck hin']
+  ];
+  for (const [profile, re, why] of rules) {
+    if (re.test(text)) return { profile, reason: why };
+  }
+  if (materialCode === 'tpu') return { profile: 'balanced', reason: 'TPU wird mit schonenden Standardwerten gedruckt' };
+  return { profile: 'balanced', reason: null };
+}
+
+// Kurzanzeige fuer Slicer-Werte: ["0.2","0.2"] -> 0.2, lange Werte kuerzen
+function shortValue(display, maxLen) {
+  maxLen = maxLen || 28;
+  let s = String(display === undefined || display === null ? '' : display);
+  try {
+    const parsed = JSON.parse(s);
+    if (Array.isArray(parsed)) {
+      const uniq = Array.from(new Set(parsed.map(String)));
+      s = uniq.join(' / ');
+    }
+  } catch (_) { /* kein JSON */ }
+  return s.length > maxLen ? s.slice(0, maxLen - 1) + '…' : s;
+}
+
+// Lesbarer Parametername: Klammer-Zusatz entfernen, sonst Key huebsch machen
+function friendlyParamName(key, kbTitle) {
+  if (kbTitle) return String(kbTitle).replace(/\s*\(.*\)\s*$/, '');
+  const t = String(key).replace(/_/g, ' ');
+  return t.charAt(0).toUpperCase() + t.slice(1);
+}
+
+// Prioritaet einer Parameteraenderung (kleiner = wichtiger)
+function paramRank(key) {
+  const k = String(key).toLowerCase();
+  if (/temperature|temp|fan|cool|flow|volumetric|retract/.test(k)) return 1;
+  if (/brim|adhes|bed|plate|first_layer|elefant|skirt/.test(k)) return 2;
+  if (/support|tree|bridge|overhang/.test(k)) return 3;
+  if (/wall|seam|precise|xy_contour|xy_hole/.test(k)) return 4;
+  if (/infill|top_|bottom_|shell/.test(k)) return 5;
+  return 6;
+}
+
+// =========================================================================
+// SKALIERUNG: Geometrie + sinnvolle Neuberechnung von Wandstaerke, Deckschichten usw.
+// =========================================================================
+
+// Kopie eines ausgewerteten Bauteils, gleichmaessig skaliert um die Mitte der Grundflaeche
+// (Z-Unterkante bleibt auf dem Druckbett). Skaliert Bounds, Huelle, Standflaeche und Build-Transform.
+function scaledObjectCopy(o, s) {
+  const c = JSON.parse(JSON.stringify(o));
+  if (!isFinite(s) || s <= 0 || Math.abs(s - 1) < 1e-9) return c;
+  const grow = (v, p) => p + s * (v - p);
+
+  const b = o.bounds;
+  const cxL = (b.minX + b.maxX) / 2, cyL = (b.minY + b.maxY) / 2;
+  c.bounds = {
+    minX: grow(b.minX, cxL), maxX: grow(b.maxX, cxL),
+    minY: grow(b.minY, cyL), maxY: grow(b.maxY, cyL),
+    minZ: b.minZ, maxZ: b.minZ + s * (b.maxZ - b.minZ)
+  };
+  c.size = { x: o.size.x * s, y: o.size.y * s, z: o.size.z * s };
+  if (o.volumeMm3) c.volumeMm3 = o.volumeMm3 * s * s * s;
+  if (o.areaMm2) c.areaMm2 = o.areaMm2 * s * s;
+  c.hull = o.hull.map(pt => [grow(pt[0], cxL), grow(pt[1], cyL)]);
+  const f = o.footprint;
+  c.footprint = {
+    minX: grow(f.minX, cxL), maxX: grow(f.maxX, cxL),
+    minY: grow(f.minY, cyL), maxY: grow(f.maxY, cyL),
+    x: Math.max(0.5, f.x * s), y: Math.max(0.5, f.y * s)
+  };
+
+  const w = o.origWorldBounds;
+  const cxW = (w.minX + w.maxX) / 2, cyW = (w.minY + w.maxY) / 2;
+  c.origWorldBounds = {
+    minX: grow(w.minX, cxW), maxX: grow(w.maxX, cxW),
+    minY: grow(w.minY, cyW), maxY: grow(w.maxY, cyW),
+    minZ: w.minZ, maxZ: w.minZ + s * (w.maxZ - w.minZ)
+  };
+
+  const scaleM = (m) => [
+    m[0] * s, m[1] * s, m[2] * s, m[3] * s, m[4] * s, m[5] * s, m[6] * s, m[7] * s, m[8] * s,
+    s * m[9] + (1 - s) * cxW, s * m[10] + (1 - s) * cyW, s * m[11] + (1 - s) * w.minZ
+  ];
+  c.origTransform = scaleM(o.origTransform);
+  c.newTransform = c.origTransform.slice();
+  return c;
+}
+
+// Groesster Skalierungsfaktor (in ganzen Prozent), bei dem jedes Bauteil noch aufs P2S-Bett passt
+function maxFitScalePercent(objects, margin) {
+  margin = margin === undefined ? 5 : margin;
+  let best = Infinity;
+  for (const o of objects) {
+    const longSide = Math.max(o.size.x, o.size.y), z = o.size.z;
+    if (longSide > 0) best = Math.min(best, (P2S_BED_X - 2 * margin) / longSide);
+    if (z > 0) best = Math.min(best, (P2S_MAX_Z - margin) / z);
+  }
+  return isFinite(best) ? Math.max(1, Math.floor(best * 100)) : 100;
+}
+
+// Wandlinien fuer neue Groesse. Wandstaerke waechst nur ~s^0.6 (nicht proportional), min. 2, max. 8,
+// und nie mehr als 25 % der kleinsten Bauteilkante.
+function computeScaledWalls(p) {
+  const target = p.wallLoops * p.lineWidth * Math.pow(p.scale, 0.6);
+  let loops = Math.round(target / p.lineWidth);
+  const maxByDim = Math.max(2, Math.floor((0.25 * p.minDim * p.scale) / p.lineWidth));
+  loops = Math.max(2, Math.min(8, loops, maxByDim));
+  return loops;
+}
+
+// Deckschichten fuer neue Groesse: Dicke in mm waechst ~s^0.5, 3..10 Schichten
+function computeScaledShell(baseLayers, layerHeight, scale) {
+  const shellMm = baseLayers * layerHeight * Math.pow(scale, 0.5);
+  return Math.max(3, Math.min(10, Math.ceil(shellMm / layerHeight - 1e-9)));
+}
+
+// Grobe Aufwandsschaetzung: Material ~ s^2.6 (Waende ~s^2, Infill ~s^3), Zeit ~ s^2.4
+function estimateScaleEffort(scale) {
+  return { material: Math.pow(scale, 2.6), time: Math.pow(scale, 2.4) };
+}
+
+// =========================================================================
+// KOSTEN/MATERIAL, PASSUNG & TOLERANZ
+// =========================================================================
+
+// Dichte (g/cm³) und typischer Schwindungsfaktor (%) je Materialkategorie
+const MATERIAL_PROPS = {
+  pla:     { density: 1.24, shrink: 0.2 },
+  pla_cf:  { density: 1.30, shrink: 0.1 },
+  petg:    { density: 1.27, shrink: 0.4 },
+  petg_cf: { density: 1.30, shrink: 0.2 },
+  abs_asa: { density: 1.05, shrink: 0.7 },
+  tpu:     { density: 1.21, shrink: 0.0 },
+  pa_cf:   { density: 1.20, shrink: 0.5 },
+  pc:      { density: 1.20, shrink: 0.7 }
+};
+const FILAMENT_AREA_MM2 = Math.PI * 1.75 * 1.75 / 4; // 1,75-mm-Filament
+
+// Grobe Verbrauchs-/Zeitschaetzung aus Mesh-Volumen und Slicer-Parametern.
+// p: { volume, area (mm³/mm²), height (mm), wallLoops, lineWidth, topLayers, bottomLayers, layerHeight,
+//      infillDensity (0..1), materialCode, speedFactor }
+function estimatePrint(p) {
+  const props = MATERIAL_PROPS[p.materialCode] || MATERIAL_PROPS.pla;
+  const mvs = (MATERIAL_THERMAL[p.materialCode] || MATERIAL_THERMAL.pla).mvs;
+  const wallT = p.wallLoops * p.lineWidth;
+  const tbT = ((p.topLayers + p.bottomLayers) / 2) * p.layerHeight;
+  const shell = Math.min(p.volume, p.area * 0.65 * wallT + p.area * 0.35 * tbT);
+  const infill = Math.max(0, p.volume - shell) * Math.max(0, Math.min(1, p.infillDensity));
+  const mm3 = shell + infill;
+  const seconds = mm3 / (0.5 * mvs * (p.speedFactor || 1)) + (p.height / p.layerHeight) * 2.5;
+  return {
+    mm3,
+    grams: (mm3 / 1000) * props.density,
+    meters: mm3 / FILAMENT_AREA_MM2 / 1000,
+    seconds
+  };
+}
+
+// Empfohlenes Spiel (mm pro Seite) fuer die Konstruktion/CAD je Passungsart, Material und Duese
+function fitClearance(mode, materialCode, nozzle) {
+  const base = { snap: 0.20, thread: 0.30, press: 0.05 }[mode];
+  if (base === undefined) return null;
+  const matF = { pla: 1, pla_cf: 1, petg: 1.15, petg_cf: 1.1, abs_asa: 1.3, tpu: 1.5, pa_cf: 1.2, pc: 1.3 }[materialCode] || 1;
+  const nozF = nozzle <= 0.2 ? 0.8 : (nozzle >= 0.8 ? 1.5 : (nozzle >= 0.6 ? 1.25 : 1));
+  return Number((Math.round((base * matF * nozF) / 0.05) * 0.05).toFixed(2));
+}
+
+// Schwindung in Prozent (fuer optionalen Massausgleich per Skalierung)
+function shrinkPercent(materialCode) {
+  return (MATERIAL_PROPS[materialCode] || MATERIAL_PROPS.pla).shrink;
+}
+
+// Determinante der linearen Teilmatrix eines 3MF-Transforms (12 Werte)
+function transformDet(m) {
+  return m[0] * (m[4] * m[8] - m[7] * m[5]) - m[3] * (m[1] * m[8] - m[7] * m[2]) + m[6] * (m[1] * m[5] - m[4] * m[2]);
+}
+
 if (typeof module !== 'undefined' && module.exports) {
   module.exports = {
     P2S_BED_X, P2S_BED_Y, P2S_MAX_Z, BAMBU_PLATE_STRIDE_X,
@@ -301,6 +526,9 @@ if (typeof module !== 'undefined' && module.exports) {
     escapeHtml, getVal, toNum, asArray, formatDuration, arrMin, arrMax,
     parseMatrix, formatMatrix, applyTransform,
     computeConvexHull, pointToSegmentDist, segmentsIntersect, pointInPolygon, hullDistance,
-    ViewerGeometry2D, evaluatePlateLayout, detectMaterialCategory, computeAuditScore
+    ViewerGeometry2D, evaluatePlateLayout, detectMaterialCategory, computeAuditScore,
+    MATERIAL_PROPS, estimatePrint, fitClearance, shrinkPercent, transformDet,
+    scaledObjectCopy, maxFitScalePercent, computeScaledWalls, computeScaledShell, estimateScaleEffort,
+    PURPOSES, computeVerdict, findingKey, annotateFindings, suggestPurpose, shortValue, friendlyParamName, paramRank
   };
 }

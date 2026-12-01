@@ -3,7 +3,7 @@
 <meta http-equiv="content-type" content="text/html; charset=UTF-8">
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Bambu Lab P2S – Setup-Auditor, Optimierer &amp; Parameter-Guide (.3mf)</title>
+  <title>P2S Druck-Coach – Prüfen &amp; Optimieren für den Bambu Lab P2S</title>
   <!-- JSZip v3.10.2 lokal eingebettet (vendored) -> Tool funktioniert vollstaendig offline -->
   <script>
 /*!
@@ -952,39 +952,265 @@ https://github.com/nodeca/pako/blob/main/LICENSE
 
     .modal-close:hover { background: var(--surface-3); }
 
+    /* =====================================================================
+       DRUCK-COACH (vereinfachte Oberfläche)
+       ===================================================================== */
+    .app-header { align-items: center; }
+    .brand { display: flex; align-items: center; gap: 0.8rem; min-width: 0; }
+    .brand h1 { font-size: 1.5rem; }
+    .brand .subtitle { margin: 0.1rem 0 0; }
+    .header-actions { display: flex; align-items: center; gap: 0.6rem; flex-wrap: wrap; }
+
+    .error-banner {
+      background: var(--crit-bg); border: 1px solid rgba(239, 68, 68, 0.5); color: #fecaca;
+      padding: 0.7rem 0.95rem; border-radius: 10px; margin-bottom: 1rem; font-size: 0.92rem;
+    }
+
+    .steps {
+      list-style: none; counter-reset: s; display: grid; gap: 0.9rem; padding: 0; margin: 1.2rem 0;
+      grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
+    }
+    .steps li {
+      counter-increment: s; background: var(--surface); border: 1px solid var(--border);
+      border-radius: 12px; padding: 1rem 1rem 1rem 3.3rem; position: relative; display: flex; flex-direction: column; gap: 0.2rem;
+    }
+    .steps li::before {
+      content: counter(s); position: absolute; left: 1rem; top: 1rem; width: 1.65rem; height: 1.65rem;
+      border-radius: 50%; background: var(--accent-soft); color: var(--accent); font-weight: 800;
+      display: flex; align-items: center; justify-content: center; font-size: 0.9rem;
+    }
+    .steps span { color: var(--muted); font-size: 0.86rem; }
+
+    /* Urteil */
+    .verdict-card {
+      display: grid; grid-template-columns: auto 1fr auto; gap: 1.2rem 1.5rem; align-items: center;
+      background: var(--surface); border: 1px solid var(--border); border-left: 6px solid var(--ok);
+      border-radius: 14px; padding: 1.2rem 1.4rem; margin-bottom: 1.1rem;
+    }
+    .verdict-card.warn { border-left-color: var(--warn); }
+    .verdict-card.crit { border-left-color: var(--crit); }
+    .verdict-title { font-size: 1.4rem; font-weight: 800; margin: 0; letter-spacing: -0.01em; }
+    .verdict-text { margin: 0.15rem 0 0.6rem; color: var(--muted); }
+    .facts { display: flex; flex-wrap: wrap; gap: 0.45rem; }
+    .fact {
+      background: var(--surface-2); border: 1px solid var(--border); border-radius: 999px;
+      padding: 0.18rem 0.7rem; font-size: 0.8rem; color: var(--muted);
+    }
+    .fact b { color: var(--text); font-weight: 650; }
+    .score-pair { display: flex; align-items: center; gap: 0.7rem; }
+    .score-ring {
+      --p: 0; --c: var(--ok);
+      width: 84px; height: 84px; border-radius: 50%; display: grid; place-items: center; position: relative;
+      background: conic-gradient(var(--c) calc(var(--p) * 1%), var(--surface-3) 0);
+    }
+    .score-ring::after { content: ""; position: absolute; inset: 9px; border-radius: 50%; background: var(--surface); }
+    .score-ring > span { position: relative; z-index: 1; font-weight: 800; font-size: 1.35rem; line-height: 1; text-align: center; }
+    .score-ring small { display: block; font-size: 0.62rem; font-weight: 600; color: var(--muted); letter-spacing: 0.05em; text-transform: uppercase; margin-top: 0.15rem; }
+    .score-arrow { color: var(--muted); font-size: 1.4rem; }
+    .score-ring.ok { --c: var(--ok); } .score-ring.warn { --c: var(--warn); } .score-ring.crit { --c: var(--crit); }
+
+    /* Auswahl */
+    .coach-grid { display: grid; grid-template-columns: minmax(300px, 420px) 1fr; gap: 1.1rem; align-items: start; margin-bottom: 1.1rem; }
+    .coach-col { display: flex; flex-direction: column; gap: 1.1rem; min-width: 0; }
+    .choice-panel { padding: 1.1rem 1.15rem 1.3rem; }
+    .step-title { display: flex; align-items: center; gap: 0.55rem; font-size: 1.02rem; margin: 1.1rem 0 0.6rem; }
+    .step-title:first-child { margin-top: 0; }
+    .step-no {
+      width: 1.5rem; height: 1.5rem; border-radius: 50%; background: var(--accent); color: #fff; font-size: 0.82rem;
+      display: inline-flex; align-items: center; justify-content: center; font-weight: 800;
+    }
+    .purpose-grid { display: grid; gap: 0.5rem; }
+    .purpose-card {
+      text-align: left; background: var(--surface-2); border: 1.5px solid var(--border); color: var(--text);
+      border-radius: 10px; padding: 0.65rem 0.85rem; cursor: pointer; display: flex; flex-direction: column; gap: 0.1rem; font: inherit;
+      transition: border-color .12s, background .12s;
+    }
+    .purpose-card b { font-size: 0.97rem; }
+    .purpose-card span { color: var(--muted); font-size: 0.82rem; }
+    .purpose-card:hover { border-color: #3b475d; }
+    .purpose-card.selected { border-color: var(--accent); background: var(--accent-soft); }
+    .purpose-card .tag {
+      align-self: flex-start; font-size: 0.66rem; font-weight: 800; letter-spacing: 0.05em; text-transform: uppercase;
+      background: var(--opt-soft); color: #ddd6fe; border: 1px solid rgba(139, 92, 246, 0.45); border-radius: 5px; padding: 0 0.4rem; margin-bottom: 0.15rem;
+    }
+    .hint { margin: 0.55rem 0 0; font-size: 0.82rem; color: var(--muted); min-height: 1.1em; }
+    .hint strong { color: #ddd6fe; }
+    .chip-row { display: flex; flex-wrap: wrap; gap: 0.45rem; }
+    .chip {
+      background: var(--surface-2); border: 1.5px solid var(--border); color: var(--text); font: inherit; font-size: 0.88rem;
+      border-radius: 999px; padding: 0.35rem 0.85rem; cursor: pointer;
+    }
+    .chip small { color: var(--muted); margin-left: 0.25rem; font-size: 0.74rem; }
+    .chip:hover { border-color: #3b475d; }
+    .chip.selected { border-color: var(--accent); background: var(--accent-soft); }
+    .seg-group { margin-bottom: 0.75rem; }
+    .seg-label { font-size: 0.78rem; color: var(--muted); margin-bottom: 0.25rem; font-weight: 600; }
+    .seg { display: flex; background: var(--surface-2); border: 1px solid var(--border); border-radius: 9px; padding: 3px; gap: 3px; }
+    .seg button {
+      flex: 1; background: transparent; border: 0; color: var(--muted); font: inherit; font-size: 0.84rem;
+      padding: 0.4rem 0.4rem; border-radius: 7px; cursor: pointer;
+    }
+    .seg button:hover { color: var(--text); }
+    .seg button.active { background: var(--accent); color: #fff; font-weight: 650; }
+
+    /* Befunde & Empfehlungen */
+    .finding {
+      display: grid; grid-template-columns: 1.7rem 1fr auto; gap: 0.2rem 0.7rem; align-items: start;
+      padding: 0.7rem 0.2rem; border-bottom: 1px solid var(--border);
+    }
+    .finding:last-child { border-bottom: 0; }
+    .finding .ico {
+      width: 1.5rem; height: 1.5rem; border-radius: 50%; display: grid; place-items: center; font-size: 0.8rem; font-weight: 800; margin-top: 0.1rem;
+      background: var(--info-bg); color: var(--info);
+    }
+    .finding.ok .ico { background: var(--ok-bg); color: var(--ok); }
+    .finding.warn .ico { background: var(--warn-bg); color: var(--warn); }
+    .finding.crit .ico { background: var(--crit-bg); color: var(--crit); }
+    .finding-title { font-weight: 650; font-size: 0.93rem; }
+    .finding-desc { color: var(--muted); font-size: 0.84rem; margin: 0.1rem 0 0; }
+    .state-tag { font-size: 0.7rem; font-weight: 700; border-radius: 5px; padding: 0.1rem 0.45rem; white-space: nowrap; }
+    .state-tag.fixed { background: var(--ok-bg); color: var(--ok); }
+    .state-tag.open { background: var(--warn-bg); color: var(--warn); }
+    .reco { grid-template-columns: 1fr auto; }
+    .chg { font-size: 0.8rem; margin-top: 0.3rem; font-family: ui-monospace, "SF Mono", Menlo, monospace; }
+    .more-btn {
+      background: transparent; border: 1px dashed var(--border); color: var(--muted); font: inherit; font-size: 0.84rem;
+      width: 100%; padding: 0.5rem; border-radius: 8px; cursor: pointer; margin-top: 0.5rem;
+    }
+    .more-btn:hover { color: var(--text); border-color: #3b475d; }
+    .empty-ok { color: var(--ok); padding: 0.5rem 0.2rem; font-size: 0.92rem; }
+    .switch { position: relative; width: 38px; height: 22px; flex: none; }
+    .switch input { opacity: 0; width: 0; height: 0; }
+    .switch span { position: absolute; inset: 0; background: var(--surface-3); border-radius: 999px; cursor: pointer; transition: background .15s; }
+    .switch span::after { content: ""; position: absolute; left: 3px; top: 3px; width: 16px; height: 16px; background: #fff; border-radius: 50%; transition: transform .15s; }
+    .switch input:checked + span { background: var(--accent); }
+    .switch input:checked + span::after { transform: translateX(16px); }
+    .switch input:focus-visible + span { outline: 2px solid var(--accent-hover); outline-offset: 2px; }
+
+    /* Aktionsleiste, Details, Experte */
+    .action-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 1rem; margin-bottom: 1.1rem; border-color: rgba(0, 174, 66, 0.35); }
+    .action-text { display: flex; flex-direction: column; }
+    .btn-lg { padding: 0.7rem 1.3rem; font-size: 1rem; }
+    .subtle-details { margin-top: 0.8rem; }
+    .subtle-details > summary, .expert > summary { cursor: pointer; color: var(--muted); font-size: 0.88rem; }
+    .expert { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 0.85rem 1.1rem; margin-bottom: 1.2rem; }
+    .expert > summary { font-weight: 650; color: var(--text); }
+    .expert > summary small { color: var(--muted); font-weight: 400; }
+    .expert[open] > summary { margin-bottom: 0.9rem; }
+    .raw-scroll { max-height: 420px; overflow: auto; border: 1px solid var(--border); border-radius: 8px; }
+    .expert .raw-section { margin-top: 1.1rem; }
+
+    /* Footer */
+    .app-footer {
+      margin-top: 2.2rem; padding-top: 1rem; border-top: 1px solid var(--border);
+      color: var(--muted); font-size: 0.8rem; display: flex; flex-direction: column; gap: 0.3rem;
+    }
+    .footer-main { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; color: var(--text); }
+    .footer-sep { color: var(--border); }
+    .footer-sub { max-width: 900px; }
+    .ver-pill { background: var(--accent-soft); color: var(--accent); border: 1px solid rgba(0, 174, 66, 0.4); border-radius: 6px; padding: 0 0.45rem; font-weight: 700; font-size: 0.76rem; }
+    .link-btn { background: none; border: 0; padding: 0; color: var(--guide); font: inherit; cursor: pointer; text-decoration: underline; text-underline-offset: 2px; }
+    .link-btn:hover { color: #7dd3fc; }
+    .rel-entry { margin-bottom: 1.1rem; }
+    .rel-entry h4 { margin: 0 0 0.3rem; font-size: 1rem; }
+    .rel-entry h4 small { color: var(--muted); font-weight: 400; margin-left: 0.4rem; }
+    .rel-entry ul { margin: 0; padding-left: 1.2rem; color: var(--text); font-size: 0.9rem; }
+    .rel-entry li { margin-bottom: 0.2rem; }
+
+    @media (max-width: 900px) {
+      .coach-grid { grid-template-columns: 1fr; }
+      .verdict-card { grid-template-columns: 1fr; }
+      .score-pair { justify-content: flex-start; }
+    }
+    .brand-mark { flex: none; }
+
+    .step-opt { color: var(--muted); font-weight: 400; font-size: 0.8rem; }
+    .scale-box { background: var(--surface-2); border: 1px solid var(--border); border-radius: 10px; padding: 0.75rem 0.85rem; }
+    .scale-row { display: flex; align-items: center; gap: 0.8rem; margin-bottom: 0.65rem; }
+    .scale-row input[type="range"] { flex: 1; accent-color: var(--accent); min-width: 0; }
+    .scale-input { display: flex; align-items: center; gap: 0.3rem; color: var(--muted); }
+    .scale-input input { width: 4.6rem; background: var(--surface); border: 1px solid var(--border); color: var(--text); border-radius: 7px; padding: 0.3rem 0.4rem; font: inherit; text-align: right; }
+    .scale-box .chip { padding: 0.25rem 0.7rem; font-size: 0.82rem; }
+    .scale-box .hint strong { color: var(--text); }
+
+    /* Werkzeuge */
+    .tools { margin-bottom: 1.1rem; display: flex; flex-direction: column; gap: 0.5rem; }
+    .tools-title { font-size: 0.8rem; text-transform: uppercase; letter-spacing: 0.08em; color: var(--muted); margin: 0 0 0.1rem; }
+    .tool { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; }
+    .tool > summary { cursor: pointer; padding: 0.8rem 1.1rem; display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.2rem 0.9rem; list-style-position: inside; }
+    .tool > summary b { font-size: 0.98rem; }
+    .tool-sum { color: var(--muted); font-size: 0.84rem; }
+    .tool-body { padding: 0 1.1rem 1.1rem; }
+    .cost-inputs { display: flex; flex-wrap: wrap; gap: 1rem 1.6rem; margin-bottom: 0.9rem; }
+    .cost-inputs label { font-size: 0.82rem; color: var(--muted); display: flex; flex-direction: column; gap: 0.25rem; }
+    .unit-wrap { display: inline-flex; align-items: center; gap: 0.4rem; color: var(--muted); }
+    .unit-wrap input { width: 6.2rem; background: var(--surface-2); border: 1px solid var(--border); color: var(--text); border-radius: 7px; padding: 0.35rem 0.5rem; font: inherit; }
+    .tbl { width: 100%; border-collapse: collapse; font-size: 0.88rem; }
+    .tbl th, .tbl td { text-align: right; padding: 0.45rem 0.6rem; border-bottom: 1px solid var(--border); }
+    .tbl th:first-child, .tbl td:first-child { text-align: left; }
+    .tbl th { color: var(--muted); font-weight: 600; font-size: 0.78rem; }
+    .tbl tr.sel td { background: var(--accent-soft); }
+    .tbl .good { color: var(--ok); font-weight: 650; }
+    .tbl .bad { color: var(--warn); font-weight: 650; }
+    .tbl-scroll { overflow-x: auto; }
+    .mini-tag { display: inline-block; font-size: 0.66rem; font-weight: 700; background: var(--ok-bg); color: var(--ok); border-radius: 4px; padding: 0 0.35rem; margin-left: 0.3rem; white-space: nowrap; }
+    .tool-note { margin: 0.7rem 0 0; font-size: 0.8rem; color: var(--muted); }
+    .btn-sm { padding: 0.25rem 0.7rem; font-size: 0.8rem; }
+    .adv-act { margin-top: 0.4rem; }
+    .seg button { min-width: 0; }
+    @media (max-width: 560px) {
+      .seg { flex-wrap: wrap; }
+      .seg button { flex: 1 1 45%; }
+      .tool > summary, .expert > summary { padding-left: 0.8rem; padding-right: 0.8rem; }
+    }
+
   </style>
 </head>
+
 <body>
   <div class="container">
-    <header>
-      <div>
-        <h1>Bambu P2S Setup-Auditor, Optimierer &amp; Guide <span class="printer-pill">Bambu Lab P2S · 256×256×256 mm</span></h1>
-        <p class="subtitle">Analysiert <code>.3mf</code>-Projekte, optimiert Parameter nach <strong>Profil &amp; Filament</strong> und erklärt jeden Parameter mit Praxis-Tooltips.</p>
+    <header class="app-header">
+      <div class="brand">
+        <svg class="brand-mark" viewBox="0 0 32 32" width="38" height="38" aria-hidden="true">
+          <rect width="32" height="32" rx="8" fill="#00ae42"/>
+          <path d="M16 6l9 4.5-9 4.5-9-4.5z" fill="#fff"/>
+          <path d="M7 15.5l9 4.5 9-4.5" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" opacity=".85"/>
+          <path d="M7 20.5l9 4.5 9-4.5" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" opacity=".6"/>
+        </svg>
+        <div>
+          <h1>P2S Druck-Coach</h1>
+          <p class="subtitle">Prüft deine Bambu-Studio-Datei und optimiert sie automatisch – lokal im Browser, ohne Upload.</p>
+        </div>
       </div>
-
-      <div class="mode-switcher" id="modeSwitcher">
-        <button class="mode-btn active-audit" id="btnModeAudit" data-mode="audit">1. Analyse &amp; Audit</button>
-        <button class="mode-btn" id="btnModeOpt" data-mode="optimize">2. Optimierungs-Modus</button>
-        <button class="mode-btn" id="btnModeGuide" data-mode="guide">3. Parameter-Guide &amp; Wiki</button>
+      <div class="header-actions">
+        <span class="printer-pill">Bambu Lab P2S</span>
+        <button class="btn btn-secondary" id="btnOpenGuide" title="Alle Slicer-Parameter einfach erklärt">Parameter-Lexikon</button>
       </div>
     </header>
 
+    <div id="errorBanner" class="error-banner hidden" role="alert"></div>
+
     <div class="dropzone" id="dropzone">
       <div>
-        <p style="margin:0;"><strong>.3mf-Projektdatei auswählen</strong> oder per Drag &amp; Drop hier ablegen</p>
-        <p class="subtitle" style="margin:0.2rem 0 0;">100 % lokal im Browser – liest Slicer-Setup, 3D-Meshes, Plattenbelegung &amp; erzeugt optimierte <code>.3mf</code>-Dateien</p>
+        <p style="margin:0;"><strong>.3mf-Datei auswählen</strong> oder hierher ziehen</p>
+        <p class="subtitle" style="margin:0.2rem 0 0;">Aus Bambu Studio: <em>Datei → Exportieren → Alle Platten als .3mf</em> · bleibt auf deinem Rechner</p>
       </div>
       <span id="loadedFileBadge" class="hidden" style="font-size:0.82rem;color:var(--accent);font-weight:600;">Neue Datei laden…</span>
       <input type="file" id="fileInput" accept=".3mf,.json,.config">
     </div>
 
-    <!-- ===================================================================
-         TAB 3: PARAMETER-GUIDE & WIKI (Jederzeit nutzbar, auch ohne .3mf)
-         =================================================================== -->
+    <ol class="steps" id="emptyState">
+      <li><strong>Datei laden</strong><span>Der Coach liest Platten, Bauteile und Slicer-Einstellungen.</span></li>
+      <li><strong>Ziel wählen</strong><span>Alltag, Festigkeit, Passgenau, Optik oder schnell – mehr musst du nicht wissen.</span></li>
+      <li><strong>Optimierte Datei laden</strong><span>Probleme werden behoben, Layout und Parameter angepasst – bereit für Bambu Studio.</span></li>
+    </ol>
+
+    <!-- PARAMETER-LEXIKON (Zusatzfunktion, jederzeit erreichbar) -->
     <div id="guideSection" class="guide-section hidden">
       <div class="guide-hero">
+        <button class="btn btn-secondary" id="btnCloseGuide" style="margin-bottom:0.8rem;">← Zurück zum Druck-Coach</button>
         <div class="panel-header" style="margin-bottom:0.35rem;">
-          <h2 class="panel-title" style="font-size:1.18rem;color:#bae6fd;">Praxishandbuch: Bambu Studio Parameter für den Bambu Lab P2S</h2>
+          <h2 class="panel-title" style="font-size:1.18rem;color:#bae6fd;">Parameter-Lexikon: Bambu Studio für den P2S</h2>
           <span id="guideCountBadge" class="printer-pill" style="background:var(--guide-soft);color:#7dd3fc;border-color:rgba(14,165,233,0.45);">0 Parameter</span>
         </div>
         <p class="subtitle" style="margin:0;">
@@ -1010,231 +1236,284 @@ https://github.com/nodeca/pako/blob/main/LICENSE
       <div class="guide-grid" id="guideGrid"></div>
     </div>
 
-    <!-- ===================================================================
-         TABS 1 & 2: ANALYSE & OPTIMIERUNGS-MODUS
-         =================================================================== -->
+    <!-- ERGEBNIS -->
     <div id="results" class="hidden">
-      <!-- OPTIMIERUNGS-MODUS STEUERUNG -->
-      <div id="optimizerPanel" class="opt-panel hidden">
-        <div class="opt-top">
-          <h2 class="opt-title">Heuristischer Material-, Parameter- &amp; Layout-Optimierer (P2S)</h2>
-          <span id="optSummaryBadge" class="printer-pill" style="background:var(--opt-soft);color:#ddd6fe;border-color:rgba(139,92,246,0.45);">Bereit</span>
-        </div>
+      <section class="verdict-card" id="verdictCard" aria-live="polite"></section>
 
-        <div class="section-label" style="margin-bottom:0.45rem;">Schritt 1: Ziel-Anforderungsprofil wählen</div>
-        <div class="profile-cards" id="profileCards">
-          <button class="profile-card selected" data-profile="balanced" data-kb="ui_profile_balanced">
-            <div class="profile-card-title">Ausgewogen (Allround) <span class="info-tip">i</span></div>
-            <div class="profile-card-desc">Kreuzungsfreies Gyroid-Infill, 3 Wände, saubere Naht &amp; verlässliche Haftung.</div>
-          </button>
-          <button class="profile-card" data-profile="strength" data-kb="ui_profile_strength">
-            <div class="profile-card-title">Maximale Festigkeit <span class="info-tip">i</span></div>
-            <div class="profile-card-desc">5 Wandlinien, 25 % Gyroid, reduzierte Außenwand-Speed für maximale Layerhaftung.</div>
-          </button>
-          <button class="profile-card" data-profile="stiffness" data-kb="ui_profile_stiffness">
-            <div class="profile-card-title">Steifigkeit &amp; Maßhaltigkeit <span class="info-tip">i</span></div>
-            <div class="profile-card-desc">4 Wände, 35 % Crosshatch, Bohrungs- &amp; Elefantenfuß-Ausgleich, Precise Wall.</div>
-          </button>
-          <button class="profile-card" data-profile="quality" data-kb="ui_profile_quality">
-            <div class="profile-card-title">Sichtqualität &amp; Finish <span class="info-tip">i</span></div>
-            <div class="profile-card-desc">0,16 mm Layer, langsame Außenwände (90 mm/s) gegen VFA, Top-Ironing, Monotonic Line.</div>
-          </button>
-          <button class="profile-card" data-profile="speed" data-kb="ui_profile_speed">
-            <div class="profile-card-title">Rapid Prototyping <span class="info-tip">i</span></div>
-            <div class="profile-card-desc">0,24 mm Layer, 2 Wände, 10 % Crosshatch, Tree-Supports nur auf Druckplatte.</div>
-          </button>
-        </div>
+      <div class="coach-grid">
+        <section class="panel choice-panel">
+          <h2 class="step-title"><span class="step-no">1</span> Wofür druckst du?</h2>
+          <div class="purpose-grid" id="profileCards">
+            <button class="purpose-card selected" data-profile="balanced"><b>Alltag &amp; Deko</b><span>Solide Allround-Einstellung für die meisten Drucke.</span></button>
+            <button class="purpose-card" data-profile="strength"><b>Hält was aus</b><span>Halter, Klammern, Werkzeug – mechanisch belastbar.</span></button>
+            <button class="purpose-card" data-profile="stiffness"><b>Passgenau</b><span>Gewinde, Bohrungen, Steckverbindungen und Gehäuse.</span></button>
+            <button class="purpose-card" data-profile="quality"><b>Schönste Optik</b><span>Glatte Oberflächen für Sichtteile, Figuren und Geschenke.</span></button>
+            <button class="purpose-card" data-profile="speed"><b>Schnell &amp; sparsam</b><span>Prototypen und Testdrucke mit wenig Zeit und Material.</span></button>
+          </div>
+          <p class="hint" id="purposeHint"></p>
 
-        <div class="section-label" style="margin-bottom:0.45rem;">
-          Schritt 2: Filament / Material-Typ wählen
-          <span class="info-tip" data-kb="filament_type">i</span>
-        </div>
-        <div class="material-pills" id="materialPills">
-          <button class="mat-pill selected" data-mat="auto" data-kb="filament_type">Auto <span class="mat-tag" id="detectedMatTag">aus .3mf</span></button>
-          <button class="mat-pill" data-mat="pla" data-kb="mat_pla">PLA / PLA+ <span class="mat-tag">Standard</span></button>
-          <button class="mat-pill" data-mat="pla_cf" data-kb="mat_pla_cf">PLA-CF / Matte <span class="mat-tag">Abrasiv</span></button>
-          <button class="mat-pill" data-mat="petg" data-kb="mat_petg">PETG <span class="mat-tag">Zäh</span></button>
-          <button class="mat-pill" data-mat="petg_cf" data-kb="mat_petg_cf">PETG-CF / GF <span class="mat-tag">Konstruktion</span></button>
-          <button class="mat-pill" data-mat="abs_asa" data-kb="mat_abs_asa">ABS / ASA <span class="mat-tag">Technisch</span></button>
-          <button class="mat-pill" data-mat="tpu" data-kb="mat_tpu">TPU 95A <span class="mat-tag">Flexibel</span></button>
-          <button class="mat-pill" data-mat="pa_cf" data-kb="mat_pa_cf">PA / PA-CF <span class="mat-tag">Nylon</span></button>
-          <button class="mat-pill" data-mat="pc" data-kb="mat_pc">PC <span class="mat-tag">Hochtemp</span></button>
-        </div>
+          <h2 class="step-title"><span class="step-no">2</span> Welches Filament?</h2>
+          <div class="chip-row" id="materialPills">
+            <button class="chip selected" data-mat="auto">Automatisch <small id="detectedMatTag">aus Datei</small></button>
+            <button class="chip" data-mat="pla">PLA</button>
+            <button class="chip" data-mat="petg">PETG</button>
+            <button class="chip" data-mat="abs_asa">ABS / ASA</button>
+            <button class="chip" data-mat="tpu">TPU (flexibel)</button>
+          </div>
 
-        <div class="section-label" style="margin-bottom:0.45rem;">Schritt 3: Erweiterte Mechanik-, Düsen- &amp; Stütz-Kriterien</div>
+          <h2 class="step-title"><span class="step-no">3</span> Feinabstimmung</h2>
+          <div class="seg-group">
+            <div class="seg-label">Stützen</div>
+            <div class="seg" data-target="optSupportMode">
+              <button data-value="auto">Automatisch</button>
+              <button data-value="support_free">Möglichst ohne</button>
+              <button data-value="clean_interface">Saubere Fläche</button>
+            </div>
+          </div>
+          <div class="seg-group">
+            <div class="seg-label">Haftung am Druckbett</div>
+            <div class="seg" data-target="optAdhesionMode">
+              <button data-value="auto">Automatisch</button>
+              <button data-value="standard_brim">Sicher (Brim)</button>
+              <button data-value="anti_warp_max">Maximal</button>
+            </div>
+          </div>
+          <div class="seg-group">
+            <div class="seg-label">Anordnung auf der Platte</div>
+            <div class="seg" data-target="layoutStrategy">
+              <button data-value="consolidate">Automatisch optimieren</button>
+              <button data-value="keep_original">Nicht verändern</button>
+            </div>
+          </div>
+
+          <h2 class="step-title"><span class="step-no">4</span> Größe anpassen <small class="step-opt">(optional)</small></h2>
+          <div class="scale-box">
+            <div class="scale-row">
+              <input type="range" id="scaleRange" min="20" max="300" step="1" value="100" aria-label="Skalierung in Prozent">
+              <label class="scale-input"><input type="number" id="scalePercent" min="10" max="500" step="1" value="100" aria-label="Skalierung in Prozent"><span>%</span></label>
+            </div>
+            <div class="chip-row" id="scaleChips">
+              <button class="chip" data-scale="50">50 %</button>
+              <button class="chip" data-scale="75">75 %</button>
+              <button class="chip" data-scale="100">100 %</button>
+              <button class="chip" data-scale="125">125 %</button>
+              <button class="chip" data-scale="150">150 %</button>
+              <button class="chip" id="btnFitBed">Aufs Bett einpassen</button>
+            </div>
+            <p class="hint" id="scaleHint"></p>
+          </div>
+        </section>
+
+        <div class="coach-col">
+          <section class="panel">
+            <div class="panel-header">
+              <h2 class="panel-title">Das habe ich gefunden</h2>
+              <span class="stat-sub" id="findingsCount"></span>
+            </div>
+            <div id="findingsList"></div>
+          </section>
+
+          <section class="panel">
+            <div class="panel-header">
+              <h2 class="panel-title">Das würde ich ändern</h2>
+              <span class="stat-sub" id="recoCount"></span>
+            </div>
+            <div id="recoList"></div>
+          </section>
+        </div>
+      </div>
+
+      <section class="panel action-bar">
+        <div class="action-text">
+          <strong id="actionTitle">Optimierte Datei bereit</strong>
+          <span class="stat-sub" id="actionSub">Alle Änderungen sind abgewählt-/anwählbar. Neu slicen in Bambu Studio nicht vergessen.</span>
+        </div>
+        <div class="btn-group">
+          <button class="btn btn-primary btn-lg" id="btnDownload3mf">Optimierte .3mf herunterladen</button>
+          <button class="btn btn-secondary" id="btnReport" title="Prüfbericht als eigenständige HTML-Datei">Prüfbericht (.html)</button>
+          <button class="btn btn-secondary" id="btnDownloadJson" title="Nur die Slicer-Einstellungen als project_settings.config">Nur Einstellungen (.json)</button>
+        </div>
+      </section>
+
+
+      <section class="tools" id="toolsPanel">
+        <h2 class="tools-title">Werkzeuge</h2>
+        <details class="tool" id="toolCost">
+          <summary><b>Kosten &amp; Material</b><span class="tool-sum" id="costSummary"></span></summary>
+          <div class="tool-body">
+            <div class="cost-inputs">
+              <label>Spulenpreis <span class="unit-wrap"><input type="number" id="costPrice" value="20" min="1" max="500" step="0.5"><span>€/kg</span></span></label>
+              <label>Rest auf der Spule (optional) <span class="unit-wrap"><input type="number" id="costRemain" value="" min="0" max="5000" step="10" placeholder="z. B. 350"><span>g</span></span></label>
+            </div>
+            <div id="costTable"></div>
+          </div>
+        </details>
+        <details class="tool" id="toolVariants">
+          <summary><b>Varianten vergleichen</b><span class="tool-sum">alle 5 Ziele nebeneinander – Zeit, Material, Qualität</span></summary>
+          <div class="tool-body" id="variantsBody"></div>
+        </details>
+        <details class="tool" id="toolDoctor">
+          <summary><b>Problem-Doktor</b><span class="tool-sum" id="doctorSummary">Was stört dich am Druck? Symptom wählen, Coach korrigiert</span></summary>
+          <div class="tool-body">
+            <div class="chip-row" id="doctorChips"></div>
+            <p class="hint" id="doctorHint"></p>
+          </div>
+        </details>
+        <details class="tool" id="toolFit">
+          <summary><b>Passung &amp; Toleranz</b><span class="tool-sum" id="fitSummary">für Deckel, Steckverbindungen, Gewinde</span></summary>
+          <div class="tool-body">
+            <div class="seg" id="fitSeg">
+              <button data-value="none">Standard</button>
+              <button data-value="snap">Steck-/Deckelpassung</button>
+              <button data-value="thread">Gewinde</button>
+              <button data-value="press">Presspassung</button>
+            </div>
+            <p class="hint" id="fitHint"></p>
+          </div>
+        </details>
+      </section>
+
+      <section class="panel">
+        <div class="panel-header">
+          <div style="display:flex;align-items:center;gap:0.6rem;">
+            <h2 class="panel-title">Druckplatte</h2>
+            <span id="objectCountBadge" class="stat-sub">0 Objekte</span>
+          </div>
+          <div class="view-toggle" id="layoutViewToggle">
+            <button data-view="original">Vorher</button>
+            <button data-view="optimized" class="active">Nachher</button>
+          </div>
+        </div>
+        <div class="plate-tabs" id="plateTabs"></div>
+        <build-plate-viewer id="buildPlateViewer" bed-width="256" bed-depth="256" preset="bambu-p2s" embedded="">
+          </build-plate-viewer>
+        <details class="subtle-details">
+          <summary>Bauteile im Detail</summary>
+          <table class="objects-table" id="objectsTable">
+            <thead><tr><th>Objekt</th><th>Maße (B×T×H)</th><th>Position (X,Y)</th><th>Status</th></tr></thead>
+            <tbody id="objectsTableBody"></tbody>
+          </table>
+        </details>
+      </section>
+
+      <details class="expert" id="expertPanel">
+        <summary>Experten-Bereich <small>(optional – der Coach arbeitet auch ohne)</small></summary>
+        <div class="live-metrics-bar" id="liveMetricsBar"></div>
         <div class="opt-options-grid">
           <div class="field-group">
-            <label for="optNozzle">Düsendurchmesser <span class="info-tip" data-kb="nozzle_diameter">i</span></label>
+            <label for="optMaterialExpert">Spezialmaterial</label>
+            <select id="optMaterialExpert">
+              <option value="auto">Automatisch (aus Datei)</option>
+              <option value="pla">PLA / PLA+</option>
+              <option value="pla_cf">PLA-CF / Matte</option>
+              <option value="petg">PETG</option>
+              <option value="petg_cf">PETG-CF / GF</option>
+              <option value="abs_asa">ABS / ASA</option>
+              <option value="tpu">TPU 95A</option>
+              <option value="pa_cf">PA / PA-CF (Nylon)</option>
+              <option value="pc">PC</option>
+            </select>
+          </div>
+          <div class="field-group">
+            <label for="optNozzle">Düsendurchmesser</label>
             <select id="optNozzle">
-              <option value="auto" selected="selected">Auto (aus .3mf übernehmen)</option>
-              <option value="0.2">0.2 mm (Ultra-Detail &amp; Miniaturen)</option>
-              <option value="0.4">0.4 mm (Standard Allround)</option>
-              <option value="0.6">0.6 mm (Schnell &amp; CF/GF-Fasern)</option>
-              <option value="0.8">0.8 mm (Dickwandig &amp; Robust)</option>
+              <option value="auto" selected="selected">Automatisch (aus Datei)</option>
+              <option value="0.2">0.2 mm (Ultra-Detail)</option>
+              <option value="0.4">0.4 mm (Standard)</option>
+              <option value="0.6">0.6 mm (Schnell &amp; Fasern)</option>
+              <option value="0.8">0.8 mm (Robust)</option>
             </select>
           </div>
-
           <div class="field-group">
-            <label for="optLoadFocus">Mechanik- &amp; Geometrie-Fokus <span class="info-tip" data-kb="ui_load_focus">i</span></label>
+            <label for="optLoadFocus">Bauteil-Fokus</label>
             <select id="optLoadFocus">
-              <option value="general" selected="selected">Allgemein / Standard-Geometrie</option>
-              <option value="bending">Zug- &amp; Biegefestigkeit (Hebel, Klammern)</option>
-              <option value="precision">Präzise Passungen, Bohrungen &amp; Gewinde</option>
-              <option value="thin_walls">Dünnwandige Bauteile / Schalen (Arachne)</option>
+              <option value="general" selected="selected">Allgemein</option>
+              <option value="bending">Zug &amp; Biegung (Hebel, Klammern)</option>
+              <option value="precision">Passungen, Bohrungen &amp; Gewinde</option>
+              <option value="thin_walls">Dünnwandige Schalen</option>
             </select>
           </div>
-
           <div class="field-group">
-            <label for="optSupportMode">Überhang- &amp; Stützstrategie <span class="info-tip" data-kb="support_type">i</span></label>
+            <label for="optSupportMode">Stützstrategie (Detail)</label>
             <select id="optSupportMode">
               <option value="auto" selected="selected">Smart Tree (nur auf Druckplatte)</option>
-              <option value="support_free">Stützfrei optimiert (max. Brücken-Kühlung)</option>
-              <option value="clean_interface">Saubere Trennflächen (Tree + dichte Schnittstelle)</option>
-              <option value="heavy_support">Maximale Stützsicherheit (Normal/Grid)</option>
+              <option value="support_free">Stützfrei optimiert</option>
+              <option value="clean_interface">Saubere Trennflächen</option>
+              <option value="heavy_support">Maximale Stützsicherheit</option>
             </select>
           </div>
-
           <div class="field-group">
-            <label for="optAdhesionMode">Druckbetthaftung &amp; Warping <span class="info-tip" data-kb="brim_type">i</span></label>
+            <label for="optAdhesionMode">Haftung (Detail)</label>
             <select id="optAdhesionMode">
-              <option value="auto" selected="selected">Automatisch (nach Material &amp; Kippgefahr)</option>
-              <option value="none">Kein Brim (leichtes Ablösen / TPU)</option>
-              <option value="standard_brim">Sicherer Außen-Brim (5 mm + langsamer Start)</option>
-              <option value="anti_warp_max">Anti-Warping Maximum (10 mm Brim + 25 mm/s Start)</option>
+              <option value="auto" selected="selected">Automatisch</option>
+              <option value="none">Kein Brim</option>
+              <option value="standard_brim">Sicherer Außen-Brim (5 mm)</option>
+              <option value="anti_warp_max">Anti-Warping Maximum (10 mm)</option>
             </select>
           </div>
-
           <div class="field-group">
-            <label for="optPlateType">Druckplatten-Typ <span class="info-tip" data-kb="curr_bed_type">i</span></label>
+            <label for="optPlateType">Druckplatte</label>
             <select id="optPlateType">
-              <option value="auto" selected="selected">Auto (aus .3mf übernehmen)</option>
-              <option value="Textured PEI Plate">Textured PEI Plate (Standard P2S)</option>
+              <option value="auto" selected="selected">Automatisch (aus Datei)</option>
+              <option value="Textured PEI Plate">Textured PEI Plate</option>
               <option value="High Temp Plate">Smooth PEI / High Temp Plate</option>
               <option value="Cool Plate SuperTack">Cool Plate SuperTack</option>
             </select>
           </div>
-
           <div class="field-group">
-            <label for="layoutStrategy">Platten-Layout-Algorithmus <span class="info-tip" data-kb="print_sequence">i</span></label>
+            <label for="layoutStrategy">Anordnung (Detail)</label>
             <select id="layoutStrategy">
-              <option value="consolidate" selected="selected">Platten minimieren (2D Bin-Packing)</option>
-              <option value="fix_in_place">Bestehende Platten behalten &amp; Zonen bereinigen</option>
-              <option value="center_thermal">Thermisch zentriert (Anti-Warping / Bettmitte)</option>
-              <option value="sequential">Sequenzieller Druck („Nach Objekt“)</option>
-              <option value="keep_original">Layout unverändert lassen</option>
+              <option value="consolidate" selected="selected">Platten minimieren (Bin-Packing)</option>
+              <option value="fix_in_place">Platten behalten, Zonen bereinigen</option>
+              <option value="center_thermal">Thermisch zentriert (Anti-Warping)</option>
+              <option value="sequential">Nacheinander drucken („Nach Objekt“)</option>
+              <option value="keep_original">Nicht verändern</option>
             </select>
           </div>
-
           <div class="field-group">
-            <label for="partGapInput">Bauteil-Abstand auf Platte (mm) <span class="info-tip" data-kb="ui_part_gap">i</span></label>
+            <label for="partGapInput">Abstand der Bauteile (mm)</label>
             <input type="number" id="partGapInput" value="5" min="1" max="80" step="1">
           </div>
-
           <div class="field-group">
-            <label>P2S-Schutzregeln &amp; Rotation <span class="info-tip" data-kb="additional_cooling_fan_speed">i</span></label>
+            <label>Schutzregeln</label>
             <div class="checkbox-stack">
-              <label><input type="checkbox" id="optAllowRotate" checked="checked"> 90°-Z-Rotation für Packdichte erlauben</label>
-              <label><input type="checkbox" id="optAvoidAuxFan" checked="checked"> Aux-Lüfter-Zone links (X &lt; 38 mm) meiden</label>
+              <label><input type="checkbox" id="optAllowRotate" checked="checked"> Bauteile um 90° drehen dürfen</label>
+              <label><input type="checkbox" id="optAvoidAuxFan" checked="checked"> Zone des linken Zusatzlüfters meiden</label>
             </div>
           </div>
         </div>
-
-        <div class="live-metrics-bar" id="liveMetricsBar"></div>
-
-        <div class="opt-actions">
-          <div class="btn-group">
-            <button class="btn btn-opt" id="btnRunOptimize">Optimierung neu berechnen</button>
-            <button class="btn btn-primary" id="btnDownload3mf">Optimierte .3mf herunterladen</button>
-            <button class="btn btn-secondary" id="btnDownloadJson">Nur project_settings.config (.json)</button>
-          </div>
-          <span id="exportHint" class="stat-sub">Alle Berechnungen laufen lokal – bereit für Bambu Studio.</span>
-        </div>
-      </div>
-
-      <div class="summary-grid" id="summaryGrid"></div>
-
-      <div class="main-grid">
-        <!-- Linke Spalte: Druckplatten-Visualisierung -->
-        <div class="panel">
+        <div class="raw-section">
           <div class="panel-header">
-            <div style="display:flex;align-items:center;gap:0.6rem;">
-              <h2 class="panel-title">Druckplatten-Layout</h2>
-              <span id="objectCountBadge" class="stat-sub">0 Objekte</span>
-            </div>
-            <div class="view-toggle" id="layoutViewToggle">
-              <button data-view="original" class="active">Original</button>
-              <button data-view="optimized">Optimiert</button>
-            </div>
+            <h3 class="panel-title">Alle Slicer-Parameter</h3>
+            <span class="stat-sub">Parameter mit <span class="info-tip">i</span> sind im Lexikon erklärt</span>
           </div>
-
-          <div class="plate-tabs" id="plateTabs"></div>
-
-          <build-plate-viewer id="buildPlateViewer" bed-width="256" bed-depth="256" preset="bambu-p2s" embedded="">
-          </build-plate-viewer>
-
-          <table class="objects-table" id="objectsTable">
-            <thead>
-              <tr>
-                <th>Objekt</th>
-                <th>Maße (B×T×H)</th>
-                <th>Position (X,Y)</th>
-                <th>Status</th>
-              </tr>
-            </thead>
-            <tbody id="objectsTableBody"></tbody>
-          </table>
-        </div>
-
-        <!-- Rechte Spalte: Prüfbericht ODER Optimierungs-Diff -->
-        <div class="panel">
-          <div id="auditRightPane">
-            <div class="panel-header">
-              <h2 class="panel-title">Automatisierte Prüfung</h2>
-              <span id="scoreSummary" class="stat-sub"></span>
-              <button class="btn btn-secondary" id="btnReport" title="Audit als eigenständigen HTML-Report exportieren">Audit-Report (.html)</button>
-            </div>
-            <div class="checks" id="checksList"></div>
+          <div class="raw-controls">
+            <input type="text" id="searchInput" placeholder="Parameter filtern (z. B. wall, infill, brim, support, temp)…">
           </div>
-
-          <div id="optRightPane" class="hidden">
-            <div class="panel-header">
-              <h2 class="panel-title">Vorgeschlagene Optimierungen</h2>
-              <span id="diffCountBadge" class="stat-sub"></span>
-            </div>
-            <div id="layoutOptSummary" style="margin-bottom:1rem;"></div>
-            <div id="materialNoticeBox" style="margin-bottom:1rem;"></div>
-            <div class="section-label">Slicer-Parameter-Anpassungen (Hover für Kurz-Info · Klick für Detail-Guide)</div>
-            <table class="diff-table">
-              <thead>
-                <tr>
-                  <th style="width:28px;"><input type="checkbox" id="toggleAllDiffs" checked="checked" title="Alle an-/abwählen"></th>
-                  <th>Parameter</th>
-                  <th>Vorher → Nachher</th>
-                  <th>Begründung</th>
-                </tr>
-              </thead>
-              <tbody id="diffTableBody"></tbody>
+          <div class="raw-scroll">
+            <table class="raw-table">
+              <thead><tr><th>Parameter</th><th>Wert</th></tr></thead>
+              <tbody id="rawTableBody"></tbody>
             </table>
           </div>
         </div>
-      </div>
-
-      <div class="raw-section">
-        <div class="panel-header">
-          <h2 class="panel-title">Alle Slicer-Parameter (<code>project_settings.config</code>)</h2>
-          <span class="stat-sub">Parameter mit <span class="info-tip">i</span> besitzen eine Erklärung im Guide</span>
-        </div>
-        <div class="raw-controls">
-          <input type="text" id="searchInput" placeholder="Parameter filtern (z. B. wall, infill, brim, support, speed, temp, fan)...">
-        </div>
-        <table class="raw-table">
-          <thead>
-            <tr><th>Key</th><th>Wert</th></tr>
-          </thead>
-          <tbody id="rawTableBody"></tbody>
-        </table>
-      </div>
+      </details>
     </div>
+
+    <footer class="app-footer" id="appFooter">
+      <div class="footer-main">
+        <strong>P2S Druck-Coach</strong>
+        <span class="ver-pill" id="footVersion"></span>
+        <span class="footer-sep">·</span>
+        <span id="footRelease"></span>
+        <span class="footer-sep">·</span>
+        <button class="link-btn" id="btnReleaseNotes">Neuigkeiten &amp; Versionshistorie</button>
+        <span class="footer-sep">·</span>
+        <button class="link-btn" id="btnFooterGuide">Parameter-Lexikon</button>
+      </div>
+      <div class="footer-sub" id="footBuild"></div>
+      <div class="footer-sub">100 % lokal im Browser – keine Daten verlassen deinen Rechner. Empfehlungen sind Heuristiken; maßgeblich bleibt dein Urteil und das Ergebnis in Bambu Studio. Nicht mit Bambu Lab verbunden. Enthält JSZip 3.10.2 (MIT).</div>
+    </footer>
   </div>
 
   <!-- Rich Hover Tooltip -->
@@ -1245,7 +1524,14 @@ https://github.com/nodeca/pako/blob/main/LICENSE
     <div class="modal-card" id="paramModalCard"></div>
   </div>
 
-  <!-- p2s-core.js -->
+  <!-- Release-Notes-Modal -->
+  <div id="releaseModal" class="modal-backdrop hidden">
+    <div class="modal-card" id="releaseModalCard"></div>
+  </div>
+
+  <script>
+const P2S_BUILD = {"version":"5.3.0","date":"2026-12-01","notes":[{"version":"5.3.0","date":"2026-12-01","title":"Problem-Doktor","items":["Neues Werkzeug „Problem-Doktor“: Symptom wählen (Fäden, Warping, Elefantenfuß, Überhänge, Z-Naht, Schichttrennung, Ringing, Lücken in Deckflächen, raue Oberfläche, Haftung, Brücken, Unterextrusion)","Der Coach übersetzt jedes Symptom in passende, materialabhängige Einstellungs-Korrekturen und nennt Ursache und Praxistipps (z. B. Filament trocknen, Platte reinigen)","Funktioniert zusammen mit Ziel, Größe, Passung und Varianten-Vergleich"]},{"version":"5.2.0","date":"2026-12-01","title":"Kosten, Varianten & Passung","items":["Kosten & Material: Filament (g/m), Kosten und Druckzeit vorher/nachher aus dem echten Mesh-Volumen, kalibriert auf Slicer-Werte der Datei, wenn vorhanden; Spulenpreis und Restmenge mit „reicht die Spule?“","Varianten vergleichen: alle fünf Einsatzziele nebeneinander mit Zeit, Filament, Kosten und Qualitäts-Score – per Klick übernehmen","Passung & Toleranz: Steck-/Deckelpassung, Gewinde, Presspassung – empfohlenes CAD-Spiel je Material und Düse, Ausgleich für Bohrungen, Elefantenfuß und Außenwand, optionaler Schwindungsausgleich per Skalierung","Skalierung jetzt auf 0,1 % genau","Mesh-Auswertung liefert zusätzlich Volumen und Oberfläche (weiterhin im Web Worker)"]},{"version":"5.1.0","date":"2026-12-01","title":"Skalieren mit Neuberechnung","items":["Größe anpassen (10–500 %, Schnellwahl, „Aufs Bett einpassen“): Bauteile werden um ihre Mitte skaliert, die Z-Unterkante bleibt auf dem Bett","Wandlinien, Deck-/Bodenschichten, Schichthöhe und Infill werden passend zur neuen Größe berechnet (Wandstärke wächst nur ~s^0,6, nie mehr als 25 % der kleinsten Kante)","Hinweise zu Aufwand (Zeit/Material), zu kleinen Details und zu Bauteilen, die nicht mehr aufs P2S-Bett passen","Neue Probleme durch die Größenänderung werden als „neu durch Größe“ markiert","Fix: Kleine Bauteile wurden vom Layout teils in die Filament-Cutter-Zone gesetzt"]},{"version":"5.0.0","date":"2026-12-01","title":"P2S Druck-Coach","items":["Neuer Name und neue, ruhige Oberfläche: ein Urteil, ein Ziel auswählen, fertig","Fünf Einsatzziele für die Heimanwendung statt Parameter-Tabellen (Alltag & Deko, Hält was aus, Passgenau, Schönste Optik, Schnell & sparsam)","Smarter Zielvorschlag aus Dateiname und Bauteilnamen","Befunde mit Vorher/Nachher-Bewertung: der Coach zeigt, was die Optimierung behebt und was offen bleibt","Empfehlungen in Klartext, nach Wichtigkeit sortiert, einzeln an- und abschaltbar","Alle Detail-Einstellungen, die vollständige Parametertabelle und das Parameter-Lexikon liegen im Experten-Bereich","Eigenständige Einzeldatei mit Versions- und Release-Info in der Fußleiste"]},{"version":"4.2.0","date":"2026-12-01","title":"Modularer Aufbau & schnelleres Laden","items":["Mesh-Auswertung im Web Worker: Laden einer 80-MB-Datei von 9 s auf unter 1 s","Exakte Bounding-Box aus allen Vertices statt Stichprobe","Quellcode in Module aufgeteilt, Single-File-Build, Unit- und E2E-Tests"]},{"version":"4.0.0","date":"2026-12-01","title":"Setup-Checker v4","items":["Audit mit Score, Optimierungs-Modus mit Zielprofilen, 2D-Bin-Packing und Parameter-Guide mit 50 Einträgen"]}]};
+  </script>
   <script>
 /*
  * p2s-core.js – Pure Kernlogik des Bambu P2S Setup-Checkers (ohne DOM/JSZip).
@@ -1519,7 +1805,8 @@ function evaluatePlateLayout(objects, cfg) {
 
 // --- MATERIAL RECOGNITION ---
 function detectMaterialCategory(cfg) {
-  const types = asArray(getVal(cfg, 'filament_type')).join(' ');
+  const typeList = asArray(getVal(cfg, 'filament_type'));
+  const types = Array.from(new Set(typeList.map(String))).join(' / ');
   const ids = asArray(getVal(cfg, 'filament_settings_id')).join(' ');
   const combined = `${types} ${ids}`.toUpperCase();
 
@@ -1543,6 +1830,230 @@ function computeAuditScore(checks) {
   return { score, crit, warn, info };
 }
 
+
+// =========================================================================
+// COACH-LOGIK: Urteil, Zielvorschlag, Priorisierung, Anzeige-Helfer (ohne DOM)
+// =========================================================================
+
+// Einsatzziele fuer die Heimanwendung (Schluessel = interne Optimierer-Profile)
+const PURPOSES = {
+  balanced:  { label: 'Alltag & Deko',      desc: 'Solide Allround-Einstellung für die meisten Drucke.' },
+  strength:  { label: 'Hält was aus',        desc: 'Halter, Klammern, Werkzeug – mechanisch belastbar.' },
+  stiffness: { label: 'Passgenau',           desc: 'Gewinde, Bohrungen, Steckverbindungen und Gehäuse.' },
+  quality:   { label: 'Schönste Optik',      desc: 'Glatte Oberflächen für Sichtteile, Figuren und Geschenke.' },
+  speed:     { label: 'Schnell & sparsam',   desc: 'Prototypen und Testdrucke mit wenig Zeit und Material.' }
+};
+
+// Gesamturteil aus einem Audit-Score ({score, crit, warn, info})
+function computeVerdict(scoreInfo) {
+  const s = scoreInfo || { score: 100, crit: 0, warn: 0, info: 0 };
+  if (s.crit > 0) {
+    return { level: 'crit', title: 'Vor dem Druck anpassen',
+      text: s.crit === 1 ? 'Ein kritisches Problem würde den Druck gefährden.' : `${s.crit} kritische Probleme würden den Druck gefährden.` };
+  }
+  if (s.warn > 0 || s.score < 90) {
+    return { level: 'warn', title: 'Druckbar – mit Hinweisen',
+      text: s.warn === 1 ? 'Ein Hinweis kann Qualität oder Zuverlässigkeit verbessern.' : `${s.warn} Hinweise können Qualität oder Zuverlässigkeit verbessern.` };
+  }
+  return { level: 'ok', title: 'Bereit zum Druck', text: 'Keine Auffälligkeiten – Layout und Einstellungen passen zum P2S.' };
+}
+
+// Schluesselfuer den Vorher/Nachher-Vergleich eines Befunds (Zahlen normalisiert)
+function findingKey(f) {
+  return `${f.badge || ''}|${f.title || ''}|${String(f.desc || '').replace(/[\d.,]+/g, '#')}`;
+}
+
+// Markiert Befunde aus "vorher" als behoben, wenn sie "nachher" nicht mehr auftreten
+function annotateFindings(before, after) {
+  const open = new Set((after || []).filter(f => f.level === 'crit' || f.level === 'warn').map(findingKey));
+  return (before || []).map(f => Object.assign({}, f, {
+    resolved: (f.level === 'crit' || f.level === 'warn') && !open.has(findingKey(f))
+  }));
+}
+
+// Erkennt aus Dateiname/Objektnamen den wahrscheinlichen Einsatzzweck
+function suggestPurpose(fileName, objectNames, materialCode) {
+  const text = [fileName].concat(objectNames || []).join(' ').toLowerCase();
+  const rules = [
+    ['strength',  /halter|klammer|clip|hook|haken|bracket|mount|gear|zahnrad|hinge|scharnier|handle|griff|tool|werkzeug|spanner|lever|hebel/, 'Name deutet auf ein belastetes Funktionsteil hin'],
+    ['stiffness', /gewinde|thread|schraube|screw|bolt|mutter|nut|deckel|lid|gehäuse|gehaeuse|case|enclosure|box|adapter|connector|stecker|socket|fit|passung/, 'Name deutet auf Passungen oder ein Gehäuse hin'],
+    ['quality',   /vase|bowl|schale|figur|figure|statue|deko|decor|lamp|lampe|miniatur|mini|dragon|drache|tree|baum|art|sculpt|skulptur|logo|schild|sign|geschenk|gift/, 'Name deutet auf ein Sicht- oder Dekoteil hin'],
+    ['speed',     /test|calib|kalib|proto|benchy|sample|probe|draft|entwurf/, 'Name deutet auf einen Test- oder Prototypdruck hin']
+  ];
+  for (const [profile, re, why] of rules) {
+    if (re.test(text)) return { profile, reason: why };
+  }
+  if (materialCode === 'tpu') return { profile: 'balanced', reason: 'TPU wird mit schonenden Standardwerten gedruckt' };
+  return { profile: 'balanced', reason: null };
+}
+
+// Kurzanzeige fuer Slicer-Werte: ["0.2","0.2"] -> 0.2, lange Werte kuerzen
+function shortValue(display, maxLen) {
+  maxLen = maxLen || 28;
+  let s = String(display === undefined || display === null ? '' : display);
+  try {
+    const parsed = JSON.parse(s);
+    if (Array.isArray(parsed)) {
+      const uniq = Array.from(new Set(parsed.map(String)));
+      s = uniq.join(' / ');
+    }
+  } catch (_) { /* kein JSON */ }
+  return s.length > maxLen ? s.slice(0, maxLen - 1) + '…' : s;
+}
+
+// Lesbarer Parametername: Klammer-Zusatz entfernen, sonst Key huebsch machen
+function friendlyParamName(key, kbTitle) {
+  if (kbTitle) return String(kbTitle).replace(/\s*\(.*\)\s*$/, '');
+  const t = String(key).replace(/_/g, ' ');
+  return t.charAt(0).toUpperCase() + t.slice(1);
+}
+
+// Prioritaet einer Parameteraenderung (kleiner = wichtiger)
+function paramRank(key) {
+  const k = String(key).toLowerCase();
+  if (/temperature|temp|fan|cool|flow|volumetric|retract/.test(k)) return 1;
+  if (/brim|adhes|bed|plate|first_layer|elefant|skirt/.test(k)) return 2;
+  if (/support|tree|bridge|overhang/.test(k)) return 3;
+  if (/wall|seam|precise|xy_contour|xy_hole/.test(k)) return 4;
+  if (/infill|top_|bottom_|shell/.test(k)) return 5;
+  return 6;
+}
+
+// =========================================================================
+// SKALIERUNG: Geometrie + sinnvolle Neuberechnung von Wandstaerke, Deckschichten usw.
+// =========================================================================
+
+// Kopie eines ausgewerteten Bauteils, gleichmaessig skaliert um die Mitte der Grundflaeche
+// (Z-Unterkante bleibt auf dem Druckbett). Skaliert Bounds, Huelle, Standflaeche und Build-Transform.
+function scaledObjectCopy(o, s) {
+  const c = JSON.parse(JSON.stringify(o));
+  if (!isFinite(s) || s <= 0 || Math.abs(s - 1) < 1e-9) return c;
+  const grow = (v, p) => p + s * (v - p);
+
+  const b = o.bounds;
+  const cxL = (b.minX + b.maxX) / 2, cyL = (b.minY + b.maxY) / 2;
+  c.bounds = {
+    minX: grow(b.minX, cxL), maxX: grow(b.maxX, cxL),
+    minY: grow(b.minY, cyL), maxY: grow(b.maxY, cyL),
+    minZ: b.minZ, maxZ: b.minZ + s * (b.maxZ - b.minZ)
+  };
+  c.size = { x: o.size.x * s, y: o.size.y * s, z: o.size.z * s };
+  if (o.volumeMm3) c.volumeMm3 = o.volumeMm3 * s * s * s;
+  if (o.areaMm2) c.areaMm2 = o.areaMm2 * s * s;
+  c.hull = o.hull.map(pt => [grow(pt[0], cxL), grow(pt[1], cyL)]);
+  const f = o.footprint;
+  c.footprint = {
+    minX: grow(f.minX, cxL), maxX: grow(f.maxX, cxL),
+    minY: grow(f.minY, cyL), maxY: grow(f.maxY, cyL),
+    x: Math.max(0.5, f.x * s), y: Math.max(0.5, f.y * s)
+  };
+
+  const w = o.origWorldBounds;
+  const cxW = (w.minX + w.maxX) / 2, cyW = (w.minY + w.maxY) / 2;
+  c.origWorldBounds = {
+    minX: grow(w.minX, cxW), maxX: grow(w.maxX, cxW),
+    minY: grow(w.minY, cyW), maxY: grow(w.maxY, cyW),
+    minZ: w.minZ, maxZ: w.minZ + s * (w.maxZ - w.minZ)
+  };
+
+  const scaleM = (m) => [
+    m[0] * s, m[1] * s, m[2] * s, m[3] * s, m[4] * s, m[5] * s, m[6] * s, m[7] * s, m[8] * s,
+    s * m[9] + (1 - s) * cxW, s * m[10] + (1 - s) * cyW, s * m[11] + (1 - s) * w.minZ
+  ];
+  c.origTransform = scaleM(o.origTransform);
+  c.newTransform = c.origTransform.slice();
+  return c;
+}
+
+// Groesster Skalierungsfaktor (in ganzen Prozent), bei dem jedes Bauteil noch aufs P2S-Bett passt
+function maxFitScalePercent(objects, margin) {
+  margin = margin === undefined ? 5 : margin;
+  let best = Infinity;
+  for (const o of objects) {
+    const longSide = Math.max(o.size.x, o.size.y), z = o.size.z;
+    if (longSide > 0) best = Math.min(best, (P2S_BED_X - 2 * margin) / longSide);
+    if (z > 0) best = Math.min(best, (P2S_MAX_Z - margin) / z);
+  }
+  return isFinite(best) ? Math.max(1, Math.floor(best * 100)) : 100;
+}
+
+// Wandlinien fuer neue Groesse. Wandstaerke waechst nur ~s^0.6 (nicht proportional), min. 2, max. 8,
+// und nie mehr als 25 % der kleinsten Bauteilkante.
+function computeScaledWalls(p) {
+  const target = p.wallLoops * p.lineWidth * Math.pow(p.scale, 0.6);
+  let loops = Math.round(target / p.lineWidth);
+  const maxByDim = Math.max(2, Math.floor((0.25 * p.minDim * p.scale) / p.lineWidth));
+  loops = Math.max(2, Math.min(8, loops, maxByDim));
+  return loops;
+}
+
+// Deckschichten fuer neue Groesse: Dicke in mm waechst ~s^0.5, 3..10 Schichten
+function computeScaledShell(baseLayers, layerHeight, scale) {
+  const shellMm = baseLayers * layerHeight * Math.pow(scale, 0.5);
+  return Math.max(3, Math.min(10, Math.ceil(shellMm / layerHeight - 1e-9)));
+}
+
+// Grobe Aufwandsschaetzung: Material ~ s^2.6 (Waende ~s^2, Infill ~s^3), Zeit ~ s^2.4
+function estimateScaleEffort(scale) {
+  return { material: Math.pow(scale, 2.6), time: Math.pow(scale, 2.4) };
+}
+
+// =========================================================================
+// KOSTEN/MATERIAL, PASSUNG & TOLERANZ
+// =========================================================================
+
+// Dichte (g/cm³) und typischer Schwindungsfaktor (%) je Materialkategorie
+const MATERIAL_PROPS = {
+  pla:     { density: 1.24, shrink: 0.2 },
+  pla_cf:  { density: 1.30, shrink: 0.1 },
+  petg:    { density: 1.27, shrink: 0.4 },
+  petg_cf: { density: 1.30, shrink: 0.2 },
+  abs_asa: { density: 1.05, shrink: 0.7 },
+  tpu:     { density: 1.21, shrink: 0.0 },
+  pa_cf:   { density: 1.20, shrink: 0.5 },
+  pc:      { density: 1.20, shrink: 0.7 }
+};
+const FILAMENT_AREA_MM2 = Math.PI * 1.75 * 1.75 / 4; // 1,75-mm-Filament
+
+// Grobe Verbrauchs-/Zeitschaetzung aus Mesh-Volumen und Slicer-Parametern.
+// p: { volume, area (mm³/mm²), height (mm), wallLoops, lineWidth, topLayers, bottomLayers, layerHeight,
+//      infillDensity (0..1), materialCode, speedFactor }
+function estimatePrint(p) {
+  const props = MATERIAL_PROPS[p.materialCode] || MATERIAL_PROPS.pla;
+  const mvs = (MATERIAL_THERMAL[p.materialCode] || MATERIAL_THERMAL.pla).mvs;
+  const wallT = p.wallLoops * p.lineWidth;
+  const tbT = ((p.topLayers + p.bottomLayers) / 2) * p.layerHeight;
+  const shell = Math.min(p.volume, p.area * 0.65 * wallT + p.area * 0.35 * tbT);
+  const infill = Math.max(0, p.volume - shell) * Math.max(0, Math.min(1, p.infillDensity));
+  const mm3 = shell + infill;
+  const seconds = mm3 / (0.5 * mvs * (p.speedFactor || 1)) + (p.height / p.layerHeight) * 2.5;
+  return {
+    mm3,
+    grams: (mm3 / 1000) * props.density,
+    meters: mm3 / FILAMENT_AREA_MM2 / 1000,
+    seconds
+  };
+}
+
+// Empfohlenes Spiel (mm pro Seite) fuer die Konstruktion/CAD je Passungsart, Material und Duese
+function fitClearance(mode, materialCode, nozzle) {
+  const base = { snap: 0.20, thread: 0.30, press: 0.05 }[mode];
+  if (base === undefined) return null;
+  const matF = { pla: 1, pla_cf: 1, petg: 1.15, petg_cf: 1.1, abs_asa: 1.3, tpu: 1.5, pa_cf: 1.2, pc: 1.3 }[materialCode] || 1;
+  const nozF = nozzle <= 0.2 ? 0.8 : (nozzle >= 0.8 ? 1.5 : (nozzle >= 0.6 ? 1.25 : 1));
+  return Number((Math.round((base * matF * nozF) / 0.05) * 0.05).toFixed(2));
+}
+
+// Schwindung in Prozent (fuer optionalen Massausgleich per Skalierung)
+function shrinkPercent(materialCode) {
+  return (MATERIAL_PROPS[materialCode] || MATERIAL_PROPS.pla).shrink;
+}
+
+// Determinante der linearen Teilmatrix eines 3MF-Transforms (12 Werte)
+function transformDet(m) {
+  return m[0] * (m[4] * m[8] - m[7] * m[5]) - m[3] * (m[1] * m[8] - m[7] * m[2]) + m[6] * (m[1] * m[5] - m[4] * m[2]);
+}
+
 if (typeof module !== 'undefined' && module.exports) {
   module.exports = {
     P2S_BED_X, P2S_BED_Y, P2S_MAX_Z, BAMBU_PLATE_STRIDE_X,
@@ -1550,7 +2061,10 @@ if (typeof module !== 'undefined' && module.exports) {
     escapeHtml, getVal, toNum, asArray, formatDuration, arrMin, arrMax,
     parseMatrix, formatMatrix, applyTransform,
     computeConvexHull, pointToSegmentDist, segmentsIntersect, pointInPolygon, hullDistance,
-    ViewerGeometry2D, evaluatePlateLayout, detectMaterialCategory, computeAuditScore
+    ViewerGeometry2D, evaluatePlateLayout, detectMaterialCategory, computeAuditScore,
+    MATERIAL_PROPS, estimatePrint, fitClearance, shrinkPercent, transformDet,
+    scaledObjectCopy, maxFitScalePercent, computeScaledWalls, computeScaledShell, estimateScaleEffort,
+    PURPOSES, computeVerdict, findingKey, annotateFindings, suggestPurpose, shortValue, friendlyParamName, paramRank
   };
 }
 
@@ -1566,6 +2080,7 @@ if (typeof module !== 'undefined' && module.exports) {
  *
  * Eingabe : Uint8Array/ArrayBuffer oder String mit dem Inhalt der .model-Datei
  * Ausgabe : { objects: { [id]: { pts: Float64Array([x,y,z,...]), total: Anzahl Vertices,
+ *             volume: Volumen mm³, area: Oberflaeche mm²,
  *             comps: [{ objectid, path, transform }] } } }
  * pts enthaelt eine gleichmaessige Stichprobe (<= maxPts) PLUS die 6 Extrempunkte
  * (min/max X, Y, Z) – dadurch ist die Bounding-Box exakt, auch bei Stichprobe.
@@ -1599,6 +2114,7 @@ function scanMeshXml(input, maxPts) {
     var step = total > maxPts ? Math.ceil(total / maxPts) : 1;
 
     // 2) Alle Vertices lesen: Stichprobe + exakte Extrempunkte
+    var allV = new Float64Array(total * 3);
     var pts = [];
     var ext = [null, null, null, null, null, null]; // minX,maxX,minY,maxY,minZ,maxZ
     var vRe = /<vertex\s+x="([^"]*)"\s+y="([^"]*)"\s+z="([^"]*)"/g;
@@ -1607,6 +2123,7 @@ function scanMeshXml(input, maxPts) {
     while ((vm = vRe.exec(body)) !== null) {
       seen++;
       var x = +vm[1], y = +vm[2], z = +vm[3];
+      if (seen <= total) { allV[(seen - 1) * 3] = x; allV[(seen - 1) * 3 + 1] = y; allV[(seen - 1) * 3 + 2] = z; }
       if (i % step === 0) pts.push(x, y, z);
       if (ext[0] === null || x < ext[0][0]) ext[0] = [x, y, z];
       if (ext[1] === null || x > ext[1][0]) ext[1] = [x, y, z];
@@ -1622,6 +2139,7 @@ function scanMeshXml(input, maxPts) {
       var gRe = /<vertex\b([^>]*)>/g, gm;
       while ((gm = gRe.exec(body)) !== null) {
         var x2 = +attr(gm[1], 'x'), y2 = +attr(gm[1], 'y'), z2 = +attr(gm[1], 'z');
+        if (i < total) { allV[i * 3] = x2; allV[i * 3 + 1] = y2; allV[i * 3 + 2] = z2; }
         if (i % step === 0) pts.push(x2, y2, z2);
         if (ext[0] === null || x2 < ext[0][0]) ext[0] = [x2, y2, z2];
         if (ext[1] === null || x2 > ext[1][0]) ext[1] = [x2, y2, z2];
@@ -1634,6 +2152,28 @@ function scanMeshXml(input, maxPts) {
     }
     for (var e = 0; e < 6; e++) if (ext[e]) pts.push(ext[e][0], ext[e][1], ext[e][2]);
 
+    // 2b) Volumen (vorzeichenbehaftet) und Oberflaeche aus den Dreiecken
+    var volume = 0, area = 0;
+    var tStart = body.indexOf('<triangles');
+    if (tStart >= 0 && total > 0) {
+      var tRe = /<triangle\s+v1="(\d+)"\s+v2="(\d+)"\s+v3="(\d+)"/g, tm;
+      tRe.lastIndex = tStart;
+      while ((tm = tRe.exec(body)) !== null) {
+        var a = +tm[1] * 3, b = +tm[2] * 3, c = +tm[3] * 3;
+        if (a >= allV.length || b >= allV.length || c >= allV.length) continue;
+        var ax = allV[a], ay = allV[a + 1], az = allV[a + 2];
+        var bx = allV[b], by = allV[b + 1], bz = allV[b + 2];
+        var cx = allV[c], cy = allV[c + 1], cz = allV[c + 2];
+        var cxp = by * cz - bz * cy, cyp = bz * cx - bx * cz, czp = bx * cy - by * cx;
+        volume += ax * cxp + ay * cyp + az * czp;
+        var ux = bx - ax, uy = by - ay, uz = bz - az, vx = cx - ax, vy = cy - ay, vz = cz - az;
+        var nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
+        area += Math.sqrt(nx * nx + ny * ny + nz * nz);
+      }
+      volume = Math.abs(volume) / 6;
+      area = area / 2;
+    }
+
     // 3) Komponenten (verschachtelte Objekte, ggf. aus externer Datei)
     var comps = [];
     var cRe = /<component\b([^>]*)>/g, cm;
@@ -1644,7 +2184,7 @@ function scanMeshXml(input, maxPts) {
         transform: attr(cm[1], 'transform')
       });
     }
-    objects[id] = { pts: new Float64Array(pts), total: total, comps: comps };
+    objects[id] = { pts: new Float64Array(pts), total: total, volume: volume, area: area, comps: comps };
   }
   return { objects: objects };
 }
@@ -2164,12 +2704,155 @@ const PARAM_KB = {
 
   </script>
   <script>
+// =========================================================================
+// PROBLEM-DOKTOR: Symptom -> Ursache, Parameter-Regeln und Praxistipps (reine Daten, ohne DOM)
+// ctx: { mat, nozzle, therm, get(key, fallback) -> Zahl, temp(delta) -> Duesentemperatur (begrenzt) }
+// Regel: { k: Slicer-Key, v: Wert (String) oder ctx => String, m: 'set'|'min'|'max', why: Begruendung, when?: ctx => bool }
+// =========================================================================
+const SYMPTOMS = [
+  {
+    id: 'stringing', label: 'Fäden / Stringing',
+    cause: 'Schmelze sickert beim Verfahren aus der Düse – meist zu heiß, zu wenig Rückzug oder feuchtes Filament.',
+    rules: [
+      { k: 'retraction_length', v: '1.0', m: 'min', why: 'Fäden: etwas mehr Rückzug zieht die Schmelze aus der Düse.' },
+      { k: 'wipe', v: '1', m: 'set', why: 'Fäden: Abwischen vor dem Verfahren entfernt Restschmelze.' },
+      { k: 'wipe_distance', v: '2', m: 'min', why: 'Fäden: 2 mm Wischstrecke.' },
+      { k: 'nozzle_temperature', v: c => String(c.temp(-5)), m: 'set', why: 'Fäden: 5 °C kühler – die Schmelze wird zäher und sickert weniger.' }
+    ],
+    tips: c => ['Filament trocknen (feuchtes Material fadet stark)'].concat(
+      c.mat === 'petg' || c.mat === 'petg_cf' ? ['PETG fadet von Natur aus – Temperatur nicht zu weit senken, sonst Schichthaftung leidet'] : [],
+      c.mat === 'tpu' ? ['TPU: Rückzug eher klein halten, sonst verstopft der Extruder'] : [])
+  },
+  {
+    id: 'warping', label: 'Ecken lösen sich / Warping',
+    cause: 'Das Teil schrumpft beim Abkühlen und zieht sich an den Ecken hoch – Temperaturunterschied und Zugluft sind die Haupttreiber.',
+    rules: [
+      { k: 'brim_type', v: 'outer_only', m: 'set', why: 'Warping: Außen-Brim hält die Ecken am Bett.' },
+      { k: 'brim_width', v: '8', m: 'min', why: 'Warping: 8 mm Brim-Breite.' },
+      { k: 'initial_layer_speed', v: '30', m: 'max', why: 'Warping: langsame erste Schicht haftet besser.' },
+      { k: 'close_fan_the_first_x_layers', v: '3', m: 'min', why: 'Warping: erste Schichten ohne Bauteilkühlung.' },
+      { k: 'fan_max_speed', v: '40', m: 'max', why: 'Warping: schwächere Bauteilkühlung verringert Spannungen.', when: c => ['abs_asa', 'pc', 'pa_cf', 'petg', 'petg_cf'].includes(c.mat) },
+      { k: 'draft_shield', v: 'enabled', m: 'set', why: 'Warping: Windschutz hält Zugluft und Wärme am Teil.', when: c => ['abs_asa', 'pc', 'pa_cf'].includes(c.mat) }
+    ],
+    tips: c => ['Druckplatte mit Spülmittel/IPA reinigen', 'Zugluft vermeiden, bei ABS/ASA/PC/Nylon Gehäuse geschlossen halten']
+  },
+  {
+    id: 'elephant', label: 'Unterste Schicht quillt aus (Elefantenfuß)',
+    cause: 'Die erste Schicht wird durch Bettwärme und Gewicht breit gedrückt.',
+    rules: [
+      { k: 'elefant_foot_compensation', v: '0.2', m: 'min', why: 'Elefantenfuß: 0,2 mm Ausgleich schrumpft die erste Schicht nach innen.' },
+      { k: 'bed_temperature_initial_layer', v: c => String(Math.max(c.therm.bed[0], c.get('bed_temperature_initial_layer', c.therm.bedInit) - 5)), m: 'set', why: 'Elefantenfuß: 5 °C weniger Bettwärme lässt die erste Schicht weniger fließen.' }
+    ],
+    tips: c => ['Z-Offset/Bettkalibrierung prüfen – zu nahe Düse quetscht die erste Schicht']
+  },
+  {
+    id: 'overhang', label: 'Überhänge sehen schlecht aus',
+    cause: 'Die Schmelze kühlt an freien Flächen zu langsam ab und hängt durch.',
+    rules: [
+      { k: 'enable_overhang_speed', v: '1', m: 'set', why: 'Überhänge: automatisch langsamer drucken.' },
+      { k: 'overhang_fan_speed', v: '100', m: 'min', why: 'Überhänge: volle Kühlung an freien Flächen.', when: c => c.mat !== 'abs_asa' && c.mat !== 'pc' },
+      { k: 'slow_down_layer_time', v: '6', m: 'min', why: 'Überhänge: kleine Schichten bekommen genug Abkühlzeit.' },
+      { k: 'detect_overhang_wall', v: '1', m: 'set', why: 'Überhänge: erkennt überhängende Wände für gezielte Drosselung.' }
+    ],
+    tips: c => ['Bauteil drehen: Flächen steiler als 45° bleiben stützfrei sauber', 'Bei starken Überhängen lieber Stützen („Saubere Fläche“) wählen']
+  },
+  {
+    id: 'seam', label: 'Z-Naht stört optisch',
+    cause: 'An der Stelle, wo jede Schicht startet und endet, bleibt eine sichtbare Linie.',
+    rules: [
+      { k: 'seam_position', v: 'aligned', m: 'set', why: 'Naht: alle Nähte auf einer Linie wirken ruhiger als verstreute.' },
+      { k: 'outer_wall_speed', v: '120', m: 'max', why: 'Naht: ruhigere Außenwand zeichnet die Nahtstelle sauberer.' }
+    ],
+    tips: c => ['In Bambu Studio die Naht mit dem Pinsel auf eine Kante oder die Rückseite malen']
+  },
+  {
+    id: 'delamination', label: 'Risse / Schichten trennen sich',
+    cause: 'Die Schichten verschweißen nicht ausreichend – zu kalt, zu viel Kühlung oder feuchtes Filament.',
+    rules: [
+      { k: 'nozzle_temperature', v: c => String(c.temp(+5)), m: 'set', why: 'Schichttrennung: 5 °C wärmer verbessert die Verschmelzung.' },
+      { k: 'fan_max_speed', v: '60', m: 'max', why: 'Schichttrennung: weniger Kühlung hält die Schichten warm.', when: c => c.mat !== 'pla' && c.mat !== 'pla_cf' },
+      { k: 'fan_min_speed', v: '40', m: 'max', why: 'Schichttrennung: Grundkühlung reduzieren.', when: c => c.mat !== 'pla' && c.mat !== 'pla_cf' },
+      { k: 'wall_loops', v: '3', m: 'min', why: 'Schichttrennung: mehr Wände verteilen die Last.' }
+    ],
+    tips: c => ['Filament trocknen', 'Bei ABS/ASA/PC/Nylon Gehäuse geschlossen halten', 'Schichthöhe höchstens 70 % des Düsendurchmessers']
+  },
+  {
+    id: 'ringing', label: 'Wellen hinter Kanten (Ringing)',
+    cause: 'Schnelle Richtungswechsel bringen Rahmen und Kopf zum Schwingen – das Muster zeichnet sich in der Wand ab.',
+    rules: [
+      { k: 'outer_wall_speed', v: '100', m: 'max', why: 'Ringing: langsamere Außenwand dämpft das Schwingen.' },
+      { k: 'outer_wall_acceleration', v: '3000', m: 'max', why: 'Ringing: sanftere Beschleunigung an den Kanten.' },
+      { k: 'default_acceleration', v: '5000', m: 'max', why: 'Ringing: moderate Grundbeschleunigung.' }
+    ],
+    tips: c => ['Drucker fest und schwingungsarm aufstellen (kein wackeliger Tisch)', 'Spulenhalter und Zubehör nicht am Gerät schwingen lassen']
+  },
+  {
+    id: 'topgaps', label: 'Lücken in Deckflächen',
+    cause: 'Zu wenig tragende Schichten oder zu wenig Infill unter der Deckfläche.',
+    rules: [
+      { k: 'top_shell_layers', v: '6', m: 'min', why: 'Deckflächen: 6 Schichten schließen Lücken sicher.' },
+      { k: 'sparse_infill_density', v: '15%', m: 'min', why: 'Deckflächen: genug Infill stützt die Deckschichten.' },
+      { k: 'top_surface_pattern', v: 'monotonicline', m: 'set', why: 'Deckflächen: gleichmäßige Linienrichtung ohne Streifen.' }
+    ],
+    tips: c => ['Bei 0,12–0,16 mm Schichthöhe sind eher 7–8 Deckschichten sinnvoll']
+  },
+  {
+    id: 'blobs', label: 'Raue / pickelige Oberfläche',
+    cause: 'Ungleichmäßiger Materialfluss an Ecken und Starts – meist Druckaufbau in der Düse oder zu hohe Wandgeschwindigkeit.',
+    rules: [
+      { k: 'enable_pressure_advance', v: '1', m: 'set', why: 'Pickel: Pressure Advance gleicht den Druckaufbau in der Düse aus.' },
+      { k: 'outer_wall_speed', v: '120', m: 'max', why: 'Pickel: ruhigere Außenwand.' },
+      { k: 'nozzle_temperature', v: c => String(c.temp(-5)), m: 'set', why: 'Pickel: 5 °C kühler vermindert Nachlaufen.' }
+    ],
+    tips: c => ['Flussraten-/Pressure-Advance-Kalibrierung in Bambu Studio durchführen', 'Filament trocknen']
+  },
+  {
+    id: 'adhesion', label: 'Teil löst sich vom Druckbett',
+    cause: 'Die erste Schicht haftet nicht ausreichend – Platte, Temperatur oder Abstand.',
+    rules: [
+      { k: 'brim_type', v: 'outer_only', m: 'set', why: 'Haftung: Außen-Brim vergrößert die Klebefläche.' },
+      { k: 'brim_width', v: '6', m: 'min', why: 'Haftung: 6 mm Brim.' },
+      { k: 'initial_layer_speed', v: '30', m: 'max', why: 'Haftung: langsame erste Schicht.' },
+      { k: 'bed_temperature_initial_layer', v: c => String(Math.min(c.therm.bed[1], Math.max(c.get('bed_temperature_initial_layer', 0), c.therm.bedInit))), m: 'set', why: 'Haftung: Bettwärme auf Materialempfehlung anheben.' }
+    ],
+    tips: c => ['Druckplatte mit Spülmittel oder IPA reinigen und nicht mit den Fingern berühren', 'Zu glatter Boden? Strukturierte PEI-Seite verwenden']
+  },
+  {
+    id: 'bridges', label: 'Brücken hängen durch',
+    cause: 'Frei gespannte Linien kühlen zu langsam ab oder werden zu dick extrudiert.',
+    rules: [
+      { k: 'bridge_speed', v: '30', m: 'max', why: 'Brücken: langsamer gespannt, straffer.' },
+      { k: 'bridge_flow', v: '0.85', m: 'max', why: 'Brücken: weniger Material pro Linie spannt besser.' },
+      { k: 'overhang_fan_speed', v: '100', m: 'min', why: 'Brücken: volle Kühlung.', when: c => c.mat !== 'abs_asa' && c.mat !== 'pc' }
+    ],
+    tips: c => ['Kurze Brücken (< 30 mm) gelingen meist ohne Stützen', 'Lange Brücken mit einer Stütze unterteilen']
+  },
+  {
+    id: 'underextrusion', label: 'Löcher / dünne Wände (Unterextrusion)',
+    cause: 'Die Düse bekommt nicht genug Schmelze – zu schnell, zu kalt oder Düse/Extruder teilweise zu.',
+    rules: [
+      { k: 'filament_max_volumetric_speed', v: c => String(Math.round(c.therm.mvs * 0.85 * 10) / 10), m: 'max', why: 'Unterextrusion: Volumenstrom auf 85 % des Materialrichtwerts begrenzen.' },
+      { k: 'nozzle_temperature', v: c => String(c.temp(+5)), m: 'set', why: 'Unterextrusion: 5 °C wärmer verbessert den Fluss.' },
+      { k: 'outer_wall_speed', v: '150', m: 'max', why: 'Unterextrusion: moderate Außenwandgeschwindigkeit.' }
+    ],
+    tips: c => ['Filament trocknen', 'Düse und Extruder auf Verstopfung prüfen (Kaltzug, Düsentausch)']
+  }
+];
+
+if (typeof module !== 'undefined' && module.exports) {
+  module.exports = { SYMPTOMS };
+}
+
+  </script>
+  <script>
 
 
 // DOM Referenzen
 const dropzone = document.getElementById('dropzone');
 const fileInput = document.getElementById('fileInput');
 const loadedFileBadge = document.getElementById('loadedFileBadge');
+const errorBanner = document.getElementById('errorBanner');
+const emptyState = document.getElementById('emptyState');
 const resultsEl = document.getElementById('results');
 const guideSection = document.getElementById('guideSection');
 const guideGrid = document.getElementById('guideGrid');
@@ -2177,30 +2860,22 @@ const guideSearchInput = document.getElementById('guideSearchInput');
 const guideCatFilters = document.getElementById('guideCatFilters');
 const guideCountBadge = document.getElementById('guideCountBadge');
 
-const summaryGrid = document.getElementById('summaryGrid');
-const checksList = document.getElementById('checksList');
 const rawTableBody = document.getElementById('rawTableBody');
 const searchInput = document.getElementById('searchInput');
 const plateTabs = document.getElementById('plateTabs');
 const buildPlateViewer = document.getElementById('buildPlateViewer');
 const objectsTableBody = document.getElementById('objectsTableBody');
 const objectCountBadge = document.getElementById('objectCountBadge');
-const scoreSummary = document.getElementById('scoreSummary');
 const tooltip = document.getElementById('tooltip');
 const paramModal = document.getElementById('paramModal');
 const paramModalCard = document.getElementById('paramModalCard');
 
-const btnModeAudit = document.getElementById('btnModeAudit');
-const btnModeOpt = document.getElementById('btnModeOpt');
-const btnModeGuide = document.getElementById('btnModeGuide');
-const optimizerPanel = document.getElementById('optimizerPanel');
-const auditRightPane = document.getElementById('auditRightPane');
-const optRightPane = document.getElementById('optRightPane');
 const layoutViewToggle = document.getElementById('layoutViewToggle');
 const profileCards = document.getElementById('profileCards');
 const materialPills = document.getElementById('materialPills');
 const detectedMatTag = document.getElementById('detectedMatTag');
 
+const optMaterialExpert = document.getElementById('optMaterialExpert');
 const optNozzleEl = document.getElementById('optNozzle');
 const optLoadFocusEl = document.getElementById('optLoadFocus');
 const optSupportModeEl = document.getElementById('optSupportMode');
@@ -2212,21 +2887,23 @@ const optAllowRotate = document.getElementById('optAllowRotate');
 const optAvoidAuxFan = document.getElementById('optAvoidAuxFan');
 const liveMetricsBar = document.getElementById('liveMetricsBar');
 
-const btnRunOptimize = document.getElementById('btnRunOptimize');
 const btnDownload3mf = document.getElementById('btnDownload3mf');
 const btnDownloadJson = document.getElementById('btnDownloadJson');
-const diffTableBody = document.getElementById('diffTableBody');
-const diffCountBadge = document.getElementById('diffCountBadge');
-const layoutOptSummary = document.getElementById('layoutOptSummary');
-const materialNoticeBox = document.getElementById('materialNoticeBox');
-const optSummaryBadge = document.getElementById('optSummaryBadge');
-const toggleAllDiffs = document.getElementById('toggleAllDiffs');
 
 const esc = escapeHtml;
 
 let appState = {
-  mode: 'audit',          // 'audit' | 'optimize' | 'guide'
-  previousMode: 'audit',
+  scalePercent: 100,
+  fitMode: 'none',
+  symptoms: [],
+  costPrefs: { pricePerKg: 20, remainingG: 0 },
+  workPlates: [],
+  scaleInfo: null,
+  view: 'coach',          // 'coach' | 'guide'
+  purposeSuggestion: null,
+  findings: { before: [], after: [] },
+  showAllFindings: false,
+  showAllRecos: false,
   layoutView: 'original', // 'original' | 'optimized'
   selectedProfile: 'balanced',
   selectedMaterial: 'auto',
@@ -2430,13 +3107,12 @@ fileInput.addEventListener('change', (e) => {
   if (e.target.files.length) handleFile(e.target.files[0]);
 });
 searchInput.addEventListener('input', () => {
-  const cfg = appState.mode === 'optimize' ? buildEffectiveSettings() : appState.settings;
-  renderRawTable(cfg, searchInput.value);
+  renderRawTable(buildEffectiveSettings(), searchInput.value);
 });
 
-btnModeAudit.addEventListener('click', () => switchMode('audit'));
-btnModeOpt.addEventListener('click', () => switchMode('optimize'));
-btnModeGuide.addEventListener('click', () => switchMode('guide'));
+document.getElementById('btnOpenGuide').addEventListener('click', () => showView('guide'));
+document.getElementById('btnFooterGuide').addEventListener('click', () => showView('guide'));
+document.getElementById('btnCloseGuide').addEventListener('click', () => showView('coach'));
 
 guideSearchInput.addEventListener('input', () => renderGuide());
 guideCatFilters.querySelectorAll('.guide-cat-btn').forEach(btn => {
@@ -2453,29 +3129,27 @@ layoutViewToggle.querySelectorAll('button').forEach(btn => {
     appState.layoutView = btn.dataset.view;
     appState.activePlateIdx = 0;
     syncViewToggleUI();
-    renderSummary();
     renderPlateTabs();
     renderActivePlate();
-    renderChecks();
   });
 });
 
-profileCards.querySelectorAll('.profile-card').forEach(card => {
+profileCards.querySelectorAll('.purpose-card').forEach(card => {
   card.addEventListener('click', () => {
-    profileCards.querySelectorAll('.profile-card').forEach(c => c.classList.remove('selected'));
-    card.classList.add('selected');
     appState.selectedProfile = card.dataset.profile;
     recomputeAndRefresh();
   });
 });
 
-materialPills.querySelectorAll('.mat-pill').forEach(pill => {
+materialPills.querySelectorAll('.chip').forEach(pill => {
   pill.addEventListener('click', () => {
-    materialPills.querySelectorAll('.mat-pill').forEach(p => p.classList.remove('selected'));
-    pill.classList.add('selected');
     appState.selectedMaterial = pill.dataset.mat;
     recomputeAndRefresh();
   });
+});
+optMaterialExpert.addEventListener('change', () => {
+  appState.selectedMaterial = optMaterialExpert.value;
+  recomputeAndRefresh();
 });
 
 [
@@ -2490,13 +3164,6 @@ materialPills.querySelectorAll('.mat-pill').forEach(pill => {
   });
 });
 
-btnRunOptimize.addEventListener('click', () => recomputeAndRefresh());
-toggleAllDiffs.addEventListener('change', (e) => {
-  appState.paramDiffs.forEach(d => d.enabled = e.target.checked);
-  renderDiffTable();
-  renderSummary();
-  renderRawTable(buildEffectiveSettings(), searchInput.value);
-});
 
 btnDownload3mf.addEventListener('click', () => exportOptimized3mf());
 btnDownloadJson.addEventListener('click', () => exportOptimizedJson());
@@ -2505,58 +3172,18 @@ document.getElementById('btnReport').addEventListener('click', () => exportAudit
 function recomputeAndRefresh() {
   if (!appState.fileName) return;
   runOptimization();
-  renderSummary();
-  renderPlateTabs();
-  renderActivePlate();
-  renderChecks();
-  renderRawTable(buildEffectiveSettings(), searchInput.value);
+  renderAll();
 }
 
-function switchMode(newMode) {
-  appState.mode = newMode;
-  btnModeAudit.className = 'mode-btn';
-  btnModeOpt.className = 'mode-btn';
-  btnModeGuide.className = 'mode-btn';
-
-  if (newMode === 'guide') {
-    btnModeGuide.className = 'mode-btn active-guide';
-    guideSection.classList.remove('hidden');
-    resultsEl.classList.add('hidden');
-    renderGuide();
-    return;
-  }
-
-  guideSection.classList.add('hidden');
-  if (appState.fileName) {
-    resultsEl.classList.remove('hidden');
-  }
-
-  if (newMode === 'audit') {
-    btnModeAudit.className = 'mode-btn active-audit';
-    optimizerPanel.classList.add('hidden');
-    auditRightPane.classList.remove('hidden');
-    optRightPane.classList.add('hidden');
-    appState.layoutView = 'original';
-  } else if (newMode === 'optimize') {
-    btnModeOpt.className = 'mode-btn active-opt';
-    optimizerPanel.classList.remove('hidden');
-    auditRightPane.classList.add('hidden');
-    optRightPane.classList.remove('hidden');
-    if (appState.originalPlates.length > 0) {
-      runOptimization();
-    }
-    appState.layoutView = 'optimized';
-  }
-
-  appState.activePlateIdx = 0;
-  syncViewToggleUI();
-  if (appState.fileName) {
-    renderSummary();
-    renderPlateTabs();
-    renderActivePlate();
-    renderChecks();
-    renderRawTable(appState.mode === 'optimize' ? buildEffectiveSettings() : appState.settings, searchInput.value);
-  }
+function showView(view) {
+  appState.view = view;
+  const guide = view === 'guide';
+  guideSection.classList.toggle('hidden', !guide);
+  dropzone.classList.toggle('hidden', guide);
+  emptyState.classList.toggle('hidden', guide || !!appState.fileName);
+  resultsEl.classList.toggle('hidden', guide || !appState.fileName);
+  if (guide) renderGuide();
+  window.scrollTo({ top: 0 });
 }
 
 function syncViewToggleUI() {
@@ -2661,24 +3288,30 @@ async function handleFile(file) {
 
     const det = detectMaterialCategory(appState.settings);
     detectedMatTag.textContent = det.label;
+    appState.selectedMaterial = 'auto';
 
     dropzone.classList.add('compact');
     loadedFileBadge.classList.remove('hidden');
     btnDownload3mf.disabled = !appState.is3mf;
     btnDownload3mf.style.opacity = appState.is3mf ? '1' : '0.45';
+    appState.showAllFindings = false;
+    appState.showAllRecos = false;
 
-    if (appState.mode === 'guide') {
-      switchMode('audit');
-    }
-
+    errorBanner.classList.add('hidden');
+    appState.scalePercent = 100;
+    appState.fitMode = 'none';
+    appState.symptoms = [];
+    applyPurposeSuggestion();
     runOptimization();
-    appState.layoutView = appState.mode === 'audit' ? 'original' : 'optimized';
+    appState.layoutView = 'optimized';
     syncViewToggleUI();
     renderAll();
     loadedFileBadge.textContent = 'Neue Datei laden…';
   } catch (err) {
     console.error(err);
-    alert('Fehler beim Analysieren der Datei: ' + err.message);
+    loadedFileBadge.textContent = 'Neue Datei laden…';
+    errorBanner.textContent = 'Die Datei konnte nicht gelesen werden (' + err.message + '). Bitte eine .3mf aus Bambu Studio oder eine project_settings.config als .json laden.';
+    errorBanner.classList.remove('hidden');
   }
 }
 
@@ -2827,6 +3460,21 @@ async function extractObjectVertices(zip, data, objectId, currentPath, depth = 0
   return pts;
 }
 
+async function objectMeshStats(zip, data, objectId, currentPath, depth = 0) {
+  if (!data || depth > 8) return { vol: 0, area: 0 };
+  const obj = data.objects[String(objectId)];
+  if (!obj) return { vol: 0, area: 0 };
+  let vol = obj.volume || 0, area = obj.area || 0;
+  for (const comp of obj.comps) {
+    const extPath = comp.path || currentPath;
+    const det = Math.abs(transformDet(parseMatrix(comp.transform)));
+    const sub = await objectMeshStats(zip, await loadModelData(zip, extPath), comp.objectid, extPath, depth + 1);
+    vol += sub.vol * det;
+    area += sub.area * Math.pow(det, 2 / 3);
+  }
+  return { vol, area };
+}
+
 async function parse3mfPlates(zip, rootModelXml, modelMeta, sliceInfo, settings) {
   for (const k in modelDataCache) delete modelDataCache[k];
   if (!rootModelXml) return [{ id: 1, name: 'Platte 1', objects: [], thumbnailUrl: null }];
@@ -2862,6 +3510,7 @@ async function parse3mfPlates(zip, rootModelXml, modelMeta, sliceInfo, settings)
   }
 
   const baseVertsCache = {};
+  const meshStatsCache = {};
   const resolvedPlates = [];
 
   for (const pDef of plateDefs) {
@@ -2933,6 +3582,11 @@ async function parse3mfPlates(zip, rootModelXml, modelMeta, sliceInfo, settings)
       }
 
       const hull = computeConvexHull(xyPoints);
+      if (!meshStatsCache[inst.objectId]) {
+        meshStatsCache[inst.objectId] = await objectMeshStats(zip, rootData, inst.objectId, '3D/3dmodel.model');
+      }
+      const detB = Math.abs(transformDet(buildItem.transform));
+      const meshStats = meshStatsCache[inst.objectId];
       const baseName = modelMeta.objectNames[inst.objectId] || `Objekt #${inst.objectId}`;
       const displayName = arr.length > 1 ? `${baseName} (${inst.instanceId + 1})` : baseName;
 
@@ -2955,6 +3609,8 @@ async function parse3mfPlates(zip, rootModelXml, modelMeta, sliceInfo, settings)
           y: Math.max(0.5, footMaxY - footMinY)
         },
         hull,
+        volumeMm3: meshStats.vol * detB,
+        areaMm2: meshStats.area * Math.pow(detB, 2 / 3),
         issues: [],
         severity: 'ok'
       });
@@ -3004,8 +3660,15 @@ async function parse3mfPlates(zip, rootModelXml, modelMeta, sliceInfo, settings)
 
 
 // --- MULTI-CRITERIA OPTIMIZER ---
-function runOptimization() {
+function runOptimization(dry) {
   const orig = appState.settings;
+  const sf = Math.max(0.1, Math.min(5, (appState.scalePercent || 100) / 100));
+  const scaled = Math.abs(sf - 1) >= 0.005;
+  const workPlates = scaled
+    ? appState.originalPlates.map(p => Object.assign({}, p, { objects: p.objects.map(o => scaledObjectCopy(o, sf)) }))
+    : appState.originalPlates;
+  appState.workPlates = workPlates;
+  appState.scaleInfo = null;
   const profile = appState.selectedProfile;
   const matChoice = appState.selectedMaterial === 'auto'
     ? detectMaterialCategory(orig).code
@@ -3102,6 +3765,14 @@ function runOptimization() {
     applyRule('wall_loops', '2', 'Ausreichend für Passform- und Konzept-Prototypen.', 'max');
     applyRule('sparse_infill_density', '10%', 'Spart Material und Druckzeit.', 'max');
     applyRule('sparse_infill_pattern', 'crosshatch', 'Schnelles, kreuzungsfreies Füllmuster.');
+  }
+
+  // Kreuzende Füllmuster rattern bei CoreXY-Speed – profilunabhängig entschärfen
+  {
+    const pat0 = String(getScalarOrig('sparse_infill_pattern', 'grid')).toLowerCase();
+    if (['grid', 'triangles', 'stars', 'cubic'].includes(pat0) && !plan['sparse_infill_pattern']) {
+      applyRule('sparse_infill_pattern', 'gyroid', 'Kreuzungsfreies Muster verhindert Düsenrattern bei CoreXY-Speed.');
+    }
   }
 
   // 2. Material-spezifische Regeln
@@ -3333,11 +4004,136 @@ function runOptimization() {
     applyRule('support_on_build_plate_only', '1', 'Vermeidet Stützen auf sichtbaren Modellflächen.');
   }
 
+  // 5b. Skalierung: Wandstärke, Deckschichten, Schichthöhe & Infill an die neue Größe anpassen
+  if (scaled) {
+    const pct = +(sf * 100).toFixed(1);
+    const allObjs = appState.originalPlates.flatMap(p => p.objects);
+    const minDim = allObjs.length ? arrMin(allObjs, o => Math.min(o.size.x, o.size.y, o.size.z)) : 50;
+    const planned = (key, fb) => toNum(plan[key] ? plan[key].scalar : getScalarOrig(key, fb), fb);
+
+    // Schichthöhe: kleine Teile feiner (Details), sehr große Teile gröber (Zeit)
+    if (sf <= 0.6 && activeNozzle <= 0.4) {
+      applyRule('layer_height', '0.16', `Auf ${pct} % verkleinert: feinere Schichten erhalten Details und Rundungen.`, 'max');
+    } else if (sf >= 1.6 && activeNozzle >= 0.4 && ['balanced', 'speed', 'strength'].includes(profile)) {
+      applyRule('layer_height', String(Math.min(0.24, +(activeNozzle * 0.6).toFixed(2))), `Auf ${pct} % vergrößert: gröbere Schichten sparen Druckzeit, ohne sichtbar zu leiden.`, 'min');
+    }
+    const layerH = planned('layer_height', 0.2);
+
+    // Wandlinien: Wandstärke wächst nur ~s^0.6, nie > 25 % der kleinsten Kante
+    const lw = planned('line_width', +(activeNozzle * 1.05).toFixed(2));
+    const baseLoops = planned('wall_loops', 2);
+    const loops = computeScaledWalls({ scale: sf, wallLoops: baseLoops, lineWidth: lw, minDim });
+    const wallFrom = baseLoops * lw, wallTo = loops * lw;
+    if (loops !== baseLoops) {
+      applyRule('wall_loops', String(loops),
+        `Auf ${pct} % skaliert: Wandstärke ${wallFrom.toFixed(1)} → ${wallTo.toFixed(1)} mm (${loops} Wände) – passend zur neuen Größe, ohne dünne Teile komplett zu füllen.`);
+    }
+
+    // Deck-/Bodenschichten: Dicke in mm wächst ~s^0.5
+    const topBase = planned('top_shell_layers', 5);
+    const botBase = planned('bottom_shell_layers', 4);
+    const topNew = computeScaledShell(topBase, layerH, sf);
+    const botNew = computeScaledShell(botBase, layerH, sf);
+    if (topNew !== topBase) applyRule('top_shell_layers', String(topNew), `Auf ${pct} % skaliert: Deckschicht ~${(topNew * layerH).toFixed(1)} mm bleibt tragfähig und dicht.`);
+    if (botNew !== botBase) applyRule('bottom_shell_layers', String(botNew), `Auf ${pct} % skaliert: Bodenschicht ~${(botNew * layerH).toFixed(1)} mm.`);
+
+    // Infill: große Teile sparen Material, sehr kleine brauchen Mindest-Stabilität
+    if (sf >= 1.5 && ['balanced', 'quality', 'speed'].includes(profile)) {
+      applyRule('sparse_infill_density', '12%', `Auf ${pct} % vergrößert: Materialverbrauch wächst ~hoch drei – 12 % Infill genügt für Sicht-/Alltagsteile.`, 'max');
+    } else if (sf <= 0.5) {
+      applyRule('sparse_infill_density', '15%', `Auf ${pct} % verkleinert: kleine Teile haben wenig Volumen – 15 % Infill sichert Stabilität.`, 'min');
+    }
+
+    // Hinweise
+    const eff = estimateScaleEffort(sf);
+    const sliceBase = appState.originalPlates.map(pl => pl.slice).find(Boolean);
+    const absTxt = sliceBase && sliceBase.predictionSec
+      ? ` (alt ${formatDuration(sliceBase.predictionSec)} → ca. ${formatDuration(sliceBase.predictionSec * eff.time)})` : '';
+    const dimTxt = (o) => `${o.size.x.toFixed(0)}×${o.size.y.toFixed(0)}×${o.size.z.toFixed(0)}`;
+    const biggest = allObjs.slice().sort((a, b) => b.size.x * b.size.y * b.size.z - a.size.x * a.size.y * a.size.z)[0];
+    appState.scaleInfo = {
+      pct, loopsFrom: baseLoops, loopsTo: loops, wallFrom, wallTo,
+      biggestFrom: biggest ? dimTxt(biggest) : '', biggestTo: biggest ? dimTxt(scaledObjectCopy(biggest, sf)) : ''
+    };
+    if (Math.abs(sf - 1) >= 0.03) advisories.push({
+      level: 'info', badge: 'Größe', title: `Größe ${pct} %: Aufwand grob ×${eff.time.toFixed(1)} Zeit, ×${eff.material.toFixed(1)} Material`,
+      desc: `Richtwert aus der Skalierung${absTxt}. Genaue Werte liefert Bambu Studio nach dem neuen Slicen.`
+    });
+    const smallest = minDim * sf;
+    if (smallest < 4) {
+      advisories.push({
+        level: 'warn', badge: 'Größe', title: `Kleinste Kante nur ${smallest.toFixed(1)} mm`,
+        desc: 'Feine Details unter ca. 0,8 mm (z. B. dünne Stege, kleine Schrift) werden mit einer 0,4-mm-Düse nicht sauber gedruckt.'
+      });
+    }
+    const over = workPlates.flatMap(p => p.objects).filter(o => Math.max(o.size.x, o.size.y) > P2S_BED_X - 10 || o.size.z > P2S_MAX_Z - 5);
+    if (over.length) {
+      advisories.push({
+        level: 'crit', badge: 'Größe', title: 'Passt nicht mehr aufs Druckbett',
+        desc: `Maximal ${maxFitScalePercent(appState.originalPlates.flatMap(p => p.objects))} % möglich (Bauraum 256×256×256 mm). Mit „Aufs Bett einpassen“ wird das automatisch gesetzt.`
+      });
+    }
+  }
+
+  // 5c. Passung & Toleranz (Steckverbindung, Gewinde, Presspassung)
+  if (appState.fitMode !== 'none') {
+    const fm = appState.fitMode;
+    const tag = { snap: 'Steckverbindung/Deckel', thread: 'Gewinde/Schraube', press: 'Presspassung' }[fm];
+    applyRule('precise_outer_wall', '1', `Passung (${tag}): präzise Außenwand für maßhaltige Kanten.`);
+    applyRule('wall_sequence', 'inner wall/outer wall', `Passung (${tag}): erst innen, dann außen – die Außenfläche bestimmt das Maß.`);
+    applyRule('xy_hole_compensation', { snap: '0.1', thread: '0.15', press: '0.05' }[fm],
+      `Passung (${tag}): Bohrungen werden gedruckt etwas zu klein – Ausgleich.`, 'min');
+    applyRule('elefant_foot_compensation', '0.15', `Passung (${tag}): gleicht den Elefantenfuß aus, damit Bauteile plan aufeinander sitzen.`, 'min');
+    applyRule('wall_loops', '3', `Passung (${tag}): mindestens 3 Wände halten das Maß stabil.`, 'min');
+    if (fm === 'thread') {
+      applyRule('layer_height', '0.16', 'Gewinde: feine Schichten bilden die Flanken sauber ab.', 'max');
+      applyRule('outer_wall_speed', '100', 'Gewinde: langsame Außenwand für exakte Flanken.', 'max');
+    } else {
+      applyRule('outer_wall_speed', '120', `Passung (${tag}): ruhige Außenwand verbessert die Maßhaltigkeit.`, 'max');
+    }
+    const clr = fitClearance(fm, matChoice, activeNozzle);
+    advisories.push({
+      level: 'info', badge: 'Passung', title: `Empfohlenes Spiel in der Konstruktion: ${clr.toFixed(2).replace('.', ',')} mm pro Seite`,
+      desc: `Für ${tag} mit ${matChoice.toUpperCase().replace('_', '-')} und ${activeNozzle}-mm-Düse. Das Spiel gehört ins CAD-Modell – der Coach sorgt dafür, dass der Drucker die Maße trifft.`
+    });
+    const shr = shrinkPercent(matChoice);
+    if (shr >= 0.4) {
+      advisories.push({
+        level: 'info', badge: 'Passung', title: `${matChoice.toUpperCase().replace('_', '-')} schwindet ca. ${String(shr).replace('.', ',')} %`,
+        desc: 'Bei großen oder eng tolerierten Teilen hilft ein Maßausgleich durch leichtes Vergrößern.',
+        action: { type: 'apply-scale', pct: +(100 + shr).toFixed(1), label: `Auf ${(100 + shr).toFixed(1).replace('.', ',')} % skalieren` }
+      });
+    }
+  }
+
+  // 5d. Problem-Doktor: gewählte Symptome in Parameter-Korrekturen und Praxistipps übersetzen
+  if (appState.symptoms.length) {
+    const therm = MATERIAL_THERMAL[matChoice] || MATERIAL_THERMAL.pla;
+    const dctx = {
+      mat: matChoice, nozzle: activeNozzle, therm,
+      get: (key, fb) => toNum(plan[key] ? plan[key].scalar : getScalarOrig(key, fb), fb),
+      temp: (delta) => {
+        const cur = toNum(plan.nozzle_temperature ? plan.nozzle_temperature.scalar : getScalarOrig('nozzle_temperature', therm.nozzleInit), therm.nozzleInit);
+        return Math.round(Math.max(therm.nozzle[0], Math.min(therm.nozzle[1] + 5, cur + delta)));
+      }
+    };
+    SYMPTOMS.filter(sy => appState.symptoms.includes(sy.id)).forEach(sy => {
+      sy.rules.forEach(r => {
+        if (r.when && !r.when(dctx)) return;
+        applyRule(r.k, typeof r.v === 'function' ? r.v(dctx) : r.v, r.why, r.m || 'set');
+      });
+      advisories.push({
+        level: 'info', badge: 'Doktor', title: `Gegen „${sy.label}“`,
+        desc: `${sy.cause} Praxistipps: ${sy.tips(dctx).join(' · ')}.`
+      });
+    });
+  }
+
   // 6. Druckbetthaftung & Anti-Warping
-  const allOrigObjects = appState.originalPlates.flatMap(p => p.objects);
+  const allOrigObjects = workPlates.flatMap(p => p.objects);
   const hasTallSlenderPart = allOrigObjects.some(o => {
     const minFoot = Math.min(o.footprint.x, o.footprint.y);
-    return o.size.z > 30 && (o.size.z / minFoot) > 3.2;
+    return o.size.z > 25 && (o.size.z / minFoot) > 3.0;
   });
 
   if (adhesionMode === 'none') {
@@ -3352,7 +4148,7 @@ function runOptimization() {
     applyRule('initial_layer_speed', '25', 'Sehr langsame 1. Schicht für maximale Verschmelzung mit der Platte.', 'max');
     applyRule('close_fan_the_first_x_layers', '3', 'Erste 3 Schichten ohne Bauteilkühlung für spannungsfreie Haftung.', 'min');
   } else if (adhesionMode === 'auto' && hasTallSlenderPart && !plan['brim_type']) {
-    if (String(getScalarOrig('brim_type', 'auto_brim')) === 'no_brim') {
+    if (['no_brim', 'auto_brim'].includes(String(getScalarOrig('brim_type', 'auto_brim')))) {
       applyRule('brim_type', 'outer_only', 'Auto-Schutz: Hohe/schlanke Bauteile gegen Umkippen auf dem P2S sichern.');
       applyRule('brim_width', '5', '5 mm Außen-Brim für Kippstabilität.', 'min');
     }
@@ -3401,13 +4197,12 @@ function runOptimization() {
   const effCfg = buildEffectiveSettings();
   const effectiveAvoidAux = avoidAux || forceAuxFanProtection;
   appState.optimizedPlates = optimizePlatesLayout(
-    appState.originalPlates,
+    workPlates,
     effCfg,
     { strategy, gap, allowRot, avoidAux: effectiveAvoidAux }
   );
 
-  renderLiveMetrics(effCfg, activeNozzle, matChoice);
-  renderDiffTable();
+  if (!dry) renderLiveMetrics(effCfg, activeNozzle, matChoice);
 }
 
 function renderLiveMetrics(effCfg, nozzleMm, matCode) {
@@ -3458,6 +4253,8 @@ function cloneObjectForPacking(obj) {
     size: { ...obj.size },
     footprint: { ...obj.footprint },
     hull: obj.hull.map(p => [...p]),
+    volumeMm3: obj.volumeMm3 || 0,
+    areaMm2: obj.areaMm2 || 0,
     issues: [],
     severity: 'ok'
   };
@@ -3629,6 +4426,7 @@ function optimizePlatesLayout(originalPlates, effCfg, opts) {
             if (y + ori.d > safeMaxY) continue;
             for (const x of xs) {
               if (x < itemMinX || x + ori.w > safeMaxX) continue;
+              if (x < CUTTER_ZONE.x1 && y < CUTTER_ZONE.y1) continue; // Filament-Cutter-Sperrzone vorne links
 
               const halfGap = opts.gap / 2;
               const rx0 = x - halfGap, ry0 = y - halfGap;
@@ -3932,49 +4730,12 @@ function getDisplayedPlates() {
 }
 
 function renderAll() {
-  renderSummary();
+  renderCoach();
   renderPlateTabs();
   renderActivePlate();
-  renderChecks();
-  renderDiffTable();
-  renderRawTable(appState.mode === 'optimize' ? buildEffectiveSettings() : appState.settings, searchInput.value);
+  renderRawTable(buildEffectiveSettings(), searchInput.value);
+  emptyState.classList.add('hidden');
   resultsEl.classList.remove('hidden');
-}
-
-function renderSummary() {
-  const isOpt = appState.mode === 'optimize';
-  const cfg = isOpt ? buildEffectiveSettings() : appState.settings;
-  const plates = getDisplayedPlates();
-  const plate = plates[appState.activePlateIdx] || { objects: [] };
-
-  const printer = getVal(cfg, 'printer_model', 'Bambu Lab P2S');
-  const bedType = getVal(cfg, 'curr_bed_type', 'Unbekannt');
-  const wallLoops = toNum(getVal(cfg, 'wall_loops'), 2);
-  const infillPattern = String(asArray(getVal(cfg, 'sparse_infill_pattern'))[0] || '?');
-  const infillDensity = toNum(getVal(cfg, 'sparse_infill_density'), 15);
-  const layerHeight = asArray(getVal(cfg, 'layer_height'))[0] || '?';
-  const filaments = asArray(getVal(cfg, 'filament_type'));
-  const nozzleDiameters = asArray(getVal(cfg, 'nozzle_diameter'));
-
-  const sliceText = plate.slice
-    ? `${formatDuration(plate.slice.predictionSec)} · ${plate.slice.weightG.toFixed(1)} g`
-    : (isOpt ? 'Neu slicen in Bambu Studio' : 'Noch nicht geslict');
-
-  const cards = [
-    { label: 'Projektdatei', value: appState.fileName, sub: `${plates.length} Platte(n) (${appState.layoutView === 'optimized' ? 'Optimiert' : 'Original'})` },
-    { label: 'Drucker & Schicht', value: printer, sub: `Düse ${nozzleDiameters[0] || '0.4'} mm · ${layerHeight} mm Layer` },
-    { label: 'Druckplatte', value: bedType, sub: `${plate.objects.length} Bauteil(e) auf aktivem Bett` },
-    { label: 'Filamente', value: filaments.join(', ') || 'Keine erkannt', sub: sliceText },
-    { label: 'Struktur', value: `${wallLoops} Wandlinien`, sub: `${infillDensity}% Infill (${infillPattern})` }
-  ];
-
-  summaryGrid.innerHTML = cards.map(c => `
-    <div class="stat-card">
-      <div class="stat-label">${esc(c.label)}</div>
-      <div class="stat-value">${esc(String(c.value))}</div>
-      <div class="stat-sub">${esc(String(c.sub))}</div>
-    </div>
-  `).join('');
 }
 
 function renderPlateTabs() {
@@ -3991,10 +4752,8 @@ function renderPlateTabs() {
   plateTabs.querySelectorAll('.plate-tab').forEach(btn => {
     btn.addEventListener('click', () => {
       appState.activePlateIdx = parseInt(btn.dataset.idx, 10);
-      renderSummary();
       renderPlateTabs();
       renderActivePlate();
-      renderChecks();
     });
   });
 }
@@ -4006,7 +4765,7 @@ function renderActivePlate() {
 
   objectCountBadge.textContent = `${plate.objects.length} Bauteil(e)`;
 
-  const cfg = appState.mode === 'optimize' ? buildEffectiveSettings() : appState.settings;
+  const cfg = buildEffectiveSettings();
   const filaments = asArray(getVal(cfg, 'filament_type'));
   const primeEnabled = String(getVal(cfg, 'prime_tower_enable', '0')) === '1' && filaments.length > 1;
   const primeTower = primeEnabled
@@ -4062,71 +4821,6 @@ function formatParamCell(key) {
   return esc(key);
 }
 
-function renderDiffTable() {
-  const enabledCount = appState.paramDiffs.filter(d => d.enabled).length;
-  diffCountBadge.textContent = `${enabledCount} von ${appState.paramDiffs.length} Parameter aktiv`;
-  optSummaryBadge.textContent = `${enabledCount} Parameter · ${appState.optimizedPlates.length} Platte(n)`;
-
-  const origPlateCount = appState.originalPlates.filter(p => p.objects.length > 0).length || appState.originalPlates.length;
-  const optPlateCount = appState.optimizedPlates.length;
-  const origIssuesCount = appState.originalPlates.flatMap(p => p.objects.flatMap(o => o.issues)).length;
-  const optIssuesCount = appState.optimizedPlates.flatMap(p => p.objects.flatMap(o => o.issues)).length;
-  const rotatedCount = appState.optimizedPlates.flatMap(p => p.objects).filter(o => o.rotated90).length;
-
-  layoutOptSummary.innerHTML = `
-    <div class="check-item ${optIssuesCount === 0 ? 'ok' : 'warn'}">
-      <div class="check-header">
-        <span>Platten-Neuverteilung: ${origPlateCount} → ${optPlateCount} Platte(n)</span>
-        <span class="badge">${origIssuesCount} → ${optIssuesCount} Layout-Warnungen</span>
-      </div>
-      <p class="check-desc">
-        ${rotatedCount > 0 ? `${rotatedCount} Bauteil(e) um 90° gedreht für bessere Packdichte. ` : ''}
-        P2S-Cutter-Zone, vordere Purge-Linie und materialabhängiger Aux-Lüfter-Abstand sind berücksichtigt.
-      </p>
-    </div>
-  `;
-
-  if (appState.materialAdvisories.length > 0) {
-    materialNoticeBox.innerHTML = appState.materialAdvisories.map(adv => `
-      <div class="check-item ${adv.level}" style="margin-bottom:0.5rem;">
-        <div class="check-header">
-          <span>${esc(adv.title)}</span>
-          <span class="badge">${esc(adv.badge)}</span>
-        </div>
-        <p class="check-desc">${esc(adv.desc)}</p>
-      </div>
-    `).join('');
-  } else {
-    materialNoticeBox.innerHTML = '';
-  }
-
-  if (appState.paramDiffs.length === 0) {
-    diffTableBody.innerHTML = `<tr><td colspan="4" style="color:var(--muted);">Alle Slicer-Parameter entsprechen bereits optimal den gewählten Kriterien!</td></tr>`;
-    return;
-  }
-
-  diffTableBody.innerHTML = appState.paramDiffs.map((d, idx) => `
-    <tr>
-      <td><input type="checkbox" class="diff-cb" data-idx="${idx}" ${d.enabled ? 'checked' : ''} /></td>
-      <td class="mono">${formatParamCell(d.key)}</td>
-      <td><span class="val-old">${esc(d.oldDisplay)}</span> → <span class="val-new">${esc(d.newDisplay)}</span></td>
-      <td>${esc(d.reason)}</td>
-    </tr>
-  `).join('');
-
-  diffTableBody.querySelectorAll('.diff-cb').forEach(cb => {
-    cb.addEventListener('change', (e) => {
-      const idx = parseInt(e.target.dataset.idx, 10);
-      appState.paramDiffs[idx].enabled = e.target.checked;
-      const cnt = appState.paramDiffs.filter(x => x.enabled).length;
-      diffCountBadge.textContent = `${cnt} von ${appState.paramDiffs.length} Parameter aktiv`;
-      optSummaryBadge.textContent = `${cnt} Parameter · ${appState.optimizedPlates.length} Platte(n)`;
-      renderSummary();
-      renderRawTable(buildEffectiveSettings(), searchInput.value);
-    });
-  });
-}
-
 function buildSlicerChecks(cfg) {
   const slicerChecks = [];
   const wallLoops = toNum(getVal(cfg, 'wall_loops'), 2);
@@ -4149,7 +4843,7 @@ function buildSlicerChecks(cfg) {
       badge: 'Infill',
       kbKey: 'sparse_infill_pattern',
       title: `Kreuzendes Infill-Muster (${infillPattern})`,
-      desc: 'Bei hohen CoreXY-Geschwindigkeiten rattert die Düse über kreuzende Linien. Im Optimierungs-Modus wird auf "gyroid" oder "crosshatch" gewechselt.',
+      desc: 'Bei hohen CoreXY-Geschwindigkeiten rattert die Düse über kreuzende Linien. Der Coach wechselt auf "gyroid" oder "crosshatch".',
       meta: `sparse_infill_pattern = "${infillPattern}"`
     });
   } else {
@@ -4178,7 +4872,7 @@ function buildSlicerChecks(cfg) {
       badge: 'Struktur',
       kbKey: 'wall_loops',
       title: `${wallLoops} Wandlinien · ${infillDensity}% Infill`,
-      desc: wallLoops >= 4 ? 'Sehr gute Auslegung für mechanisch belastbare Bauteile.' : 'Standardwerte (über Optimierungs-Modus nach Material & Zielprofil anpassbar).',
+      desc: wallLoops >= 4 ? 'Sehr gute Auslegung für mechanisch belastbare Bauteile.' : 'Standardwerte (vom Coach nach Material & Zielprofil anpassbar).',
       meta: `wall_loops = ${wallLoops}, sparse_infill_density = ${infillDensity}%`
     });
   }
@@ -4338,70 +5032,6 @@ function buildSlicerChecks(cfg) {
   return slicerChecks;
 }
 
-function renderChecks() {
-  const cfg = appState.settings;
-  const plates = getDisplayedPlates();
-  const plate = plates[appState.activePlateIdx] || { objects: [] };
-
-  const layoutChecks = [];
-
-  if (plate.objects.length === 0) {
-    layoutChecks.push({
-      level: 'info',
-      badge: 'Info',
-      title: 'Keine 3D-Objektgeometrie ausgewertet',
-      desc: 'Keine platzierten 3D-Meshes gefunden.'
-    });
-  } else {
-    const objIssues = plate.objects.flatMap(o => o.issues.map(iss => ({ objName: o.name, ...iss })));
-    if (objIssues.length === 0) {
-      layoutChecks.push({
-        level: 'ok',
-        badge: 'Layout OK',
-        title: `Alle ${plate.objects.length} Bauteile sauber auf dem P2S-Bett platziert`,
-        desc: 'Keine Kollisionen, ausreichende Abstände, keine Verletzung der Cutter-/Purge-Zonen und unkritische Standflächen.',
-        meta: `Bauraum: ${P2S_BED_X}×${P2S_BED_Y}×${P2S_MAX_Z} mm`
-      });
-    } else {
-      objIssues.forEach(iss => {
-        layoutChecks.push({
-          level: iss.severity,
-          badge: iss.severity === 'crit' ? 'Layout-Fehler' : 'Layout-Hinweis',
-          title: iss.objName,
-          desc: iss.msg
-        });
-      });
-    }
-  }
-
-  const slicerChecks = buildSlicerChecks(cfg);
-
-  const allChecks = [...layoutChecks, ...slicerChecks];
-  const allLayoutIssues = plates.flatMap(p => p.objects.flatMap(o => o.issues.map(iss => ({ level: iss.severity }))));
-  const scoreInfo = computeAuditScore([...allLayoutIssues, ...slicerChecks]);
-  appState.lastAudit = { score: scoreInfo, fileName: appState.fileName, when: new Date().toISOString() };
-  const scoreColor = scoreInfo.score >= 85 ? 'var(--ok)' : (scoreInfo.score >= 60 ? 'var(--warn)' : 'var(--crit)');
-  scoreSummary.innerHTML = `Score <strong style="color:${scoreColor}">${scoreInfo.score}/100</strong> · ${scoreInfo.crit} Kritisch · ${scoreInfo.warn} Hinweise`;
-
-  const renderGroup = (title, items) => `
-    <div class="section-label">${title}</div>
-    ${items.map(c => `
-      <div class="check-item ${c.level}">
-        <div class="check-header">
-          <span>${esc(c.title)} ${c.kbKey ? `<span class="info-tip" data-kb="${esc(c.kbKey)}">i</span>` : ''}</span>
-          <span class="badge">${esc(c.badge)}</span>
-        </div>
-        <p class="check-desc">${esc(c.desc)}</p>
-        ${c.meta ? `<div class="check-meta">${esc(c.meta)}</div>` : ''}
-      </div>
-    `).join('')}
-  `;
-
-  checksList.innerHTML =
-    renderGroup('1. Druckplatten-Layout & Geometrie (P2S)', layoutChecks) +
-    renderGroup('2. Slicer- & Material-Parameter', slicerChecks);
-}
-
 function renderRawTable(cfg, filter) {
   const q = filter.trim().toLowerCase();
   const entries = Object.entries(cfg)
@@ -4415,6 +5045,571 @@ function renderRawTable(cfg, filter) {
     </tr>
   `).join('');
 }
+
+  </script>
+  <script>
+// =========================================================================
+// DRUCK-COACH: vereinfachte Oberflaeche (Urteil, Ziel-Auswahl, Befunde, Empfehlungen, Footer)
+// Nutzt die Engine aus p2s-app.js (runOptimization, buildSlicerChecks, buildEffectiveSettings)
+// und die reine Logik aus p2s-core.js.
+// =========================================================================
+
+const verdictCard = document.getElementById('verdictCard');
+const findingsList = document.getElementById('findingsList');
+const recoList = document.getElementById('recoList');
+const findingsCount = document.getElementById('findingsCount');
+const recoCount = document.getElementById('recoCount');
+const purposeHint = document.getElementById('purposeHint');
+const actionTitle = document.getElementById('actionTitle');
+const actionSub = document.getElementById('actionSub');
+
+const FINDINGS_PREVIEW = 4;
+const RECOS_PREVIEW = 5;
+
+// --- Befunde einsammeln (Layout + Slicer) ---
+function collectFindings(plates, cfg) {
+  const out = [];
+  plates.forEach(p => p.objects.forEach(o => o.issues.forEach(iss => {
+    out.push({
+      level: iss.severity,
+      badge: iss.severity === 'crit' ? 'Layout-Fehler' : 'Layout-Hinweis',
+      title: plates.length > 1 ? `${o.name} (Platte ${p.id})` : o.name,
+      desc: iss.msg
+    });
+  })));
+  return out.concat(buildSlicerChecks(cfg));
+}
+
+function applyPurposeSuggestion() {
+  const names = appState.originalPlates.flatMap(p => p.objects.map(o => o.name));
+  const sug = suggestPurpose(appState.fileName, names, detectMaterialCategory(appState.settings).code);
+  appState.purposeSuggestion = sug;
+  appState.selectedProfile = sug.profile;
+}
+
+// --- Rendering ---
+function renderCoach() {
+  const origPlates = appState.originalPlates;
+  const optPlates = appState.optimizedPlates.length ? appState.optimizedPlates : origPlates;
+
+  const before = collectFindings(origPlates, appState.settings);
+  const after = collectFindings(optPlates, buildEffectiveSettings());
+  const annotated = annotateFindings(before, after);
+  // Probleme, die erst durch die Größenänderung entstehen
+  const beforeKeys = new Set(before.map(findingKey));
+  after.filter(f => (f.level === 'crit' || f.level === 'warn') && !beforeKeys.has(findingKey(f)))
+    .forEach(f => annotated.push(Object.assign({}, f, { resolved: false, isNew: true })));
+  appState.findings = { before: annotated, after };
+
+  const sBefore = computeAuditScore(before);
+  const sAfter = computeAuditScore(after);
+  renderVerdict(annotated, sBefore, sAfter);
+  renderPurposeAndChoices();
+  renderFindings(annotated);
+  renderRecos();
+  renderScaleHint();
+  renderTools();
+}
+
+function ringClass(score) { return score >= 85 ? 'ok' : (score >= 60 ? 'warn' : 'crit'); }
+
+function renderVerdict(annotated, sBefore, sAfter) {
+  const problems = annotated.filter(f => f.level === 'crit' || f.level === 'warn');
+  const fixed = problems.filter(f => f.resolved).length;
+  const open = problems.length - fixed;
+
+  let verdict;
+  if (problems.length === 0) {
+    verdict = computeVerdict(sBefore);
+  } else if (open === 0) {
+    verdict = { level: 'ok', title: 'Probleme behoben – bereit zum Druck',
+      text: `${fixed} ${fixed === 1 ? 'Punkt wird' : 'Punkte werden'} durch die Optimierung gelöst.` };
+  } else {
+    const v = computeVerdict(sAfter);
+    verdict = { level: v.level, title: v.title,
+      text: `${problems.length} ${problems.length === 1 ? 'Punkt' : 'Punkte'} gefunden, ${fixed} behoben, ${open} ${open === 1 ? 'bleibt' : 'bleiben'} offen – Details unten.` };
+  }
+
+  const cfg = buildEffectiveSettings();
+  const plates = appState.originalPlates;
+  const objCount = plates.reduce((n, p) => n + p.objects.length, 0);
+  const nozzle = asArray(getVal(cfg, 'nozzle_diameter'))[0] || '0.4';
+  const layer = asArray(getVal(cfg, 'layer_height'))[0] || '?';
+  const matLabel = appState.selectedMaterial === 'auto'
+    ? detectMaterialCategory(appState.settings).label
+    : appState.selectedMaterial.toUpperCase().replace('_', '-');
+  const slice = plates.map(p => p.slice).find(Boolean);
+  const facts = [
+    ['Datei', appState.fileName],
+    ['Bauteile', `${objCount} auf ${plates.length} Platte${plates.length === 1 ? '' : 'n'}`],
+    ['Material', matLabel],
+    ['Düse / Schicht', `${nozzle} mm / ${layer} mm`]
+  ];
+  if (appState.scalePercent !== 100) facts.splice(1, 0, ['Größe', `${appState.scalePercent} %`]);
+  if (slice && slice.predictionSec) facts.push(['Druckzeit (alt)', `${formatDuration(slice.predictionSec)} · ${slice.weightG.toFixed(0)} g`]);
+
+  const changed = sAfter.score !== sBefore.score;
+  verdictCard.className = `verdict-card ${verdict.level}`;
+  verdictCard.innerHTML = `
+    <div class="score-pair" title="Qualitätswert vor und nach der Optimierung">
+      <div class="score-ring ${ringClass(sBefore.score)}" style="--p:${sBefore.score}"><span>${sBefore.score}<small>vorher</small></span></div>
+      ${changed ? `<span class="score-arrow">→</span>
+      <div class="score-ring ${ringClass(sAfter.score)}" style="--p:${sAfter.score}"><span>${sAfter.score}<small>nachher</small></span></div>` : ''}
+    </div>
+    <div>
+      <h2 class="verdict-title">${esc(verdict.title)}</h2>
+      <p class="verdict-text">${esc(verdict.text)}</p>
+      <div class="facts">${facts.map(([k, v]) => `<span class="fact">${esc(k)}: <b>${esc(String(v))}</b></span>`).join('')}</div>
+    </div>
+    <div></div>`;
+}
+
+function renderPurposeAndChoices() {
+  const sug = appState.purposeSuggestion;
+  profileCards.querySelectorAll('.purpose-card').forEach(card => {
+    const prof = card.dataset.profile;
+    card.classList.toggle('selected', prof === appState.selectedProfile);
+    const old = card.querySelector('.tag');
+    if (old) old.remove();
+    if (sug && sug.reason && sug.profile === prof) {
+      card.insertAdjacentHTML('afterbegin', '<span class="tag">Vorschlag</span>');
+    }
+  });
+  purposeHint.innerHTML = sug && sug.reason
+    ? `<strong>Vorschlag:</strong> ${esc(PURPOSES[sug.profile].label)} – ${esc(sug.reason)}. Du kannst jederzeit ein anderes Ziel wählen.`
+    : '';
+
+  materialPills.querySelectorAll('.chip').forEach(c => c.classList.toggle('selected', c.dataset.mat === appState.selectedMaterial));
+  optMaterialExpert.value = appState.selectedMaterial;
+
+  document.querySelectorAll('.seg[data-target]').forEach(seg => {
+    const val = document.getElementById(seg.dataset.target).value;
+    seg.querySelectorAll('button').forEach(b => b.classList.toggle('active', b.dataset.value === val));
+  });
+}
+
+function findingHtml(f) {
+  const icon = { crit: '!', warn: '!', ok: '✓', info: 'i' }[f.level] || 'i';
+  const tag = (f.level === 'crit' || f.level === 'warn')
+    ? (f.resolved ? '<span class="state-tag fixed">wird behoben</span>' : (f.isNew ? '<span class="state-tag open">neu durch Größe</span>' : '<span class="state-tag open">bleibt offen</span>'))
+    : '';
+  const info = f.kbKey && resolveKbEntry(f.kbKey) ? ` <span class="info-tip" data-kb="${esc(f.kbKey)}">i</span>` : '';
+  return `<div class="finding ${f.level}">
+    <span class="ico">${icon}</span>
+    <div><div class="finding-title">${esc(f.title)}${info}</div><p class="finding-desc">${esc(f.desc)}</p></div>
+    ${tag}
+  </div>`;
+}
+
+function renderFindings(annotated) {
+  const rank = { crit: 0, warn: 1, info: 2, ok: 3 };
+  const sorted = annotated.slice().sort((a, b) => (rank[a.level] ?? 4) - (rank[b.level] ?? 4));
+  const problems = sorted.filter(f => f.level === 'crit' || f.level === 'warn');
+  const rest = sorted.filter(f => !(f.level === 'crit' || f.level === 'warn'));
+  const fixed = problems.filter(f => f.resolved).length;
+  findingsCount.textContent = problems.length ? `${problems.length} Punkte · ${fixed} behoben` : 'alles in Ordnung';
+
+  const shown = appState.showAllFindings ? sorted : problems.slice(0, FINDINGS_PREVIEW);
+  let html = problems.length === 0 && !appState.showAllFindings
+    ? '<div class="empty-ok">✓ Keine Probleme gefunden – Layout und Einstellungen passen zum P2S.</div>'
+    : shown.map(findingHtml).join('');
+  const hidden = appState.showAllFindings ? 0 : (problems.length - Math.min(problems.length, FINDINGS_PREVIEW)) + rest.length;
+  if (appState.showAllFindings) {
+    html += '<button class="more-btn" data-act="findings-less">Weniger anzeigen</button>';
+  } else if (hidden > 0) {
+    html += `<button class="more-btn" data-act="findings-more">${hidden} weitere Prüfungen anzeigen</button>`;
+  }
+  findingsList.innerHTML = html;
+}
+
+function recoItemHtml(d, idx) {
+  const entry = resolveKbEntry(d.key);
+  const name = friendlyParamName(d.key, entry && entry.title);
+  const link = entry ? ` <span class="info-tip" data-kb="${esc(d.key)}">i</span>` : '';
+  const reason = d.reason.length > 220 ? d.reason.slice(0, 219) + '…' : d.reason;
+  return `<div class="finding reco">
+    <div>
+      <div class="finding-title">${esc(name)}${link}</div>
+      <p class="finding-desc">${esc(reason)}</p>
+      <div class="chg"><span class="val-old" title="${esc(d.oldDisplay)}">${esc(shortValue(d.oldDisplay))}</span> → <span class="val-new" title="${esc(d.newDisplay)}">${esc(shortValue(d.newDisplay))}</span></div>
+    </div>
+    <label class="switch" title="Änderung ein-/ausschalten"><input type="checkbox" class="reco-cb" data-idx="${idx}" ${d.enabled ? 'checked' : ''}><span></span></label>
+  </div>`;
+}
+
+function renderRecos() {
+  const diffs = appState.paramDiffs.map((d, idx) => ({ d, idx }))
+    .sort((a, b) => paramRank(a.d.key) - paramRank(b.d.key));
+  const enabled = diffs.filter(x => x.d.enabled).length;
+  recoCount.textContent = diffs.length ? `${enabled} von ${diffs.length} aktiv` : '';
+
+  const origCount = appState.originalPlates.filter(p => p.objects.length > 0).length || appState.originalPlates.length;
+  const optCount = appState.optimizedPlates.length;
+  const rotated = appState.optimizedPlates.flatMap(p => p.objects).filter(o => o.rotated90).length;
+  const layoutOn = layoutStrategyEl.value !== 'keep_original';
+  let html = '';
+
+  if (layoutOn && appState.originalPlates.some(p => p.objects.length)) {
+    const origIssues = appState.originalPlates.flatMap(p => p.objects.flatMap(o => o.issues)).length;
+    const optIssues = appState.optimizedPlates.flatMap(p => p.objects.flatMap(o => o.issues)).length;
+    html += `<div class="finding ${optIssues === 0 ? 'ok' : 'warn'}">
+      <span class="ico">▦</span>
+      <div><div class="finding-title">Anordnung auf der Platte</div>
+      <p class="finding-desc">${origCount} → ${optCount} Platte${optCount === 1 ? '' : 'n'}, Layout-Warnungen ${origIssues} → ${optIssues}${rotated ? `, ${rotated} Bauteil${rotated === 1 ? '' : 'e'} gedreht` : ''}. Sperrzonen von Cutter, Purge-Linie und Zusatzlüfter sind berücksichtigt.</p></div>
+      <span></span></div>`;
+  }
+
+  html += appState.materialAdvisories.map(adv => `<div class="finding ${adv.level}">
+      <span class="ico">${adv.level === 'crit' || adv.level === 'warn' ? '!' : 'i'}</span>
+      <div><div class="finding-title">${esc(adv.title)}</div><p class="finding-desc">${esc(adv.desc)}</p>${adv.action ? `<button class="btn btn-secondary btn-sm adv-act" data-act="${esc(adv.action.type)}" data-pct="${esc(String(adv.action.pct))}">${esc(adv.action.label)}</button>` : ''}</div><span></span></div>`).join('');
+
+  if (diffs.length === 0) {
+    html += '<div class="empty-ok">✓ Die Slicer-Einstellungen passen bereits zu deinem Ziel.</div>';
+  } else {
+    const shown = appState.showAllRecos ? diffs : diffs.slice(0, RECOS_PREVIEW);
+    html += shown.map(x => recoItemHtml(x.d, x.idx)).join('');
+    if (appState.showAllRecos) {
+      html += '<button class="more-btn" data-act="recos-less">Weniger anzeigen</button>';
+    } else if (diffs.length > RECOS_PREVIEW) {
+      html += `<button class="more-btn" data-act="recos-more">${diffs.length - RECOS_PREVIEW} weitere Änderungen anzeigen</button>`;
+    }
+  }
+  recoList.innerHTML = html;
+
+  const layoutNote = layoutOn ? 'neue Anordnung' : 'Anordnung unverändert';
+  actionTitle.textContent = appState.is3mf ? 'Optimierte Datei bereit' : 'Einstellungen bereit';
+  actionSub.textContent = appState.is3mf
+    ? `${enabled} Einstellungs-Änderung${enabled === 1 ? '' : 'en'} + ${layoutNote}. Danach in Bambu Studio neu slicen.`
+    : `${enabled} Einstellungs-Änderung${enabled === 1 ? '' : 'en'} – für den .3mf-Export bitte eine .3mf laden.`;
+}
+
+// --- Skalierung ---
+const scaleRange = document.getElementById('scaleRange');
+const scalePercent = document.getElementById('scalePercent');
+const scaleHint = document.getElementById('scaleHint');
+let scaleTimer = null;
+
+function setScale(pct, immediate) {
+  pct = Math.max(10, Math.min(500, Math.round((Number(pct) || 100) * 10) / 10));
+  appState.scalePercent = pct;
+  scaleRange.value = Math.min(300, Math.max(20, pct));
+  scalePercent.value = pct;
+  clearTimeout(scaleTimer);
+  if (!appState.fileName) return;
+  if (immediate) recomputeAndRefresh();
+  else scaleTimer = setTimeout(recomputeAndRefresh, 120);
+}
+
+function renderScaleHint() {
+  document.querySelectorAll('#scaleChips .chip[data-scale]').forEach(c =>
+    c.classList.toggle('selected', Number(c.dataset.scale) === appState.scalePercent));
+  scaleRange.value = Math.min(300, Math.max(20, appState.scalePercent));
+  scalePercent.value = appState.scalePercent;
+  const info = appState.scaleInfo;
+  const all = appState.originalPlates.flatMap(p => p.objects);
+  if (!all.length) { scaleHint.textContent = ''; return; }
+  if (!info) {
+    const fit = maxFitScalePercent(all);
+    scaleHint.innerHTML = `Original-Größe. Maximal <strong>${fit} %</strong> passen aufs Druckbett.`;
+    return;
+  }
+  const wall = info.loopsFrom !== info.loopsTo
+    ? `Wandstärke <strong>${info.wallFrom.toFixed(1)} → ${info.wallTo.toFixed(1)} mm</strong> (${info.loopsFrom} → ${info.loopsTo} Wände)`
+    : `Wandstärke bleibt <strong>${info.wallTo.toFixed(1)} mm</strong>`;
+  scaleHint.innerHTML = `Größtes Bauteil: ${esc(info.biggestFrom)} → <strong>${esc(info.biggestTo)} mm</strong><br>${wall} – Deckschichten und Infill werden mitgerechnet.`;
+}
+
+scaleRange.addEventListener('input', () => setScale(scaleRange.value, false));
+scalePercent.addEventListener('change', () => setScale(scalePercent.value, true));
+document.getElementById('scaleChips').addEventListener('click', (e) => {
+  const b = e.target.closest('.chip');
+  if (!b) return;
+  if (b.id === 'btnFitBed') {
+    const all = appState.originalPlates.flatMap(p => p.objects);
+    if (all.length) setScale(maxFitScalePercent(all), true);
+  } else if (b.dataset.scale) {
+    setScale(b.dataset.scale, true);
+  }
+});
+
+// --- Interaktion ---
+recoList.addEventListener('change', (e) => {
+  if (!e.target.classList.contains('reco-cb')) return;
+  appState.paramDiffs[parseInt(e.target.dataset.idx, 10)].enabled = e.target.checked;
+  renderCoach();
+  renderActivePlate();
+  renderRawTable(buildEffectiveSettings(), searchInput.value);
+});
+document.addEventListener('click', (e) => {
+  const act = e.target.closest && e.target.closest('[data-act]');
+  if (!act) return;
+  const a = act.dataset.act;
+  if (a === 'findings-more') appState.showAllFindings = true;
+  else if (a === 'findings-less') appState.showAllFindings = false;
+  else if (a === 'recos-more') appState.showAllRecos = true;
+  else if (a === 'recos-less') appState.showAllRecos = false;
+  else if (a === 'pick-profile') { appState.selectedProfile = act.dataset.profile; recomputeAndRefresh(); return; }
+  else if (a === 'apply-scale') { setScale(Number(act.dataset.pct), true); return; }
+  else return;
+  renderCoach();
+});
+document.querySelectorAll('.seg[data-target]').forEach(seg => {
+  seg.addEventListener('click', (e) => {
+    const btn = e.target.closest('button');
+    if (!btn) return;
+    const sel = document.getElementById(seg.dataset.target);
+    sel.value = btn.dataset.value;
+    sel.dispatchEvent(new Event('change'));
+  });
+});
+
+// =========================================================================
+// WERKZEUGE: Kosten & Material, Varianten-Vergleich, Passung & Toleranz
+// =========================================================================
+const costPrice = document.getElementById('costPrice');
+const costRemain = document.getElementById('costRemain');
+const costTable = document.getElementById('costTable');
+const costSummary = document.getElementById('costSummary');
+const variantsBody = document.getElementById('variantsBody');
+const toolVariants = document.getElementById('toolVariants');
+const toolCost = document.getElementById('toolCost');
+const fitSeg = document.getElementById('fitSeg');
+const fitHint = document.getElementById('fitHint');
+const fitSummary = document.getElementById('fitSummary');
+
+const fmtEuro = (n) => n.toFixed(2).replace('.', ',') + ' €';
+const fmtG = (n) => (n >= 100 ? n.toFixed(0) : n.toFixed(1)).replace('.', ',') + ' g';
+const fmtM = (n) => (n >= 100 ? n.toFixed(0) : n.toFixed(1)).replace('.', ',') + ' m';
+
+// Persistente Komfort-Einstellungen (Spulenpreis/Rest) – nur lokal im Browser
+try {
+  const saved = JSON.parse(localStorage.getItem('p2s-druck-coach.prefs') || '{}');
+  if (saved.pricePerKg > 0) appState.costPrefs.pricePerKg = saved.pricePerKg;
+  if (saved.remainingG > 0) appState.costPrefs.remainingG = saved.remainingG;
+} catch (_) { /* Speicher nicht verfügbar */ }
+costPrice.value = appState.costPrefs.pricePerKg;
+costRemain.value = appState.costPrefs.remainingG || '';
+function savePrefs() {
+  try { localStorage.setItem('p2s-druck-coach.prefs', JSON.stringify(appState.costPrefs)); } catch (_) { /* ignorieren */ }
+}
+
+function currentMaterialCode(cfgOriginal) {
+  return appState.selectedMaterial === 'auto' ? detectMaterialCategory(cfgOriginal).code : appState.selectedMaterial;
+}
+
+// Verbrauch/Zeit fuer einen Plattensatz aus Mesh-Volumen und Slicer-Parametern
+function estimateState(cfg, plates, profile, matCode) {
+  const nozzle = toNum(asArray(getVal(cfg, 'nozzle_diameter'))[0], 0.4);
+  const lw = toNum(asArray(getVal(cfg, 'line_width'))[0], +(nozzle * 1.05).toFixed(2));
+  const wallLoops = toNum(getVal(cfg, 'wall_loops'), 2);
+  const top = toNum(getVal(cfg, 'top_shell_layers'), 5);
+  const bot = toNum(getVal(cfg, 'bottom_shell_layers'), 4);
+  const lh = toNum(asArray(getVal(cfg, 'layer_height'))[0], 0.2);
+  const dens = toNum(getVal(cfg, 'sparse_infill_density'), 15) / 100;
+  const speedFactor = { quality: 0.75, speed: 1.35, strength: 0.9, stiffness: 0.9, balanced: 1 }[profile] || 1;
+  let any = false;
+  const per = plates.map(pl => {
+    let grams = 0, meters = 0, sec = 0, maxLayers = 0;
+    pl.objects.forEach(o => {
+      if (!o.volumeMm3) return;
+      any = true;
+      const e = estimatePrint({ volume: o.volumeMm3, area: o.areaMm2 || o.volumeMm3 / 5, height: o.size.z, wallLoops, lineWidth: lw,
+        topLayers: top, bottomLayers: bot, layerHeight: lh, infillDensity: dens, materialCode: matCode, speedFactor });
+      const layers = o.size.z / lh;
+      grams += e.grams; meters += e.meters; sec += e.seconds - layers * 2.5; maxLayers = Math.max(maxLayers, layers);
+    });
+    return { grams, meters, seconds: sec + maxLayers * 2.5 };
+  });
+  const total = per.reduce((a, p) => ({ grams: a.grams + p.grams, meters: a.meters + p.meters, seconds: a.seconds + p.seconds }), { grams: 0, meters: 0, seconds: 0 });
+  return { any, per, total };
+}
+
+// Kalibrierung auf die echten Slicer-Werte der Originaldatei (falls vorhanden)
+function slicerCalibration(estOrig) {
+  const sl = appState.originalPlates.map(p => p.slice).filter(Boolean);
+  if (!sl.length || sl.length !== appState.originalPlates.filter(p => p.objects.length).length) return { g: 1, t: 1, real: null };
+  const w = sl.reduce((a, s) => a + (s.weightG || 0), 0);
+  const t = sl.reduce((a, s) => a + (s.predictionSec || 0), 0);
+  return {
+    g: w > 0 && estOrig.total.grams > 0 ? w / estOrig.total.grams : 1,
+    t: t > 0 && estOrig.total.seconds > 0 ? t / estOrig.total.seconds : 1,
+    real: { grams: w, seconds: t }
+  };
+}
+
+function renderCostTool() {
+  const mat = currentMaterialCode(appState.settings);
+  const estO = estimateState(appState.settings, appState.originalPlates, 'balanced', mat);
+  if (!estO.any) {
+    costSummary.textContent = 'keine Mesh-Daten in dieser Datei';
+    costTable.innerHTML = '<p class="tool-note">Für diese Datei liegen keine Bauteil-Meshes vor (z. B. reine .json-Einstellungen) – eine Schätzung ist nicht möglich.</p>';
+    return;
+  }
+  const cal = slicerCalibration(estO);
+  const estN = estimateState(buildEffectiveSettings(), appState.optimizedPlates.length ? appState.optimizedPlates : appState.originalPlates, appState.selectedProfile, mat);
+  const price = appState.costPrefs.pricePerKg;
+  const rem = appState.costPrefs.remainingG;
+  const o = { g: estO.total.grams * cal.g, m: estO.total.meters * cal.g, s: estO.total.seconds * cal.t };
+  const n = { g: estN.total.grams * cal.g, m: estN.total.meters * cal.g, s: estN.total.seconds * cal.t };
+  const row = (label, a, b, fmt, lowerIsBetter) => {
+    const d = b - a;
+    const rel = a > 0 ? (d / a) * 100 : 0;
+    const cls = Math.abs(rel) < 1 ? '' : ((d < 0) === lowerIsBetter ? 'good' : 'bad');
+    return `<tr><td>${label}</td><td>${fmt(a)}</td><td>${fmt(b)}</td><td class="${cls}">${Math.abs(rel) < 1 ? '±0 %' : (rel > 0 ? '+' : '−') + Math.abs(rel).toFixed(0) + ' %'}</td></tr>`;
+  };
+  const perPlate = estN.per.length > 1
+    ? `<p class="tool-note">Pro Platte (nachher): ${estN.per.map((p, i) => `Platte ${i + 1}: ${fmtG(p.grams * cal.g)} · ${formatDuration(p.seconds * cal.t)}`).join(' &nbsp;|&nbsp; ')}</p>` : '';
+  let spool = '';
+  if (rem > 0) {
+    spool = n.g <= rem
+      ? `<p class="tool-note"><span class="good">✓ Die Restmenge reicht</span> – ${fmtG(rem)} auf der Spule, Bedarf ${fmtG(n.g)} (Reserve ${fmtG(rem - n.g)}).</p>`
+      : `<p class="tool-note"><span class="bad">⚠ Die Restmenge reicht nicht</span> – es fehlen ca. ${fmtG(n.g - rem)}. Neue Spule einplanen oder Infill reduzieren.</p>`;
+  }
+  const basis = cal.real
+    ? 'Basis: Slicer-Werte deiner Datei, umgerechnet auf die optimierten Einstellungen.'
+    : 'Basis: Schätzung aus dem Bauteilvolumen (keine Slicer-Werte in der Datei) – Richtwert, Abweichung ca. ±25 %.';
+  costTable.innerHTML = `<div class="tbl-scroll"><table class="tbl">
+    <thead><tr><th></th><th>Vorher</th><th>Nachher</th><th>Änderung</th></tr></thead><tbody>
+    ${row('Filament', o.g, n.g, fmtG, true)}
+    ${row('Länge (1,75 mm)', o.m, n.m, fmtM, true)}
+    ${row(`Kosten (${price.toFixed(2).replace('.', ',')} €/kg)`, o.g / 1000 * price, n.g / 1000 * price, fmtEuro, true)}
+    ${row('Druckzeit', o.s, n.s, formatDuration, true)}
+    </tbody></table></div>${perPlate}${spool}<p class="tool-note">${basis} Stützen, Brim, Purge und Wechsel sind nicht enthalten.</p>`;
+  costSummary.textContent = `nachher ca. ${fmtG(n.g)} · ${formatDuration(n.s)} · ${fmtEuro(n.g / 1000 * price)}`;
+}
+
+// --- Varianten-Vergleich ---
+const VARIANT_ORDER = ['balanced', 'strength', 'stiffness', 'quality', 'speed'];
+function evaluateVariant(profile) {
+  const snap = { profile: appState.selectedProfile, diffs: appState.paramDiffs, adv: appState.materialAdvisories,
+    opt: appState.optimizedPlates, work: appState.workPlates, si: appState.scaleInfo };
+  try {
+    appState.selectedProfile = profile;
+    runOptimization(true);
+    const cfg = buildEffectiveSettings();
+    const plates = appState.optimizedPlates;
+    const score = computeAuditScore(collectFindings(plates, cfg));
+    const mat = currentMaterialCode(appState.settings);
+    return { profile, cfg, score, est: estimateState(cfg, plates, profile, mat), changes: appState.paramDiffs.length };
+  } finally {
+    appState.selectedProfile = snap.profile; appState.paramDiffs = snap.diffs; appState.materialAdvisories = snap.adv;
+    appState.optimizedPlates = snap.opt; appState.workPlates = snap.work; appState.scaleInfo = snap.si;
+  }
+}
+
+function renderVariants() {
+  if (!toolVariants.open) return;
+  const mat = currentMaterialCode(appState.settings);
+  const cal = slicerCalibration(estimateState(appState.settings, appState.originalPlates, 'balanced', mat));
+  const vars = VARIANT_ORDER.map(evaluateVariant);
+  const hasEst = vars[0].est.any;
+  const minT = Math.min(...vars.map(v => v.est.total.seconds));
+  const minG = Math.min(...vars.map(v => v.est.total.grams));
+  const maxS = Math.max(...vars.map(v => v.score.score));
+  const scoreTie = vars.every(v => v.score.score === maxS);
+  const tTie = vars.every(v => v.est.total.seconds === minT);
+  const gTie = vars.every(v => v.est.total.grams === minG);
+  const price = appState.costPrefs.pricePerKg;
+  variantsBody.innerHTML = `<div class="tbl-scroll"><table class="tbl">
+    <thead><tr><th>Ziel</th><th>Wände / Infill / Schicht</th>${hasEst ? '<th>Zeit</th><th>Filament</th><th>Kosten</th>' : ''}<th>Qualität</th><th></th></tr></thead><tbody>
+    ${vars.map(v => {
+      const c = v.cfg;
+      const feat = `${toNum(getVal(c, 'wall_loops'), 2)} / ${toNum(getVal(c, 'sparse_infill_density'), 15)} % / ${asArray(getVal(c, 'layer_height'))[0] || '?'} mm`;
+      const t = v.est.total.seconds * cal.t, g = v.est.total.grams * cal.g;
+      const sel = v.profile === appState.selectedProfile;
+      return `<tr class="${sel ? 'sel' : ''}"><td><b>${esc(PURPOSES[v.profile].label)}</b></td><td>${esc(feat)}</td>
+        ${hasEst ? `<td>${formatDuration(t)}${!tTie && v.est.total.seconds === minT ? '<span class="mini-tag">schnellste</span>' : ''}</td>
+        <td>${fmtG(g)}${!gTie && v.est.total.grams === minG ? '<span class="mini-tag">sparsamste</span>' : ''}</td><td>${fmtEuro(g / 1000 * price)}</td>` : ''}
+        <td>${v.score.score}/100${!scoreTie && v.score.score === maxS ? '<span class="mini-tag">beste</span>' : ''}</td>
+        <td>${sel ? '✓ gewählt' : `<button class="btn btn-secondary btn-sm" data-act="pick-profile" data-profile="${v.profile}">Wählen</button>`}</td></tr>`;
+    }).join('')}</tbody></table></div>
+    <p class="tool-note">Gleiche Datei, gleiches Material – nur das Ziel wechselt. Zeit und Filament sind ${cal.real ? 'auf deine Slicer-Werte kalibriert' : 'Schätzwerte aus dem Bauteilvolumen'}; „Qualität“ ist der Prüf-Score nach der Optimierung.</p>`;
+}
+
+// --- Problem-Doktor ---
+const doctorChips = document.getElementById('doctorChips');
+const doctorHint = document.getElementById('doctorHint');
+const doctorSummary = document.getElementById('doctorSummary');
+doctorChips.innerHTML = SYMPTOMS.map(s => `<button class="chip" data-symptom="${s.id}">${esc(s.label)}</button>`).join('');
+doctorChips.addEventListener('click', (e) => {
+  const b = e.target.closest('.chip');
+  if (!b) return;
+  const id = b.dataset.symptom;
+  const i = appState.symptoms.indexOf(id);
+  if (i >= 0) appState.symptoms.splice(i, 1); else appState.symptoms.push(id);
+  if (appState.fileName) recomputeAndRefresh(); else renderDoctor();
+});
+function renderDoctor() {
+  doctorChips.querySelectorAll('.chip').forEach(c => c.classList.toggle('selected', appState.symptoms.includes(c.dataset.symptom)));
+  const n = appState.symptoms.length;
+  doctorSummary.textContent = n
+    ? `${n} Symptom${n === 1 ? '' : 'e'} gewählt: ${appState.symptoms.map(id => SYMPTOMS.find(s => s.id === id).label).join(', ')}`
+    : 'Was stört dich am Druck? Symptom wählen, Coach korrigiert';
+  doctorHint.textContent = n
+    ? 'Die Korrekturen stehen unter „Das würde ich ändern“, Ursache und Praxistipps (Trocknen, Platte reinigen …) direkt dort als Hinweis.'
+    : 'Mehrfachauswahl möglich. Der Coach ändert nur Einstellungen, die zum Symptom und zu deinem Material passen.';
+}
+
+// --- Passung & Toleranz ---
+function renderFitTool() {
+  fitSeg.querySelectorAll('button').forEach(b => b.classList.toggle('active', b.dataset.value === appState.fitMode));
+  const mat = currentMaterialCode(appState.settings);
+  const nozzle = toNum(asArray(getVal(buildEffectiveSettings(), 'nozzle_diameter'))[0], 0.4);
+  const clr = fitClearance(appState.fitMode, mat, nozzle);
+  const label = { none: '', snap: 'Steck-/Deckelpassung', thread: 'Gewinde', press: 'Presspassung' }[appState.fitMode];
+  if (clr === null) {
+    fitSummary.textContent = 'für Deckel, Steckverbindungen, Gewinde';
+    fitHint.textContent = 'Wähle eine Passungsart: Der Coach gleicht dann Bohrungen, Elefantenfuß und Außenwand für maßhaltigen Druck aus und nennt dir das passende Spiel für deine Konstruktion.';
+  } else {
+    fitSummary.textContent = `${label} · Spiel ${clr.toFixed(2).replace('.', ',')} mm pro Seite`;
+    fitHint.innerHTML = `<strong>${esc(label)}:</strong> Plane im CAD ca. <strong>${clr.toFixed(2).replace('.', ',')} mm Spiel pro Seite</strong> ein (${esc(mat.toUpperCase().replace('_', '-'))}, ${nozzle}-mm-Düse). Der Coach aktiviert präzise Außenwand, Bohrungs- und Elefantenfuß-Ausgleich – Details unter „Das würde ich ändern“.`;
+  }
+}
+
+function renderTools() {
+  renderCostTool();
+  renderVariants();
+  renderFitTool();
+  renderDoctor();
+}
+
+costPrice.addEventListener('change', () => {
+  const v = parseFloat(costPrice.value);
+  if (v > 0) { appState.costPrefs.pricePerKg = v; savePrefs(); renderCostTool(); renderVariants(); }
+});
+costRemain.addEventListener('change', () => {
+  appState.costPrefs.remainingG = Math.max(0, parseFloat(costRemain.value) || 0);
+  savePrefs(); renderCostTool();
+});
+toolVariants.addEventListener('toggle', () => { if (appState.fileName) renderVariants(); });
+fitSeg.addEventListener('click', (e) => {
+  const b = e.target.closest('button');
+  if (!b) return;
+  appState.fitMode = b.dataset.value;
+  recomputeAndRefresh();
+});
+
+// --- Footer & Release-Notes ---
+(function initFooter() {
+  const B = (typeof P2S_BUILD !== 'undefined') ? P2S_BUILD : { version: '?', date: '', notes: [] };
+  document.getElementById('footVersion').textContent = 'v' + B.version;
+  document.getElementById('footRelease').textContent = B.date ? 'Release ' + B.date : '';
+  document.getElementById('footBuild').textContent =
+    `Erstellt für Bambu Lab P2S (256×256×256 mm) · Bambu Studio .3mf · ${B.notes.length ? 'Zuletzt: ' + B.notes[0].title : ''}`;
+  const modal = document.getElementById('releaseModal');
+  const card = document.getElementById('releaseModalCard');
+  document.getElementById('btnReleaseNotes').addEventListener('click', () => {
+    card.innerHTML = `
+      <div class="modal-head"><h3>Neuigkeiten &amp; Versionshistorie</h3>
+        <button class="modal-close" id="closeReleaseBtn">Schließen ✕</button></div>
+      ${B.notes.map(n => `<div class="rel-entry"><h4>v${esc(n.version)} – ${esc(n.title)}<small>${esc(n.date)}</small></h4>
+        <ul>${n.items.map(i => `<li>${esc(i)}</li>`).join('')}</ul></div>`).join('')}`;
+    modal.classList.remove('hidden');
+    document.getElementById('closeReleaseBtn').addEventListener('click', () => modal.classList.add('hidden'));
+  });
+  modal.addEventListener('click', (e) => { if (e.target === modal) modal.classList.add('hidden'); });
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape') modal.classList.add('hidden'); });
+})();
 
   </script>
   <script>

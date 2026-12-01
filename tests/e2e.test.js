@@ -12,8 +12,8 @@ const fs = require('fs');
 const os = require('os');
 // Standalone-Test: die HTML wird ALLEIN in ein leeres Verzeichnis kopiert (keine Nachbardateien).
 const TMP = fs.mkdtempSync(path.join(os.tmpdir(), 'p2s-standalone-'));
-fs.copyFileSync(path.join(ROOT, 'bambu-p2s-setup-checker-v4.html'), path.join(TMP, 'checker.html'));
-const HTML = 'file://' + path.join(TMP, 'checker.html');
+fs.copyFileSync(path.join(ROOT, 'p2s-druck-coach.html'), path.join(TMP, 'coach.html'));
+const HTML = 'file://' + path.join(TMP, 'coach.html');
 const SAMPLE = path.join(ROOT, 'testdata', 'TreeBowl12.3mf');
 
 let passed = 0, failed = 0;
@@ -34,8 +34,9 @@ function ok(cond, name, extra) {
   console.log('Start');
   await page.goto(HTML);
   ok(await page.evaluate(() => typeof JSZip !== 'undefined'), 'JSZip eingebettet');
-  ok(await page.evaluate(() => typeof evaluatePlateLayout === 'function' && typeof computeAuditScore === 'function'), 'p2s-core.js geladen');
-  ok(await page.locator('#guideSearchInput').count() === 1, 'Parameter-Guide vorhanden');
+  ok(await page.evaluate(() => typeof evaluatePlateLayout === 'function' && typeof computeVerdict === 'function'), 'Kernlogik eingebettet');
+  ok((await page.title()).includes('Druck-Coach'), 'Titel: P2S Druck-Coach');
+  ok(await page.locator('#appFooter').isVisible(), 'Footer auch ohne Datei sichtbar');
 
   console.log('Datei laden (TreeBowl12.3mf, ~11 MB / 80 MB Mesh)');
   // Main-Thread-Responsiveness: laengste Luecke zwischen zwei Animation-Frames waehrend des Ladens
@@ -45,33 +46,158 @@ function ok(cond, name, extra) {
   });
   const t0 = Date.now();
   await page.setInputFiles('#fileInput', SAMPLE);
-  await page.waitForFunction(() => document.querySelectorAll('#checksList > *').length > 0, null, { timeout: 120000 });
+  await page.waitForFunction(() => document.querySelectorAll('#findingsList > *').length > 0, null, { timeout: 120000 });
   const loadMs = Date.now() - t0;
   const maxGap = await page.evaluate(() => { window.__stop = true; return Math.round(window.__maxGap); });
   console.log(`       Ladezeit: ${loadMs} ms, laengste UI-Blockade: ${maxGap} ms`);
   ok(maxGap < 2000, 'UI bleibt beim Laden bedienbar (laengste Blockade < 2 s)', maxGap + ' ms');
   const objs = await page.locator('#objectsTableBody tr').count();
   const sizeTxt = (await page.locator('#objectsTableBody tr').first().innerText()).replace(/\s+/g, ' ');
-  console.log('       Objekt: ' + sizeTxt);
   ok(dialogs.length === 0, 'kein Fehlerdialog beim Laden', dialogs.join(' | '));
   ok(loadMs < 60000, 'Ladezeit < 60 s');
 
-  const checks = await page.locator('#checksList > *').count();
-  ok(checks >= 1, `Audit-Checks gerendert (${checks})`);
-  const score = (await page.locator('#scoreSummary').innerText()).trim();
-  ok(score.length > 0, `Score-Zusammenfassung: "${score}"`);
-  ok((await page.locator('#objectsTableBody tr').count()) >= 1, 'Objekttabelle gefuellt');
-  ok((await page.locator('#rawTableBody tr').count()) > 20, 'Rohparameter-Tabelle gefuellt');
-  ok((await page.locator('#detectedMatTag').first().innerText()).length > 0, 'Material erkannt');
+  console.log('Oberflaeche (vereinfacht)');
+  ok((await page.locator('#verdictCard').innerText()).length > 20, 'Gesamturteil sichtbar');
+  const verdict = (await page.locator('.verdict-title').innerText()).trim();
+  console.log(`       Urteil: ${verdict}`);
+  ok(await page.locator('.score-ring').count() >= 1, 'Score-Ring vorhanden');
+  ok((await page.locator('.purpose-card').count()) === 5, 'genau 5 Einsatzziele');
+  ok(await page.locator('.purpose-card.selected[data-profile="quality"]').count() === 1, 'Zielvorschlag fuer "TreeBowl" = Schoenste Optik');
+  ok(await page.locator('.purpose-card .tag').count() === 1, 'Vorschlag-Markierung sichtbar');
+  ok((await page.locator('#materialPills .chip').count()) <= 6, 'Material: max. 6 Auswahlchips');
+  ok((await page.locator('#detectedMatTag').innerText()).trim() === 'PLA', 'Material-Label ohne Duplikate');
+  ok(!(await page.locator('#expertPanel').evaluate(e => e.open)), 'Experten-Bereich standardmaessig zugeklappt');
 
-  console.log('Optimierungs-Modus');
-  const optBtn = page.locator('#btnModeOpt').first();
-  if (await optBtn.count()) {
-    await optBtn.click();
-    await page.waitForTimeout(500);
-    ok(await page.locator('#optRightPane').isVisible(), 'Optimierungs-Pane sichtbar');
-    ok((await page.locator('#diffTableBody tr').count()) >= 0, 'Diff-Tabelle vorhanden');
-  } else { ok(false, 'Optimierungs-Button gefunden'); }
+  // Ueberladung: sichtbare Befunde + Empfehlungen im Standard begrenzt
+  const visibleItems = await page.locator('#findingsList .finding, #recoList .finding').count();
+  ok(visibleItems <= 14, `Standardansicht begrenzt (${visibleItems} Eintraege)`);
+  ok((await page.locator('.finding-title:has-text("wall_loops")').count()) === 0, 'keine rohen Parameter-Keys in der Standardansicht');
+
+  // Intelligenz: Probleme werden als behoben markiert
+  const fixedTags = await page.locator('.state-tag.fixed').count();
+  const openTags = await page.locator('.state-tag.open').count();
+  console.log(`       Befunde: ${fixedTags} behoben, ${openTags} offen`);
+  ok(fixedTags >= 1, 'Optimierung behebt mind. einen Befund');
+  const ringTexts = await page.locator('.score-ring').allInnerTexts();
+  ok(ringTexts.length === 2, 'Vorher/Nachher-Score angezeigt', ringTexts.join('|'));
+
+  // Ziel wechseln -> Empfehlungen aendern sich
+  const recosBefore = await page.locator('#recoList').innerText();
+  await page.click('.purpose-card[data-profile="strength"]');
+  await page.waitForTimeout(300);
+  const recosAfter = await page.locator('#recoList').innerText();
+  ok(recosBefore !== recosAfter, 'Zielwechsel veraendert Empfehlungen');
+  ok(/Wandlinien/.test(await page.locator('#recoList').innerText()) || (await page.locator('#more-reco, [data-act="recos-more"]').count()) > 0, 'Festigkeit: Wandlinien-Empfehlung vorhanden/erreichbar');
+
+  // Empfehlung abschalten
+  const cntBefore = (await page.locator('#recoCount').innerText());
+  await page.locator('.switch').first().click();
+  ok((await page.locator('#recoCount').innerText()) !== cntBefore, 'Empfehlung abschaltbar (Zaehler aktualisiert)');
+
+  // "Mehr anzeigen"
+  if (await page.locator('[data-act="recos-more"]').count()) {
+    const n0 = await page.locator('#recoList .finding').count();
+    await page.click('[data-act="recos-more"]');
+    ok((await page.locator('#recoList .finding').count()) > n0, 'weitere Empfehlungen aufklappbar');
+  }
+
+  // Segmente: Anordnung nicht veraendern
+  await page.click('.seg[data-target="layoutStrategy"] button[data-value="keep_original"]');
+  await page.waitForTimeout(300);
+  ok(!/Anordnung auf der Platte/.test(await page.locator('#recoList').innerText()), 'Anordnung "nicht veraendern" blendet Layout-Empfehlung aus');
+  await page.click('.seg[data-target="layoutStrategy"] button[data-value="consolidate"]');
+
+  // Material per Chip
+  await page.click('#materialPills .chip[data-mat="petg"]');
+  await page.waitForTimeout(300);
+  ok(/PETG/.test(await page.locator('.verdict-card').innerText()), 'Materialwechsel (PETG) im Urteil sichtbar');
+  await page.click('#materialPills .chip[data-mat="auto"]');
+
+  // Skalierung mit Neuberechnung
+  console.log('Skalierung');
+  await page.fill('#scalePercent', '150'); await page.press('#scalePercent', 'Enter'); await page.waitForTimeout(500);
+  ok(/→/.test(await page.locator('#scaleHint').innerText()), 'Skalierung 150 %: neue Abmessungen/Wandstaerke angezeigt');
+  ok(/neu durch Größe/.test(await page.locator('#findingsList').innerText()), '150 %: Bauraum-Ueberschreitung als "neu durch Groesse" gemeldet');
+  ok(/Passt nicht mehr aufs Druckbett/.test(await page.locator('#recoList').innerText()), '150 %: Hinweis "passt nicht mehr aufs Druckbett"');
+  const wallTxt = await page.evaluate(() => appState.paramDiffs.map(d => d.key + ':' + d.newDisplay).join(' '));
+  ok(/wall_loops:[4-8]/.test(wallTxt) && /top_shell_layers:/.test(wallTxt), 'Skalierung 150 %: Wandlinien und Deckschichten neu berechnet', wallTxt);
+  await page.click('#btnFitBed'); await page.waitForTimeout(500);
+  ok(Number(await page.inputValue('#scalePercent')) === 123, 'Aufs Bett einpassen = 123 %');
+  ok(/bereit zum Druck/.test(await page.locator('.verdict-title').innerText()), 'eingepasst: keine Bauraum-Verletzung mehr');
+  await page.fill('#scalePercent', '50'); await page.press('#scalePercent', 'Enter'); await page.waitForTimeout(500);
+  ok(!/Cutter/.test(await page.locator('#findingsList').innerText()), '50 %: kleines Bauteil landet nicht in der Cutter-Sperrzone');
+  const si = await page.evaluate(() => appState.scaleInfo);
+  ok(si && si.loopsTo < si.loopsFrom && si.wallTo < si.wallFrom, `50 %: Wandstaerke reduziert (${si && si.loopsFrom} -> ${si && si.loopsTo} Waende)`);
+  const dims = await page.evaluate(() => { const o = appState.optimizedPlates[0].objects[0]; return [o.size.x, o.size.z]; });
+  ok(dims[1] > 95 && dims[1] < 110, 'optimiertes Bauteil ist auf ~50 % skaliert (Hoehe ' + dims[1].toFixed(0) + ' mm)');
+  await page.click('#scaleChips .chip[data-scale="100"]'); await page.waitForTimeout(400);
+  ok(Number(await page.inputValue('#scalePercent')) === 100, 'Zurueck auf 100 %');
+
+  // Werkzeuge: Kosten, Varianten, Passung
+  console.log('Werkzeuge');
+  ok(/g/.test(await page.locator('#costSummary').innerText()) && /€/.test(await page.locator('#costSummary').innerText()), 'Kosten-Kurzinfo (g, €) im Kopf des Werkzeugs');
+  await page.click('#toolCost > summary');
+  const costTxt = await page.locator('#costTable').innerText();
+  ok(/Filament/.test(costTxt) && /Druckzeit/.test(costTxt) && /Kosten/.test(costTxt), 'Kostentabelle: Filament, Kosten, Druckzeit');
+  const vol = await page.evaluate(() => appState.originalPlates[0].objects[0].volumeMm3);
+  ok(vol > 50000 && vol < 400000, `Mesh-Volumen aus der Datei gelesen (${Math.round(vol)} mm3)`);
+  await page.fill('#costRemain', '5'); await page.press('#costRemain', 'Enter'); await page.waitForTimeout(200);
+  ok(/reicht nicht/.test(await page.locator('#costTable').innerText()), 'Spulen-Check: 5 g Rest reichen nicht');
+  await page.fill('#costRemain', '5000'); await page.press('#costRemain', 'Enter'); await page.waitForTimeout(200);
+  ok(/Restmenge reicht/.test(await page.locator('#costTable').innerText()), 'Spulen-Check: 5000 g reichen');
+  await page.fill('#costPrice', '40'); await page.press('#costPrice', 'Enter'); await page.waitForTimeout(200);
+  ok(/40,00 €\/kg/.test(await page.locator('#costTable').innerText()), 'Spulenpreis wirkt auf Kosten');
+
+  await page.click('#toolVariants > summary'); await page.waitForTimeout(500);
+  ok((await page.locator('#variantsBody tbody tr').count()) === 5, 'Varianten-Vergleich: 5 Zeilen');
+  await page.click('#variantsBody [data-act="pick-profile"][data-profile="speed"]'); await page.waitForTimeout(500);
+  ok(await page.locator('.purpose-card.selected[data-profile="speed"]').count() === 1, 'Variante uebernehmen setzt das Ziel');
+
+  await page.click('#toolFit > summary');
+  await page.click('#fitSeg button[data-value="thread"]'); await page.waitForTimeout(500);
+  ok(/0,30 mm/.test(await page.locator('#fitHint').innerText()), 'Passung Gewinde: Spiel 0,30 mm (PLA, 0,4 mm)');
+  const fitKeys = await page.evaluate(() => appState.paramDiffs.map(d => d.key).join(' '));
+  ok(/precise_outer_wall/.test(fitKeys) && /xy_hole_compensation/.test(fitKeys), 'Passung: Bohrungs-Ausgleich und praezise Aussenwand');
+  await page.click('#materialPills .chip[data-mat="abs_asa"]'); await page.waitForTimeout(500);
+  ok(/schwindet/.test(await page.locator('#recoList').innerText()) && (await page.locator('[data-act="apply-scale"]').count()) === 1, 'ABS + Passung: Schwindungs-Hinweis mit Skalieren-Button');
+  await page.click('[data-act="apply-scale"]'); await page.waitForTimeout(500);
+  ok(Number(await page.inputValue('#scalePercent')) === 100.7, 'Schwindungsausgleich setzt 100,7 %');
+  await page.click('#scaleChips .chip[data-scale="100"]');
+  await page.click('#materialPills .chip[data-mat="auto"]');
+  await page.click('#fitSeg button[data-value="none"]'); await page.waitForTimeout(300);
+
+  // Problem-Doktor
+  console.log('Problem-Doktor');
+  await page.click('#toolDoctor > summary');
+  ok((await page.locator('#doctorChips .chip').count()) === 12, 'Doktor: 12 Symptome');
+  await page.click('#doctorChips .chip[data-symptom="stringing"]'); await page.waitForTimeout(500);
+  const docKeys = await page.evaluate(() => appState.paramDiffs.map(d => d.key).join(' '));
+  ok(/retraction_length|wipe/.test(docKeys), 'Doktor "Faeden": Rueckzug/Wischen in den Aenderungen', docKeys);
+  ok(/Gegen „Fäden/.test(await page.locator('#recoList').innerText()) || (await page.locator('[data-act="recos-more"]').count()) > 0, 'Doktor: Ursache/Tipps als Hinweis erreichbar');
+  ok(/Fäden/.test(await page.locator('#doctorSummary').innerText()), 'Doktor: Auswahl in der Kurzinfo');
+  await page.click('#doctorChips .chip[data-symptom="stringing"]'); await page.waitForTimeout(400);
+  ok(!/retraction_length/.test(await page.evaluate(() => appState.paramDiffs.map(d => d.key).join(' '))), 'Doktor: Abwaehlen nimmt die Korrekturen zurueck');
+
+  // Plate, Objekte, Experte
+  ok((await page.locator('#objectsTableBody tr').count()) >= 1, 'Objekttabelle gefuellt');
+  await page.click('#expertPanel > summary');
+  ok((await page.locator('#rawTableBody tr').count()) > 20, 'Experte: Rohparameter-Tabelle gefuellt');
+  await page.click('#expertPanel > summary');
+
+  // Parameter-Lexikon
+  await page.click('#btnOpenGuide');
+  ok(await page.locator('#guideSection').isVisible() && (await page.locator('#guideGrid > *').count()) >= 40, 'Parameter-Lexikon (>= 40 Eintraege)');
+  await page.click('#btnCloseGuide');
+  ok(await page.locator('#verdictCard').isVisible(), 'Zurueck zum Coach');
+
+  // Footer: Versions- und Release-Info
+  const pkg = require(path.join(ROOT, 'package.json'));
+  ok((await page.locator('#footVersion').innerText()) === 'v' + pkg.version, `Footer zeigt Version v${pkg.version}`);
+  ok(/Release \d{4}-\d{2}-\d{2}/.test(await page.locator('#footRelease').innerText()), 'Footer zeigt Release-Datum');
+  await page.click('#btnReleaseNotes');
+  ok(await page.locator('#releaseModal').isVisible() && (await page.locator('.rel-entry').count()) >= 3, 'Release-Notes-Modal mit Versionshistorie');
+  await page.keyboard.press('Escape');
+  ok(await page.locator('#releaseModal').isHidden(), 'Release-Notes per Escape schliessbar');
 
   console.log('Export');
   const dl = page.locator('#btnDownload3mf');
@@ -87,14 +213,25 @@ function ok(cond, name, extra) {
   dialogs.length = 0;
   await page.setInputFiles('#fileInput', bad);
   await page.waitForTimeout(1500);
-  ok(dialogs.length === 1, 'defekte .3mf -> verstaendliche Fehlermeldung statt Absturz', dialogs.join('|'));
+  ok(await page.locator('#errorBanner').isVisible() && dialogs.length === 0, 'defekte .3mf -> verstaendliche Fehlermeldung im Banner statt Dialog');
   const js = path.join(TMP, 'cfg.json'); fs.writeFileSync(js, JSON.stringify({ layer_height: '0.2', filament_type: ['PETG'], nozzle_diameter: ['0.4'] }));
   dialogs.length = 0; errors.length = 0;
   await page.setInputFiles('#fileInput', js);
   await page.waitForTimeout(1500);
   ok(dialogs.length === 0 && errors.length === 0, '.json-Eingabe (project_settings) wird analysiert');
   ok((await page.locator('#detectedMatTag').innerText()).includes('PETG'), '.json: Material PETG erkannt');
+  ok(await page.locator('#errorBanner').isHidden(), 'Fehlerbanner verschwindet nach gueltiger Datei');
   errors.length = 0;
+
+  console.log('Mobil (390 px)');
+  const mob = await browser.newPage({ viewport: { width: 390, height: 844 } });
+  await mob.goto(HTML);
+  await mob.setInputFiles('#fileInput', SAMPLE);
+  await mob.waitForFunction(() => document.querySelectorAll('#findingsList > *').length > 0, null, { timeout: 120000 });
+  for (const id of ['#toolCost', '#toolVariants', '#toolFit']) await mob.click(id + ' > summary');
+  await mob.waitForTimeout(400);
+  ok(!(await mob.evaluate(() => document.documentElement.scrollWidth > window.innerWidth)), 'kein horizontales Scrollen auf dem Handy');
+  await mob.close();
 
   console.log('Offline / Fehlerfreiheit');
   ok(external.length === 0, 'keine externen Netzwerkanfragen', external.slice(0, 3).join(', '));

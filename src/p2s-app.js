@@ -4,6 +4,8 @@
 const dropzone = document.getElementById('dropzone');
 const fileInput = document.getElementById('fileInput');
 const loadedFileBadge = document.getElementById('loadedFileBadge');
+const errorBanner = document.getElementById('errorBanner');
+const emptyState = document.getElementById('emptyState');
 const resultsEl = document.getElementById('results');
 const guideSection = document.getElementById('guideSection');
 const guideGrid = document.getElementById('guideGrid');
@@ -11,30 +13,22 @@ const guideSearchInput = document.getElementById('guideSearchInput');
 const guideCatFilters = document.getElementById('guideCatFilters');
 const guideCountBadge = document.getElementById('guideCountBadge');
 
-const summaryGrid = document.getElementById('summaryGrid');
-const checksList = document.getElementById('checksList');
 const rawTableBody = document.getElementById('rawTableBody');
 const searchInput = document.getElementById('searchInput');
 const plateTabs = document.getElementById('plateTabs');
 const buildPlateViewer = document.getElementById('buildPlateViewer');
 const objectsTableBody = document.getElementById('objectsTableBody');
 const objectCountBadge = document.getElementById('objectCountBadge');
-const scoreSummary = document.getElementById('scoreSummary');
 const tooltip = document.getElementById('tooltip');
 const paramModal = document.getElementById('paramModal');
 const paramModalCard = document.getElementById('paramModalCard');
 
-const btnModeAudit = document.getElementById('btnModeAudit');
-const btnModeOpt = document.getElementById('btnModeOpt');
-const btnModeGuide = document.getElementById('btnModeGuide');
-const optimizerPanel = document.getElementById('optimizerPanel');
-const auditRightPane = document.getElementById('auditRightPane');
-const optRightPane = document.getElementById('optRightPane');
 const layoutViewToggle = document.getElementById('layoutViewToggle');
 const profileCards = document.getElementById('profileCards');
 const materialPills = document.getElementById('materialPills');
 const detectedMatTag = document.getElementById('detectedMatTag');
 
+const optMaterialExpert = document.getElementById('optMaterialExpert');
 const optNozzleEl = document.getElementById('optNozzle');
 const optLoadFocusEl = document.getElementById('optLoadFocus');
 const optSupportModeEl = document.getElementById('optSupportMode');
@@ -46,21 +40,23 @@ const optAllowRotate = document.getElementById('optAllowRotate');
 const optAvoidAuxFan = document.getElementById('optAvoidAuxFan');
 const liveMetricsBar = document.getElementById('liveMetricsBar');
 
-const btnRunOptimize = document.getElementById('btnRunOptimize');
 const btnDownload3mf = document.getElementById('btnDownload3mf');
 const btnDownloadJson = document.getElementById('btnDownloadJson');
-const diffTableBody = document.getElementById('diffTableBody');
-const diffCountBadge = document.getElementById('diffCountBadge');
-const layoutOptSummary = document.getElementById('layoutOptSummary');
-const materialNoticeBox = document.getElementById('materialNoticeBox');
-const optSummaryBadge = document.getElementById('optSummaryBadge');
-const toggleAllDiffs = document.getElementById('toggleAllDiffs');
 
 const esc = escapeHtml;
 
 let appState = {
-  mode: 'audit',          // 'audit' | 'optimize' | 'guide'
-  previousMode: 'audit',
+  scalePercent: 100,
+  fitMode: 'none',
+  symptoms: [],
+  costPrefs: { pricePerKg: 20, remainingG: 0 },
+  workPlates: [],
+  scaleInfo: null,
+  view: 'coach',          // 'coach' | 'guide'
+  purposeSuggestion: null,
+  findings: { before: [], after: [] },
+  showAllFindings: false,
+  showAllRecos: false,
   layoutView: 'original', // 'original' | 'optimized'
   selectedProfile: 'balanced',
   selectedMaterial: 'auto',
@@ -264,13 +260,12 @@ fileInput.addEventListener('change', (e) => {
   if (e.target.files.length) handleFile(e.target.files[0]);
 });
 searchInput.addEventListener('input', () => {
-  const cfg = appState.mode === 'optimize' ? buildEffectiveSettings() : appState.settings;
-  renderRawTable(cfg, searchInput.value);
+  renderRawTable(buildEffectiveSettings(), searchInput.value);
 });
 
-btnModeAudit.addEventListener('click', () => switchMode('audit'));
-btnModeOpt.addEventListener('click', () => switchMode('optimize'));
-btnModeGuide.addEventListener('click', () => switchMode('guide'));
+document.getElementById('btnOpenGuide').addEventListener('click', () => showView('guide'));
+document.getElementById('btnFooterGuide').addEventListener('click', () => showView('guide'));
+document.getElementById('btnCloseGuide').addEventListener('click', () => showView('coach'));
 
 guideSearchInput.addEventListener('input', () => renderGuide());
 guideCatFilters.querySelectorAll('.guide-cat-btn').forEach(btn => {
@@ -287,29 +282,27 @@ layoutViewToggle.querySelectorAll('button').forEach(btn => {
     appState.layoutView = btn.dataset.view;
     appState.activePlateIdx = 0;
     syncViewToggleUI();
-    renderSummary();
     renderPlateTabs();
     renderActivePlate();
-    renderChecks();
   });
 });
 
-profileCards.querySelectorAll('.profile-card').forEach(card => {
+profileCards.querySelectorAll('.purpose-card').forEach(card => {
   card.addEventListener('click', () => {
-    profileCards.querySelectorAll('.profile-card').forEach(c => c.classList.remove('selected'));
-    card.classList.add('selected');
     appState.selectedProfile = card.dataset.profile;
     recomputeAndRefresh();
   });
 });
 
-materialPills.querySelectorAll('.mat-pill').forEach(pill => {
+materialPills.querySelectorAll('.chip').forEach(pill => {
   pill.addEventListener('click', () => {
-    materialPills.querySelectorAll('.mat-pill').forEach(p => p.classList.remove('selected'));
-    pill.classList.add('selected');
     appState.selectedMaterial = pill.dataset.mat;
     recomputeAndRefresh();
   });
+});
+optMaterialExpert.addEventListener('change', () => {
+  appState.selectedMaterial = optMaterialExpert.value;
+  recomputeAndRefresh();
 });
 
 [
@@ -324,13 +317,6 @@ materialPills.querySelectorAll('.mat-pill').forEach(pill => {
   });
 });
 
-btnRunOptimize.addEventListener('click', () => recomputeAndRefresh());
-toggleAllDiffs.addEventListener('change', (e) => {
-  appState.paramDiffs.forEach(d => d.enabled = e.target.checked);
-  renderDiffTable();
-  renderSummary();
-  renderRawTable(buildEffectiveSettings(), searchInput.value);
-});
 
 btnDownload3mf.addEventListener('click', () => exportOptimized3mf());
 btnDownloadJson.addEventListener('click', () => exportOptimizedJson());
@@ -339,58 +325,18 @@ document.getElementById('btnReport').addEventListener('click', () => exportAudit
 function recomputeAndRefresh() {
   if (!appState.fileName) return;
   runOptimization();
-  renderSummary();
-  renderPlateTabs();
-  renderActivePlate();
-  renderChecks();
-  renderRawTable(buildEffectiveSettings(), searchInput.value);
+  renderAll();
 }
 
-function switchMode(newMode) {
-  appState.mode = newMode;
-  btnModeAudit.className = 'mode-btn';
-  btnModeOpt.className = 'mode-btn';
-  btnModeGuide.className = 'mode-btn';
-
-  if (newMode === 'guide') {
-    btnModeGuide.className = 'mode-btn active-guide';
-    guideSection.classList.remove('hidden');
-    resultsEl.classList.add('hidden');
-    renderGuide();
-    return;
-  }
-
-  guideSection.classList.add('hidden');
-  if (appState.fileName) {
-    resultsEl.classList.remove('hidden');
-  }
-
-  if (newMode === 'audit') {
-    btnModeAudit.className = 'mode-btn active-audit';
-    optimizerPanel.classList.add('hidden');
-    auditRightPane.classList.remove('hidden');
-    optRightPane.classList.add('hidden');
-    appState.layoutView = 'original';
-  } else if (newMode === 'optimize') {
-    btnModeOpt.className = 'mode-btn active-opt';
-    optimizerPanel.classList.remove('hidden');
-    auditRightPane.classList.add('hidden');
-    optRightPane.classList.remove('hidden');
-    if (appState.originalPlates.length > 0) {
-      runOptimization();
-    }
-    appState.layoutView = 'optimized';
-  }
-
-  appState.activePlateIdx = 0;
-  syncViewToggleUI();
-  if (appState.fileName) {
-    renderSummary();
-    renderPlateTabs();
-    renderActivePlate();
-    renderChecks();
-    renderRawTable(appState.mode === 'optimize' ? buildEffectiveSettings() : appState.settings, searchInput.value);
-  }
+function showView(view) {
+  appState.view = view;
+  const guide = view === 'guide';
+  guideSection.classList.toggle('hidden', !guide);
+  dropzone.classList.toggle('hidden', guide);
+  emptyState.classList.toggle('hidden', guide || !!appState.fileName);
+  resultsEl.classList.toggle('hidden', guide || !appState.fileName);
+  if (guide) renderGuide();
+  window.scrollTo({ top: 0 });
 }
 
 function syncViewToggleUI() {
@@ -495,24 +441,30 @@ async function handleFile(file) {
 
     const det = detectMaterialCategory(appState.settings);
     detectedMatTag.textContent = det.label;
+    appState.selectedMaterial = 'auto';
 
     dropzone.classList.add('compact');
     loadedFileBadge.classList.remove('hidden');
     btnDownload3mf.disabled = !appState.is3mf;
     btnDownload3mf.style.opacity = appState.is3mf ? '1' : '0.45';
+    appState.showAllFindings = false;
+    appState.showAllRecos = false;
 
-    if (appState.mode === 'guide') {
-      switchMode('audit');
-    }
-
+    errorBanner.classList.add('hidden');
+    appState.scalePercent = 100;
+    appState.fitMode = 'none';
+    appState.symptoms = [];
+    applyPurposeSuggestion();
     runOptimization();
-    appState.layoutView = appState.mode === 'audit' ? 'original' : 'optimized';
+    appState.layoutView = 'optimized';
     syncViewToggleUI();
     renderAll();
     loadedFileBadge.textContent = 'Neue Datei laden…';
   } catch (err) {
     console.error(err);
-    alert('Fehler beim Analysieren der Datei: ' + err.message);
+    loadedFileBadge.textContent = 'Neue Datei laden…';
+    errorBanner.textContent = 'Die Datei konnte nicht gelesen werden (' + err.message + '). Bitte eine .3mf aus Bambu Studio oder eine project_settings.config als .json laden.';
+    errorBanner.classList.remove('hidden');
   }
 }
 
@@ -661,6 +613,21 @@ async function extractObjectVertices(zip, data, objectId, currentPath, depth = 0
   return pts;
 }
 
+async function objectMeshStats(zip, data, objectId, currentPath, depth = 0) {
+  if (!data || depth > 8) return { vol: 0, area: 0 };
+  const obj = data.objects[String(objectId)];
+  if (!obj) return { vol: 0, area: 0 };
+  let vol = obj.volume || 0, area = obj.area || 0;
+  for (const comp of obj.comps) {
+    const extPath = comp.path || currentPath;
+    const det = Math.abs(transformDet(parseMatrix(comp.transform)));
+    const sub = await objectMeshStats(zip, await loadModelData(zip, extPath), comp.objectid, extPath, depth + 1);
+    vol += sub.vol * det;
+    area += sub.area * Math.pow(det, 2 / 3);
+  }
+  return { vol, area };
+}
+
 async function parse3mfPlates(zip, rootModelXml, modelMeta, sliceInfo, settings) {
   for (const k in modelDataCache) delete modelDataCache[k];
   if (!rootModelXml) return [{ id: 1, name: 'Platte 1', objects: [], thumbnailUrl: null }];
@@ -696,6 +663,7 @@ async function parse3mfPlates(zip, rootModelXml, modelMeta, sliceInfo, settings)
   }
 
   const baseVertsCache = {};
+  const meshStatsCache = {};
   const resolvedPlates = [];
 
   for (const pDef of plateDefs) {
@@ -767,6 +735,11 @@ async function parse3mfPlates(zip, rootModelXml, modelMeta, sliceInfo, settings)
       }
 
       const hull = computeConvexHull(xyPoints);
+      if (!meshStatsCache[inst.objectId]) {
+        meshStatsCache[inst.objectId] = await objectMeshStats(zip, rootData, inst.objectId, '3D/3dmodel.model');
+      }
+      const detB = Math.abs(transformDet(buildItem.transform));
+      const meshStats = meshStatsCache[inst.objectId];
       const baseName = modelMeta.objectNames[inst.objectId] || `Objekt #${inst.objectId}`;
       const displayName = arr.length > 1 ? `${baseName} (${inst.instanceId + 1})` : baseName;
 
@@ -789,6 +762,8 @@ async function parse3mfPlates(zip, rootModelXml, modelMeta, sliceInfo, settings)
           y: Math.max(0.5, footMaxY - footMinY)
         },
         hull,
+        volumeMm3: meshStats.vol * detB,
+        areaMm2: meshStats.area * Math.pow(detB, 2 / 3),
         issues: [],
         severity: 'ok'
       });
@@ -838,8 +813,15 @@ async function parse3mfPlates(zip, rootModelXml, modelMeta, sliceInfo, settings)
 
 
 // --- MULTI-CRITERIA OPTIMIZER ---
-function runOptimization() {
+function runOptimization(dry) {
   const orig = appState.settings;
+  const sf = Math.max(0.1, Math.min(5, (appState.scalePercent || 100) / 100));
+  const scaled = Math.abs(sf - 1) >= 0.005;
+  const workPlates = scaled
+    ? appState.originalPlates.map(p => Object.assign({}, p, { objects: p.objects.map(o => scaledObjectCopy(o, sf)) }))
+    : appState.originalPlates;
+  appState.workPlates = workPlates;
+  appState.scaleInfo = null;
   const profile = appState.selectedProfile;
   const matChoice = appState.selectedMaterial === 'auto'
     ? detectMaterialCategory(orig).code
@@ -936,6 +918,14 @@ function runOptimization() {
     applyRule('wall_loops', '2', 'Ausreichend für Passform- und Konzept-Prototypen.', 'max');
     applyRule('sparse_infill_density', '10%', 'Spart Material und Druckzeit.', 'max');
     applyRule('sparse_infill_pattern', 'crosshatch', 'Schnelles, kreuzungsfreies Füllmuster.');
+  }
+
+  // Kreuzende Füllmuster rattern bei CoreXY-Speed – profilunabhängig entschärfen
+  {
+    const pat0 = String(getScalarOrig('sparse_infill_pattern', 'grid')).toLowerCase();
+    if (['grid', 'triangles', 'stars', 'cubic'].includes(pat0) && !plan['sparse_infill_pattern']) {
+      applyRule('sparse_infill_pattern', 'gyroid', 'Kreuzungsfreies Muster verhindert Düsenrattern bei CoreXY-Speed.');
+    }
   }
 
   // 2. Material-spezifische Regeln
@@ -1167,11 +1157,136 @@ function runOptimization() {
     applyRule('support_on_build_plate_only', '1', 'Vermeidet Stützen auf sichtbaren Modellflächen.');
   }
 
+  // 5b. Skalierung: Wandstärke, Deckschichten, Schichthöhe & Infill an die neue Größe anpassen
+  if (scaled) {
+    const pct = +(sf * 100).toFixed(1);
+    const allObjs = appState.originalPlates.flatMap(p => p.objects);
+    const minDim = allObjs.length ? arrMin(allObjs, o => Math.min(o.size.x, o.size.y, o.size.z)) : 50;
+    const planned = (key, fb) => toNum(plan[key] ? plan[key].scalar : getScalarOrig(key, fb), fb);
+
+    // Schichthöhe: kleine Teile feiner (Details), sehr große Teile gröber (Zeit)
+    if (sf <= 0.6 && activeNozzle <= 0.4) {
+      applyRule('layer_height', '0.16', `Auf ${pct} % verkleinert: feinere Schichten erhalten Details und Rundungen.`, 'max');
+    } else if (sf >= 1.6 && activeNozzle >= 0.4 && ['balanced', 'speed', 'strength'].includes(profile)) {
+      applyRule('layer_height', String(Math.min(0.24, +(activeNozzle * 0.6).toFixed(2))), `Auf ${pct} % vergrößert: gröbere Schichten sparen Druckzeit, ohne sichtbar zu leiden.`, 'min');
+    }
+    const layerH = planned('layer_height', 0.2);
+
+    // Wandlinien: Wandstärke wächst nur ~s^0.6, nie > 25 % der kleinsten Kante
+    const lw = planned('line_width', +(activeNozzle * 1.05).toFixed(2));
+    const baseLoops = planned('wall_loops', 2);
+    const loops = computeScaledWalls({ scale: sf, wallLoops: baseLoops, lineWidth: lw, minDim });
+    const wallFrom = baseLoops * lw, wallTo = loops * lw;
+    if (loops !== baseLoops) {
+      applyRule('wall_loops', String(loops),
+        `Auf ${pct} % skaliert: Wandstärke ${wallFrom.toFixed(1)} → ${wallTo.toFixed(1)} mm (${loops} Wände) – passend zur neuen Größe, ohne dünne Teile komplett zu füllen.`);
+    }
+
+    // Deck-/Bodenschichten: Dicke in mm wächst ~s^0.5
+    const topBase = planned('top_shell_layers', 5);
+    const botBase = planned('bottom_shell_layers', 4);
+    const topNew = computeScaledShell(topBase, layerH, sf);
+    const botNew = computeScaledShell(botBase, layerH, sf);
+    if (topNew !== topBase) applyRule('top_shell_layers', String(topNew), `Auf ${pct} % skaliert: Deckschicht ~${(topNew * layerH).toFixed(1)} mm bleibt tragfähig und dicht.`);
+    if (botNew !== botBase) applyRule('bottom_shell_layers', String(botNew), `Auf ${pct} % skaliert: Bodenschicht ~${(botNew * layerH).toFixed(1)} mm.`);
+
+    // Infill: große Teile sparen Material, sehr kleine brauchen Mindest-Stabilität
+    if (sf >= 1.5 && ['balanced', 'quality', 'speed'].includes(profile)) {
+      applyRule('sparse_infill_density', '12%', `Auf ${pct} % vergrößert: Materialverbrauch wächst ~hoch drei – 12 % Infill genügt für Sicht-/Alltagsteile.`, 'max');
+    } else if (sf <= 0.5) {
+      applyRule('sparse_infill_density', '15%', `Auf ${pct} % verkleinert: kleine Teile haben wenig Volumen – 15 % Infill sichert Stabilität.`, 'min');
+    }
+
+    // Hinweise
+    const eff = estimateScaleEffort(sf);
+    const sliceBase = appState.originalPlates.map(pl => pl.slice).find(Boolean);
+    const absTxt = sliceBase && sliceBase.predictionSec
+      ? ` (alt ${formatDuration(sliceBase.predictionSec)} → ca. ${formatDuration(sliceBase.predictionSec * eff.time)})` : '';
+    const dimTxt = (o) => `${o.size.x.toFixed(0)}×${o.size.y.toFixed(0)}×${o.size.z.toFixed(0)}`;
+    const biggest = allObjs.slice().sort((a, b) => b.size.x * b.size.y * b.size.z - a.size.x * a.size.y * a.size.z)[0];
+    appState.scaleInfo = {
+      pct, loopsFrom: baseLoops, loopsTo: loops, wallFrom, wallTo,
+      biggestFrom: biggest ? dimTxt(biggest) : '', biggestTo: biggest ? dimTxt(scaledObjectCopy(biggest, sf)) : ''
+    };
+    if (Math.abs(sf - 1) >= 0.03) advisories.push({
+      level: 'info', badge: 'Größe', title: `Größe ${pct} %: Aufwand grob ×${eff.time.toFixed(1)} Zeit, ×${eff.material.toFixed(1)} Material`,
+      desc: `Richtwert aus der Skalierung${absTxt}. Genaue Werte liefert Bambu Studio nach dem neuen Slicen.`
+    });
+    const smallest = minDim * sf;
+    if (smallest < 4) {
+      advisories.push({
+        level: 'warn', badge: 'Größe', title: `Kleinste Kante nur ${smallest.toFixed(1)} mm`,
+        desc: 'Feine Details unter ca. 0,8 mm (z. B. dünne Stege, kleine Schrift) werden mit einer 0,4-mm-Düse nicht sauber gedruckt.'
+      });
+    }
+    const over = workPlates.flatMap(p => p.objects).filter(o => Math.max(o.size.x, o.size.y) > P2S_BED_X - 10 || o.size.z > P2S_MAX_Z - 5);
+    if (over.length) {
+      advisories.push({
+        level: 'crit', badge: 'Größe', title: 'Passt nicht mehr aufs Druckbett',
+        desc: `Maximal ${maxFitScalePercent(appState.originalPlates.flatMap(p => p.objects))} % möglich (Bauraum 256×256×256 mm). Mit „Aufs Bett einpassen“ wird das automatisch gesetzt.`
+      });
+    }
+  }
+
+  // 5c. Passung & Toleranz (Steckverbindung, Gewinde, Presspassung)
+  if (appState.fitMode !== 'none') {
+    const fm = appState.fitMode;
+    const tag = { snap: 'Steckverbindung/Deckel', thread: 'Gewinde/Schraube', press: 'Presspassung' }[fm];
+    applyRule('precise_outer_wall', '1', `Passung (${tag}): präzise Außenwand für maßhaltige Kanten.`);
+    applyRule('wall_sequence', 'inner wall/outer wall', `Passung (${tag}): erst innen, dann außen – die Außenfläche bestimmt das Maß.`);
+    applyRule('xy_hole_compensation', { snap: '0.1', thread: '0.15', press: '0.05' }[fm],
+      `Passung (${tag}): Bohrungen werden gedruckt etwas zu klein – Ausgleich.`, 'min');
+    applyRule('elefant_foot_compensation', '0.15', `Passung (${tag}): gleicht den Elefantenfuß aus, damit Bauteile plan aufeinander sitzen.`, 'min');
+    applyRule('wall_loops', '3', `Passung (${tag}): mindestens 3 Wände halten das Maß stabil.`, 'min');
+    if (fm === 'thread') {
+      applyRule('layer_height', '0.16', 'Gewinde: feine Schichten bilden die Flanken sauber ab.', 'max');
+      applyRule('outer_wall_speed', '100', 'Gewinde: langsame Außenwand für exakte Flanken.', 'max');
+    } else {
+      applyRule('outer_wall_speed', '120', `Passung (${tag}): ruhige Außenwand verbessert die Maßhaltigkeit.`, 'max');
+    }
+    const clr = fitClearance(fm, matChoice, activeNozzle);
+    advisories.push({
+      level: 'info', badge: 'Passung', title: `Empfohlenes Spiel in der Konstruktion: ${clr.toFixed(2).replace('.', ',')} mm pro Seite`,
+      desc: `Für ${tag} mit ${matChoice.toUpperCase().replace('_', '-')} und ${activeNozzle}-mm-Düse. Das Spiel gehört ins CAD-Modell – der Coach sorgt dafür, dass der Drucker die Maße trifft.`
+    });
+    const shr = shrinkPercent(matChoice);
+    if (shr >= 0.4) {
+      advisories.push({
+        level: 'info', badge: 'Passung', title: `${matChoice.toUpperCase().replace('_', '-')} schwindet ca. ${String(shr).replace('.', ',')} %`,
+        desc: 'Bei großen oder eng tolerierten Teilen hilft ein Maßausgleich durch leichtes Vergrößern.',
+        action: { type: 'apply-scale', pct: +(100 + shr).toFixed(1), label: `Auf ${(100 + shr).toFixed(1).replace('.', ',')} % skalieren` }
+      });
+    }
+  }
+
+  // 5d. Problem-Doktor: gewählte Symptome in Parameter-Korrekturen und Praxistipps übersetzen
+  if (appState.symptoms.length) {
+    const therm = MATERIAL_THERMAL[matChoice] || MATERIAL_THERMAL.pla;
+    const dctx = {
+      mat: matChoice, nozzle: activeNozzle, therm,
+      get: (key, fb) => toNum(plan[key] ? plan[key].scalar : getScalarOrig(key, fb), fb),
+      temp: (delta) => {
+        const cur = toNum(plan.nozzle_temperature ? plan.nozzle_temperature.scalar : getScalarOrig('nozzle_temperature', therm.nozzleInit), therm.nozzleInit);
+        return Math.round(Math.max(therm.nozzle[0], Math.min(therm.nozzle[1] + 5, cur + delta)));
+      }
+    };
+    SYMPTOMS.filter(sy => appState.symptoms.includes(sy.id)).forEach(sy => {
+      sy.rules.forEach(r => {
+        if (r.when && !r.when(dctx)) return;
+        applyRule(r.k, typeof r.v === 'function' ? r.v(dctx) : r.v, r.why, r.m || 'set');
+      });
+      advisories.push({
+        level: 'info', badge: 'Doktor', title: `Gegen „${sy.label}“`,
+        desc: `${sy.cause} Praxistipps: ${sy.tips(dctx).join(' · ')}.`
+      });
+    });
+  }
+
   // 6. Druckbetthaftung & Anti-Warping
-  const allOrigObjects = appState.originalPlates.flatMap(p => p.objects);
+  const allOrigObjects = workPlates.flatMap(p => p.objects);
   const hasTallSlenderPart = allOrigObjects.some(o => {
     const minFoot = Math.min(o.footprint.x, o.footprint.y);
-    return o.size.z > 30 && (o.size.z / minFoot) > 3.2;
+    return o.size.z > 25 && (o.size.z / minFoot) > 3.0;
   });
 
   if (adhesionMode === 'none') {
@@ -1186,7 +1301,7 @@ function runOptimization() {
     applyRule('initial_layer_speed', '25', 'Sehr langsame 1. Schicht für maximale Verschmelzung mit der Platte.', 'max');
     applyRule('close_fan_the_first_x_layers', '3', 'Erste 3 Schichten ohne Bauteilkühlung für spannungsfreie Haftung.', 'min');
   } else if (adhesionMode === 'auto' && hasTallSlenderPart && !plan['brim_type']) {
-    if (String(getScalarOrig('brim_type', 'auto_brim')) === 'no_brim') {
+    if (['no_brim', 'auto_brim'].includes(String(getScalarOrig('brim_type', 'auto_brim')))) {
       applyRule('brim_type', 'outer_only', 'Auto-Schutz: Hohe/schlanke Bauteile gegen Umkippen auf dem P2S sichern.');
       applyRule('brim_width', '5', '5 mm Außen-Brim für Kippstabilität.', 'min');
     }
@@ -1235,13 +1350,12 @@ function runOptimization() {
   const effCfg = buildEffectiveSettings();
   const effectiveAvoidAux = avoidAux || forceAuxFanProtection;
   appState.optimizedPlates = optimizePlatesLayout(
-    appState.originalPlates,
+    workPlates,
     effCfg,
     { strategy, gap, allowRot, avoidAux: effectiveAvoidAux }
   );
 
-  renderLiveMetrics(effCfg, activeNozzle, matChoice);
-  renderDiffTable();
+  if (!dry) renderLiveMetrics(effCfg, activeNozzle, matChoice);
 }
 
 function renderLiveMetrics(effCfg, nozzleMm, matCode) {
@@ -1292,6 +1406,8 @@ function cloneObjectForPacking(obj) {
     size: { ...obj.size },
     footprint: { ...obj.footprint },
     hull: obj.hull.map(p => [...p]),
+    volumeMm3: obj.volumeMm3 || 0,
+    areaMm2: obj.areaMm2 || 0,
     issues: [],
     severity: 'ok'
   };
@@ -1463,6 +1579,7 @@ function optimizePlatesLayout(originalPlates, effCfg, opts) {
             if (y + ori.d > safeMaxY) continue;
             for (const x of xs) {
               if (x < itemMinX || x + ori.w > safeMaxX) continue;
+              if (x < CUTTER_ZONE.x1 && y < CUTTER_ZONE.y1) continue; // Filament-Cutter-Sperrzone vorne links
 
               const halfGap = opts.gap / 2;
               const rx0 = x - halfGap, ry0 = y - halfGap;
@@ -1766,49 +1883,12 @@ function getDisplayedPlates() {
 }
 
 function renderAll() {
-  renderSummary();
+  renderCoach();
   renderPlateTabs();
   renderActivePlate();
-  renderChecks();
-  renderDiffTable();
-  renderRawTable(appState.mode === 'optimize' ? buildEffectiveSettings() : appState.settings, searchInput.value);
+  renderRawTable(buildEffectiveSettings(), searchInput.value);
+  emptyState.classList.add('hidden');
   resultsEl.classList.remove('hidden');
-}
-
-function renderSummary() {
-  const isOpt = appState.mode === 'optimize';
-  const cfg = isOpt ? buildEffectiveSettings() : appState.settings;
-  const plates = getDisplayedPlates();
-  const plate = plates[appState.activePlateIdx] || { objects: [] };
-
-  const printer = getVal(cfg, 'printer_model', 'Bambu Lab P2S');
-  const bedType = getVal(cfg, 'curr_bed_type', 'Unbekannt');
-  const wallLoops = toNum(getVal(cfg, 'wall_loops'), 2);
-  const infillPattern = String(asArray(getVal(cfg, 'sparse_infill_pattern'))[0] || '?');
-  const infillDensity = toNum(getVal(cfg, 'sparse_infill_density'), 15);
-  const layerHeight = asArray(getVal(cfg, 'layer_height'))[0] || '?';
-  const filaments = asArray(getVal(cfg, 'filament_type'));
-  const nozzleDiameters = asArray(getVal(cfg, 'nozzle_diameter'));
-
-  const sliceText = plate.slice
-    ? `${formatDuration(plate.slice.predictionSec)} · ${plate.slice.weightG.toFixed(1)} g`
-    : (isOpt ? 'Neu slicen in Bambu Studio' : 'Noch nicht geslict');
-
-  const cards = [
-    { label: 'Projektdatei', value: appState.fileName, sub: `${plates.length} Platte(n) (${appState.layoutView === 'optimized' ? 'Optimiert' : 'Original'})` },
-    { label: 'Drucker & Schicht', value: printer, sub: `Düse ${nozzleDiameters[0] || '0.4'} mm · ${layerHeight} mm Layer` },
-    { label: 'Druckplatte', value: bedType, sub: `${plate.objects.length} Bauteil(e) auf aktivem Bett` },
-    { label: 'Filamente', value: filaments.join(', ') || 'Keine erkannt', sub: sliceText },
-    { label: 'Struktur', value: `${wallLoops} Wandlinien`, sub: `${infillDensity}% Infill (${infillPattern})` }
-  ];
-
-  summaryGrid.innerHTML = cards.map(c => `
-    <div class="stat-card">
-      <div class="stat-label">${esc(c.label)}</div>
-      <div class="stat-value">${esc(String(c.value))}</div>
-      <div class="stat-sub">${esc(String(c.sub))}</div>
-    </div>
-  `).join('');
 }
 
 function renderPlateTabs() {
@@ -1825,10 +1905,8 @@ function renderPlateTabs() {
   plateTabs.querySelectorAll('.plate-tab').forEach(btn => {
     btn.addEventListener('click', () => {
       appState.activePlateIdx = parseInt(btn.dataset.idx, 10);
-      renderSummary();
       renderPlateTabs();
       renderActivePlate();
-      renderChecks();
     });
   });
 }
@@ -1840,7 +1918,7 @@ function renderActivePlate() {
 
   objectCountBadge.textContent = `${plate.objects.length} Bauteil(e)`;
 
-  const cfg = appState.mode === 'optimize' ? buildEffectiveSettings() : appState.settings;
+  const cfg = buildEffectiveSettings();
   const filaments = asArray(getVal(cfg, 'filament_type'));
   const primeEnabled = String(getVal(cfg, 'prime_tower_enable', '0')) === '1' && filaments.length > 1;
   const primeTower = primeEnabled
@@ -1896,71 +1974,6 @@ function formatParamCell(key) {
   return esc(key);
 }
 
-function renderDiffTable() {
-  const enabledCount = appState.paramDiffs.filter(d => d.enabled).length;
-  diffCountBadge.textContent = `${enabledCount} von ${appState.paramDiffs.length} Parameter aktiv`;
-  optSummaryBadge.textContent = `${enabledCount} Parameter · ${appState.optimizedPlates.length} Platte(n)`;
-
-  const origPlateCount = appState.originalPlates.filter(p => p.objects.length > 0).length || appState.originalPlates.length;
-  const optPlateCount = appState.optimizedPlates.length;
-  const origIssuesCount = appState.originalPlates.flatMap(p => p.objects.flatMap(o => o.issues)).length;
-  const optIssuesCount = appState.optimizedPlates.flatMap(p => p.objects.flatMap(o => o.issues)).length;
-  const rotatedCount = appState.optimizedPlates.flatMap(p => p.objects).filter(o => o.rotated90).length;
-
-  layoutOptSummary.innerHTML = `
-    <div class="check-item ${optIssuesCount === 0 ? 'ok' : 'warn'}">
-      <div class="check-header">
-        <span>Platten-Neuverteilung: ${origPlateCount} → ${optPlateCount} Platte(n)</span>
-        <span class="badge">${origIssuesCount} → ${optIssuesCount} Layout-Warnungen</span>
-      </div>
-      <p class="check-desc">
-        ${rotatedCount > 0 ? `${rotatedCount} Bauteil(e) um 90° gedreht für bessere Packdichte. ` : ''}
-        P2S-Cutter-Zone, vordere Purge-Linie und materialabhängiger Aux-Lüfter-Abstand sind berücksichtigt.
-      </p>
-    </div>
-  `;
-
-  if (appState.materialAdvisories.length > 0) {
-    materialNoticeBox.innerHTML = appState.materialAdvisories.map(adv => `
-      <div class="check-item ${adv.level}" style="margin-bottom:0.5rem;">
-        <div class="check-header">
-          <span>${esc(adv.title)}</span>
-          <span class="badge">${esc(adv.badge)}</span>
-        </div>
-        <p class="check-desc">${esc(adv.desc)}</p>
-      </div>
-    `).join('');
-  } else {
-    materialNoticeBox.innerHTML = '';
-  }
-
-  if (appState.paramDiffs.length === 0) {
-    diffTableBody.innerHTML = `<tr><td colspan="4" style="color:var(--muted);">Alle Slicer-Parameter entsprechen bereits optimal den gewählten Kriterien!</td></tr>`;
-    return;
-  }
-
-  diffTableBody.innerHTML = appState.paramDiffs.map((d, idx) => `
-    <tr>
-      <td><input type="checkbox" class="diff-cb" data-idx="${idx}" ${d.enabled ? 'checked' : ''} /></td>
-      <td class="mono">${formatParamCell(d.key)}</td>
-      <td><span class="val-old">${esc(d.oldDisplay)}</span> → <span class="val-new">${esc(d.newDisplay)}</span></td>
-      <td>${esc(d.reason)}</td>
-    </tr>
-  `).join('');
-
-  diffTableBody.querySelectorAll('.diff-cb').forEach(cb => {
-    cb.addEventListener('change', (e) => {
-      const idx = parseInt(e.target.dataset.idx, 10);
-      appState.paramDiffs[idx].enabled = e.target.checked;
-      const cnt = appState.paramDiffs.filter(x => x.enabled).length;
-      diffCountBadge.textContent = `${cnt} von ${appState.paramDiffs.length} Parameter aktiv`;
-      optSummaryBadge.textContent = `${cnt} Parameter · ${appState.optimizedPlates.length} Platte(n)`;
-      renderSummary();
-      renderRawTable(buildEffectiveSettings(), searchInput.value);
-    });
-  });
-}
-
 function buildSlicerChecks(cfg) {
   const slicerChecks = [];
   const wallLoops = toNum(getVal(cfg, 'wall_loops'), 2);
@@ -1983,7 +1996,7 @@ function buildSlicerChecks(cfg) {
       badge: 'Infill',
       kbKey: 'sparse_infill_pattern',
       title: `Kreuzendes Infill-Muster (${infillPattern})`,
-      desc: 'Bei hohen CoreXY-Geschwindigkeiten rattert die Düse über kreuzende Linien. Im Optimierungs-Modus wird auf "gyroid" oder "crosshatch" gewechselt.',
+      desc: 'Bei hohen CoreXY-Geschwindigkeiten rattert die Düse über kreuzende Linien. Der Coach wechselt auf "gyroid" oder "crosshatch".',
       meta: `sparse_infill_pattern = "${infillPattern}"`
     });
   } else {
@@ -2012,7 +2025,7 @@ function buildSlicerChecks(cfg) {
       badge: 'Struktur',
       kbKey: 'wall_loops',
       title: `${wallLoops} Wandlinien · ${infillDensity}% Infill`,
-      desc: wallLoops >= 4 ? 'Sehr gute Auslegung für mechanisch belastbare Bauteile.' : 'Standardwerte (über Optimierungs-Modus nach Material & Zielprofil anpassbar).',
+      desc: wallLoops >= 4 ? 'Sehr gute Auslegung für mechanisch belastbare Bauteile.' : 'Standardwerte (vom Coach nach Material & Zielprofil anpassbar).',
       meta: `wall_loops = ${wallLoops}, sparse_infill_density = ${infillDensity}%`
     });
   }
@@ -2170,70 +2183,6 @@ function buildSlicerChecks(cfg) {
   }
 
   return slicerChecks;
-}
-
-function renderChecks() {
-  const cfg = appState.settings;
-  const plates = getDisplayedPlates();
-  const plate = plates[appState.activePlateIdx] || { objects: [] };
-
-  const layoutChecks = [];
-
-  if (plate.objects.length === 0) {
-    layoutChecks.push({
-      level: 'info',
-      badge: 'Info',
-      title: 'Keine 3D-Objektgeometrie ausgewertet',
-      desc: 'Keine platzierten 3D-Meshes gefunden.'
-    });
-  } else {
-    const objIssues = plate.objects.flatMap(o => o.issues.map(iss => ({ objName: o.name, ...iss })));
-    if (objIssues.length === 0) {
-      layoutChecks.push({
-        level: 'ok',
-        badge: 'Layout OK',
-        title: `Alle ${plate.objects.length} Bauteile sauber auf dem P2S-Bett platziert`,
-        desc: 'Keine Kollisionen, ausreichende Abstände, keine Verletzung der Cutter-/Purge-Zonen und unkritische Standflächen.',
-        meta: `Bauraum: ${P2S_BED_X}×${P2S_BED_Y}×${P2S_MAX_Z} mm`
-      });
-    } else {
-      objIssues.forEach(iss => {
-        layoutChecks.push({
-          level: iss.severity,
-          badge: iss.severity === 'crit' ? 'Layout-Fehler' : 'Layout-Hinweis',
-          title: iss.objName,
-          desc: iss.msg
-        });
-      });
-    }
-  }
-
-  const slicerChecks = buildSlicerChecks(cfg);
-
-  const allChecks = [...layoutChecks, ...slicerChecks];
-  const allLayoutIssues = plates.flatMap(p => p.objects.flatMap(o => o.issues.map(iss => ({ level: iss.severity }))));
-  const scoreInfo = computeAuditScore([...allLayoutIssues, ...slicerChecks]);
-  appState.lastAudit = { score: scoreInfo, fileName: appState.fileName, when: new Date().toISOString() };
-  const scoreColor = scoreInfo.score >= 85 ? 'var(--ok)' : (scoreInfo.score >= 60 ? 'var(--warn)' : 'var(--crit)');
-  scoreSummary.innerHTML = `Score <strong style="color:${scoreColor}">${scoreInfo.score}/100</strong> · ${scoreInfo.crit} Kritisch · ${scoreInfo.warn} Hinweise`;
-
-  const renderGroup = (title, items) => `
-    <div class="section-label">${title}</div>
-    ${items.map(c => `
-      <div class="check-item ${c.level}">
-        <div class="check-header">
-          <span>${esc(c.title)} ${c.kbKey ? `<span class="info-tip" data-kb="${esc(c.kbKey)}">i</span>` : ''}</span>
-          <span class="badge">${esc(c.badge)}</span>
-        </div>
-        <p class="check-desc">${esc(c.desc)}</p>
-        ${c.meta ? `<div class="check-meta">${esc(c.meta)}</div>` : ''}
-      </div>
-    `).join('')}
-  `;
-
-  checksList.innerHTML =
-    renderGroup('1. Druckplatten-Layout & Geometrie (P2S)', layoutChecks) +
-    renderGroup('2. Slicer- & Material-Parameter', slicerChecks);
 }
 
 function renderRawTable(cfg, filter) {
