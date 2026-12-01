@@ -48,6 +48,7 @@ const esc = escapeHtml;
 let appState = {
   scalePercent: 100,
   fitMode: 'none',
+  symptoms: [],
   costPrefs: { pricePerKg: 20, remainingG: 0 },
   workPlates: [],
   scaleInfo: null,
@@ -452,6 +453,7 @@ async function handleFile(file) {
     errorBanner.classList.add('hidden');
     appState.scalePercent = 100;
     appState.fitMode = 'none';
+    appState.symptoms = [];
     applyPurposeSuggestion();
     runOptimization();
     appState.layoutView = 'optimized';
@@ -1255,6 +1257,29 @@ function runOptimization(dry) {
         action: { type: 'apply-scale', pct: +(100 + shr).toFixed(1), label: `Auf ${(100 + shr).toFixed(1).replace('.', ',')} % skalieren` }
       });
     }
+  }
+
+  // 5d. Problem-Doktor: gewählte Symptome in Parameter-Korrekturen und Praxistipps übersetzen
+  if (appState.symptoms.length) {
+    const therm = MATERIAL_THERMAL[matChoice] || MATERIAL_THERMAL.pla;
+    const dctx = {
+      mat: matChoice, nozzle: activeNozzle, therm,
+      get: (key, fb) => toNum(plan[key] ? plan[key].scalar : getScalarOrig(key, fb), fb),
+      temp: (delta) => {
+        const cur = toNum(plan.nozzle_temperature ? plan.nozzle_temperature.scalar : getScalarOrig('nozzle_temperature', therm.nozzleInit), therm.nozzleInit);
+        return Math.round(Math.max(therm.nozzle[0], Math.min(therm.nozzle[1] + 5, cur + delta)));
+      }
+    };
+    SYMPTOMS.filter(sy => appState.symptoms.includes(sy.id)).forEach(sy => {
+      sy.rules.forEach(r => {
+        if (r.when && !r.when(dctx)) return;
+        applyRule(r.k, typeof r.v === 'function' ? r.v(dctx) : r.v, r.why, r.m || 'set');
+      });
+      advisories.push({
+        level: 'info', badge: 'Doktor', title: `Gegen „${sy.label}“`,
+        desc: `${sy.cause} Praxistipps: ${sy.tips(dctx).join(' · ')}.`
+      });
+    });
   }
 
   // 6. Druckbetthaftung & Anti-Warping

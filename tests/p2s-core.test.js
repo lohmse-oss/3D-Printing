@@ -215,5 +215,33 @@ ok(Math.abs(C.transformDet([2, 0, 0, 0, 2, 0, 0, 0, 2, 0, 0, 0]) - 8) < 1e-9, 't
 const vScaled = C.scaledObjectCopy(Object.assign(mkObj('V', 10, 10, 10, 10, 10), { origWorldBounds: { minX: 10, maxX: 20, minY: 10, maxY: 20, minZ: 0, maxZ: 10 }, origTransform: [1,0,0,0,1,0,0,0,1,0,0,0], footprint: { minX: 10, maxX: 20, minY: 10, maxY: 20, x: 10, y: 10 }, volumeMm3: 1000, areaMm2: 600 }), 2);
 ok(vScaled.volumeMm3 === 8000 && vScaled.areaMm2 === 2400, 'Volumen/Flaeche skalieren mit s^3 / s^2');
 
+// --- Problem-Doktor Katalog ---
+console.log('Problem-Doktor');
+const { SYMPTOMS } = require(path.join(__dirname, '..', 'src', 'p2s-doctor.js'));
+ok(SYMPTOMS.length === 12 && new Set(SYMPTOMS.map(s => s.id)).size === 12, '12 Symptome mit eindeutiger ID');
+const dctx = (mat, cur) => ({ mat, nozzle: 0.4, therm: C.MATERIAL_THERMAL[mat], get: (k, fb) => fb,
+  temp: d => Math.round(Math.max(C.MATERIAL_THERMAL[mat].nozzle[0], Math.min(C.MATERIAL_THERMAL[mat].nozzle[1] + 5, cur + d))) });
+let catalogOk = true, catalogMsg = '';
+for (const sy of SYMPTOMS) {
+  if (!sy.label || !sy.cause || !sy.rules.length || typeof sy.tips !== 'function') { catalogOk = false; catalogMsg = sy.id + ': Pflichtfelder'; }
+  for (const mat of Object.keys(C.MATERIAL_THERMAL)) {
+    const c = dctx(mat, C.MATERIAL_THERMAL[mat].nozzleInit);
+    if (!sy.tips(c).length) { catalogOk = false; catalogMsg = sy.id + ': keine Tipps'; }
+    for (const r of sy.rules) {
+      if (r.when && !r.when(c)) continue;
+      const v = typeof r.v === 'function' ? r.v(c) : r.v;
+      if (typeof v !== 'string' || v === '' || /NaN|undefined/.test(v)) { catalogOk = false; catalogMsg = `${sy.id}/${r.k}/${mat}: Wert ${v}`; }
+      if (!['set', 'min', 'max'].includes(r.m) || !r.why || !r.k) { catalogOk = false; catalogMsg = `${sy.id}/${r.k}: Regelformat`; }
+    }
+  }
+}
+ok(catalogOk, 'Katalog: alle Regeln/Tipps fuer alle 8 Materialien gueltig', catalogMsg);
+const strRule = SYMPTOMS.find(s => s.id === 'stringing').rules.find(r => r.k === 'nozzle_temperature');
+ok(strRule.v(dctx('pla', 220)) === '215' && strRule.v(dctx('pla', 210)) === '210', 'Fäden: -5 °C, aber nie unter den Materialbereich');
+const delRule = SYMPTOMS.find(s => s.id === 'delamination').rules.find(r => r.k === 'nozzle_temperature');
+ok(Number(delRule.v(dctx('pla', 238))) <= C.MATERIAL_THERMAL.pla.nozzle[1] + 5, 'Schichttrennung: +5 °C bleibt begrenzt');
+const warpFan = SYMPTOMS.find(s => s.id === 'warping').rules.find(r => r.k === 'fan_max_speed');
+ok(warpFan.when(dctx('abs_asa', 255)) === true && warpFan.when(dctx('pla', 225)) === false, 'Warping-Kühlregel nur fuer warp-anfaellige Materialien');
+
 console.log(`\n${passed} bestanden, ${failed} fehlgeschlagen`);
 process.exit(failed === 0 ? 0 : 1);

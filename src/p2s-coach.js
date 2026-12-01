@@ -476,6 +476,30 @@ function renderVariants() {
     <p class="tool-note">Gleiche Datei, gleiches Material – nur das Ziel wechselt. Zeit und Filament sind ${cal.real ? 'auf deine Slicer-Werte kalibriert' : 'Schätzwerte aus dem Bauteilvolumen'}; „Qualität“ ist der Prüf-Score nach der Optimierung.</p>`;
 }
 
+// --- Problem-Doktor ---
+const doctorChips = document.getElementById('doctorChips');
+const doctorHint = document.getElementById('doctorHint');
+const doctorSummary = document.getElementById('doctorSummary');
+doctorChips.innerHTML = SYMPTOMS.map(s => `<button class="chip" data-symptom="${s.id}">${esc(s.label)}</button>`).join('');
+doctorChips.addEventListener('click', (e) => {
+  const b = e.target.closest('.chip');
+  if (!b) return;
+  const id = b.dataset.symptom;
+  const i = appState.symptoms.indexOf(id);
+  if (i >= 0) appState.symptoms.splice(i, 1); else appState.symptoms.push(id);
+  if (appState.fileName) recomputeAndRefresh(); else renderDoctor();
+});
+function renderDoctor() {
+  doctorChips.querySelectorAll('.chip').forEach(c => c.classList.toggle('selected', appState.symptoms.includes(c.dataset.symptom)));
+  const n = appState.symptoms.length;
+  doctorSummary.textContent = n
+    ? `${n} Symptom${n === 1 ? '' : 'e'} gewählt: ${appState.symptoms.map(id => SYMPTOMS.find(s => s.id === id).label).join(', ')}`
+    : 'Was stört dich am Druck? Symptom wählen, Coach korrigiert';
+  doctorHint.textContent = n
+    ? 'Die Korrekturen stehen unter „Das würde ich ändern“, Ursache und Praxistipps (Trocknen, Platte reinigen …) direkt dort als Hinweis.'
+    : 'Mehrfachauswahl möglich. Der Coach ändert nur Einstellungen, die zum Symptom und zu deinem Material passen.';
+}
+
 // --- Passung & Toleranz ---
 function renderFitTool() {
   fitSeg.querySelectorAll('button').forEach(b => b.classList.toggle('active', b.dataset.value === appState.fitMode));
@@ -496,6 +520,7 @@ function renderTools() {
   renderCostTool();
   renderVariants();
   renderFitTool();
+  renderDoctor();
 }
 
 costPrice.addEventListener('change', () => {

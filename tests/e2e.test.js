@@ -166,6 +166,18 @@ function ok(cond, name, extra) {
   await page.click('#materialPills .chip[data-mat="auto"]');
   await page.click('#fitSeg button[data-value="none"]'); await page.waitForTimeout(300);
 
+  // Problem-Doktor
+  console.log('Problem-Doktor');
+  await page.click('#toolDoctor > summary');
+  ok((await page.locator('#doctorChips .chip').count()) === 12, 'Doktor: 12 Symptome');
+  await page.click('#doctorChips .chip[data-symptom="stringing"]'); await page.waitForTimeout(500);
+  const docKeys = await page.evaluate(() => appState.paramDiffs.map(d => d.key).join(' '));
+  ok(/retraction_length|wipe/.test(docKeys), 'Doktor "Faeden": Rueckzug/Wischen in den Aenderungen', docKeys);
+  ok(/Gegen „Fäden/.test(await page.locator('#recoList').innerText()) || (await page.locator('[data-act="recos-more"]').count()) > 0, 'Doktor: Ursache/Tipps als Hinweis erreichbar');
+  ok(/Fäden/.test(await page.locator('#doctorSummary').innerText()), 'Doktor: Auswahl in der Kurzinfo');
+  await page.click('#doctorChips .chip[data-symptom="stringing"]'); await page.waitForTimeout(400);
+  ok(!/retraction_length/.test(await page.evaluate(() => appState.paramDiffs.map(d => d.key).join(' '))), 'Doktor: Abwaehlen nimmt die Korrekturen zurueck');
+
   // Plate, Objekte, Experte
   ok((await page.locator('#objectsTableBody tr').count()) >= 1, 'Objekttabelle gefuellt');
   await page.click('#expertPanel > summary');

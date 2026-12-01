@@ -27,6 +27,8 @@ zugeklappten *Experten-Bereich* bzw. hinter dem Button im Kopf.
 - **Kosten & Material:** Filament (g/m), Kosten und Druckzeit vorher/nachher – aus dem echten Mesh-Volumen, kalibriert auf Slicer-Werte
   der Datei (falls vorhanden); Spulenpreis/Restmenge werden lokal im Browser gemerkt
 - **Varianten vergleichen:** alle fünf Einsatzziele nebeneinander (Zeit, Filament, Kosten, Qualität) – per Klick übernehmen
+- **Problem-Doktor:** 12 typische Symptome (Fäden, Warping, Elefantenfuß, Überhänge, Z-Naht, Schichttrennung, Ringing, Deckflächen-Lücken,
+  raue Oberfläche, Haftung, Brücken, Unterextrusion) → materialabhängige Korrekturen plus Ursache und Praxistipps
 - **Passung & Toleranz:** Steck-/Deckelpassung, Gewinde, Presspassung – empfohlenes CAD-Spiel je Material/Düse, Ausgleich für Bohrungen,
   Elefantenfuß und Außenwand, optionaler Schwindungsausgleich per Skalierung
 
@@ -49,6 +51,7 @@ Die HTML-Datei wird **generiert**. Bearbeitet wird `src/`, danach `npm run build
 | `src/p2s-core.js` | reine Logik (Geometrie, Layout, Material, Score, Urteil, Zielvorschlag), ohne DOM, in Node testbar |
 | `src/p2s-mesh.js` | Vertex-Scanner für `.model`-Dateien (läuft im eingebetteten Web Worker) |
 | `src/p2s-guide.js` | Wissensdatenbank des Parameter-Lexikons |
+| `src/p2s-doctor.js` | Symptom-Katalog des Problem-Doktors (Ursache, Regeln, Tipps) |
 | `src/p2s-app.js` | Engine: Parsing, Optimierer, Packer, Export |
 | `src/p2s-coach.js` | vereinfachte Oberfläche: Urteil, Auswahl, Befunde, Empfehlungen, Footer |
 | `src/p2s-viewer.js` | `<build-plate-viewer>` Web Component |

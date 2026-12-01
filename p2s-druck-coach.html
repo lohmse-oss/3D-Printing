@@ -1352,6 +1352,13 @@ https://github.com/nodeca/pako/blob/main/LICENSE
           <summary><b>Varianten vergleichen</b><span class="tool-sum">alle 5 Ziele nebeneinander – Zeit, Material, Qualität</span></summary>
           <div class="tool-body" id="variantsBody"></div>
         </details>
+        <details class="tool" id="toolDoctor">
+          <summary><b>Problem-Doktor</b><span class="tool-sum" id="doctorSummary">Was stört dich am Druck? Symptom wählen, Coach korrigiert</span></summary>
+          <div class="tool-body">
+            <div class="chip-row" id="doctorChips"></div>
+            <p class="hint" id="doctorHint"></p>
+          </div>
+        </details>
         <details class="tool" id="toolFit">
           <summary><b>Passung &amp; Toleranz</b><span class="tool-sum" id="fitSummary">für Deckel, Steckverbindungen, Gewinde</span></summary>
           <div class="tool-body">
@@ -1523,7 +1530,7 @@ https://github.com/nodeca/pako/blob/main/LICENSE
   </div>
 
   <script>
-const P2S_BUILD = {"version":"5.2.0","date":"2026-12-01","notes":[{"version":"5.2.0","date":"2026-12-01","title":"Kosten, Varianten & Passung","items":["Kosten & Material: Filament (g/m), Kosten und Druckzeit vorher/nachher aus dem echten Mesh-Volumen, kalibriert auf Slicer-Werte der Datei, wenn vorhanden; Spulenpreis und Restmenge mit „reicht die Spule?“","Varianten vergleichen: alle fünf Einsatzziele nebeneinander mit Zeit, Filament, Kosten und Qualitäts-Score – per Klick übernehmen","Passung & Toleranz: Steck-/Deckelpassung, Gewinde, Presspassung – empfohlenes CAD-Spiel je Material und Düse, Ausgleich für Bohrungen, Elefantenfuß und Außenwand, optionaler Schwindungsausgleich per Skalierung","Skalierung jetzt auf 0,1 % genau","Mesh-Auswertung liefert zusätzlich Volumen und Oberfläche (weiterhin im Web Worker)"]},{"version":"5.1.0","date":"2026-12-01","title":"Skalieren mit Neuberechnung","items":["Größe anpassen (10–500 %, Schnellwahl, „Aufs Bett einpassen“): Bauteile werden um ihre Mitte skaliert, die Z-Unterkante bleibt auf dem Bett","Wandlinien, Deck-/Bodenschichten, Schichthöhe und Infill werden passend zur neuen Größe berechnet (Wandstärke wächst nur ~s^0,6, nie mehr als 25 % der kleinsten Kante)","Hinweise zu Aufwand (Zeit/Material), zu kleinen Details und zu Bauteilen, die nicht mehr aufs P2S-Bett passen","Neue Probleme durch die Größenänderung werden als „neu durch Größe“ markiert","Fix: Kleine Bauteile wurden vom Layout teils in die Filament-Cutter-Zone gesetzt"]},{"version":"5.0.0","date":"2026-12-01","title":"P2S Druck-Coach","items":["Neuer Name und neue, ruhige Oberfläche: ein Urteil, ein Ziel auswählen, fertig","Fünf Einsatzziele für die Heimanwendung statt Parameter-Tabellen (Alltag & Deko, Hält was aus, Passgenau, Schönste Optik, Schnell & sparsam)","Smarter Zielvorschlag aus Dateiname und Bauteilnamen","Befunde mit Vorher/Nachher-Bewertung: der Coach zeigt, was die Optimierung behebt und was offen bleibt","Empfehlungen in Klartext, nach Wichtigkeit sortiert, einzeln an- und abschaltbar","Alle Detail-Einstellungen, die vollständige Parametertabelle und das Parameter-Lexikon liegen im Experten-Bereich","Eigenständige Einzeldatei mit Versions- und Release-Info in der Fußleiste"]},{"version":"4.2.0","date":"2026-12-01","title":"Modularer Aufbau & schnelleres Laden","items":["Mesh-Auswertung im Web Worker: Laden einer 80-MB-Datei von 9 s auf unter 1 s","Exakte Bounding-Box aus allen Vertices statt Stichprobe","Quellcode in Module aufgeteilt, Single-File-Build, Unit- und E2E-Tests"]},{"version":"4.0.0","date":"2026-12-01","title":"Setup-Checker v4","items":["Audit mit Score, Optimierungs-Modus mit Zielprofilen, 2D-Bin-Packing und Parameter-Guide mit 50 Einträgen"]}]};
+const P2S_BUILD = {"version":"5.3.0","date":"2026-12-01","notes":[{"version":"5.3.0","date":"2026-12-01","title":"Problem-Doktor","items":["Neues Werkzeug „Problem-Doktor“: Symptom wählen (Fäden, Warping, Elefantenfuß, Überhänge, Z-Naht, Schichttrennung, Ringing, Lücken in Deckflächen, raue Oberfläche, Haftung, Brücken, Unterextrusion)","Der Coach übersetzt jedes Symptom in passende, materialabhängige Einstellungs-Korrekturen und nennt Ursache und Praxistipps (z. B. Filament trocknen, Platte reinigen)","Funktioniert zusammen mit Ziel, Größe, Passung und Varianten-Vergleich"]},{"version":"5.2.0","date":"2026-12-01","title":"Kosten, Varianten & Passung","items":["Kosten & Material: Filament (g/m), Kosten und Druckzeit vorher/nachher aus dem echten Mesh-Volumen, kalibriert auf Slicer-Werte der Datei, wenn vorhanden; Spulenpreis und Restmenge mit „reicht die Spule?“","Varianten vergleichen: alle fünf Einsatzziele nebeneinander mit Zeit, Filament, Kosten und Qualitäts-Score – per Klick übernehmen","Passung & Toleranz: Steck-/Deckelpassung, Gewinde, Presspassung – empfohlenes CAD-Spiel je Material und Düse, Ausgleich für Bohrungen, Elefantenfuß und Außenwand, optionaler Schwindungsausgleich per Skalierung","Skalierung jetzt auf 0,1 % genau","Mesh-Auswertung liefert zusätzlich Volumen und Oberfläche (weiterhin im Web Worker)"]},{"version":"5.1.0","date":"2026-12-01","title":"Skalieren mit Neuberechnung","items":["Größe anpassen (10–500 %, Schnellwahl, „Aufs Bett einpassen“): Bauteile werden um ihre Mitte skaliert, die Z-Unterkante bleibt auf dem Bett","Wandlinien, Deck-/Bodenschichten, Schichthöhe und Infill werden passend zur neuen Größe berechnet (Wandstärke wächst nur ~s^0,6, nie mehr als 25 % der kleinsten Kante)","Hinweise zu Aufwand (Zeit/Material), zu kleinen Details und zu Bauteilen, die nicht mehr aufs P2S-Bett passen","Neue Probleme durch die Größenänderung werden als „neu durch Größe“ markiert","Fix: Kleine Bauteile wurden vom Layout teils in die Filament-Cutter-Zone gesetzt"]},{"version":"5.0.0","date":"2026-12-01","title":"P2S Druck-Coach","items":["Neuer Name und neue, ruhige Oberfläche: ein Urteil, ein Ziel auswählen, fertig","Fünf Einsatzziele für die Heimanwendung statt Parameter-Tabellen (Alltag & Deko, Hält was aus, Passgenau, Schönste Optik, Schnell & sparsam)","Smarter Zielvorschlag aus Dateiname und Bauteilnamen","Befunde mit Vorher/Nachher-Bewertung: der Coach zeigt, was die Optimierung behebt und was offen bleibt","Empfehlungen in Klartext, nach Wichtigkeit sortiert, einzeln an- und abschaltbar","Alle Detail-Einstellungen, die vollständige Parametertabelle und das Parameter-Lexikon liegen im Experten-Bereich","Eigenständige Einzeldatei mit Versions- und Release-Info in der Fußleiste"]},{"version":"4.2.0","date":"2026-12-01","title":"Modularer Aufbau & schnelleres Laden","items":["Mesh-Auswertung im Web Worker: Laden einer 80-MB-Datei von 9 s auf unter 1 s","Exakte Bounding-Box aus allen Vertices statt Stichprobe","Quellcode in Module aufgeteilt, Single-File-Build, Unit- und E2E-Tests"]},{"version":"4.0.0","date":"2026-12-01","title":"Setup-Checker v4","items":["Audit mit Score, Optimierungs-Modus mit Zielprofilen, 2D-Bin-Packing und Parameter-Guide mit 50 Einträgen"]}]};
   </script>
   <script>
 /*
@@ -2697,6 +2704,147 @@ const PARAM_KB = {
 
   </script>
   <script>
+// =========================================================================
+// PROBLEM-DOKTOR: Symptom -> Ursache, Parameter-Regeln und Praxistipps (reine Daten, ohne DOM)
+// ctx: { mat, nozzle, therm, get(key, fallback) -> Zahl, temp(delta) -> Duesentemperatur (begrenzt) }
+// Regel: { k: Slicer-Key, v: Wert (String) oder ctx => String, m: 'set'|'min'|'max', why: Begruendung, when?: ctx => bool }
+// =========================================================================
+const SYMPTOMS = [
+  {
+    id: 'stringing', label: 'Fäden / Stringing',
+    cause: 'Schmelze sickert beim Verfahren aus der Düse – meist zu heiß, zu wenig Rückzug oder feuchtes Filament.',
+    rules: [
+      { k: 'retraction_length', v: '1.0', m: 'min', why: 'Fäden: etwas mehr Rückzug zieht die Schmelze aus der Düse.' },
+      { k: 'wipe', v: '1', m: 'set', why: 'Fäden: Abwischen vor dem Verfahren entfernt Restschmelze.' },
+      { k: 'wipe_distance', v: '2', m: 'min', why: 'Fäden: 2 mm Wischstrecke.' },
+      { k: 'nozzle_temperature', v: c => String(c.temp(-5)), m: 'set', why: 'Fäden: 5 °C kühler – die Schmelze wird zäher und sickert weniger.' }
+    ],
+    tips: c => ['Filament trocknen (feuchtes Material fadet stark)'].concat(
+      c.mat === 'petg' || c.mat === 'petg_cf' ? ['PETG fadet von Natur aus – Temperatur nicht zu weit senken, sonst Schichthaftung leidet'] : [],
+      c.mat === 'tpu' ? ['TPU: Rückzug eher klein halten, sonst verstopft der Extruder'] : [])
+  },
+  {
+    id: 'warping', label: 'Ecken lösen sich / Warping',
+    cause: 'Das Teil schrumpft beim Abkühlen und zieht sich an den Ecken hoch – Temperaturunterschied und Zugluft sind die Haupttreiber.',
+    rules: [
+      { k: 'brim_type', v: 'outer_only', m: 'set', why: 'Warping: Außen-Brim hält die Ecken am Bett.' },
+      { k: 'brim_width', v: '8', m: 'min', why: 'Warping: 8 mm Brim-Breite.' },
+      { k: 'initial_layer_speed', v: '30', m: 'max', why: 'Warping: langsame erste Schicht haftet besser.' },
+      { k: 'close_fan_the_first_x_layers', v: '3', m: 'min', why: 'Warping: erste Schichten ohne Bauteilkühlung.' },
+      { k: 'fan_max_speed', v: '40', m: 'max', why: 'Warping: schwächere Bauteilkühlung verringert Spannungen.', when: c => ['abs_asa', 'pc', 'pa_cf', 'petg', 'petg_cf'].includes(c.mat) },
+      { k: 'draft_shield', v: 'enabled', m: 'set', why: 'Warping: Windschutz hält Zugluft und Wärme am Teil.', when: c => ['abs_asa', 'pc', 'pa_cf'].includes(c.mat) }
+    ],
+    tips: c => ['Druckplatte mit Spülmittel/IPA reinigen', 'Zugluft vermeiden, bei ABS/ASA/PC/Nylon Gehäuse geschlossen halten']
+  },
+  {
+    id: 'elephant', label: 'Unterste Schicht quillt aus (Elefantenfuß)',
+    cause: 'Die erste Schicht wird durch Bettwärme und Gewicht breit gedrückt.',
+    rules: [
+      { k: 'elefant_foot_compensation', v: '0.2', m: 'min', why: 'Elefantenfuß: 0,2 mm Ausgleich schrumpft die erste Schicht nach innen.' },
+      { k: 'bed_temperature_initial_layer', v: c => String(Math.max(c.therm.bed[0], c.get('bed_temperature_initial_layer', c.therm.bedInit) - 5)), m: 'set', why: 'Elefantenfuß: 5 °C weniger Bettwärme lässt die erste Schicht weniger fließen.' }
+    ],
+    tips: c => ['Z-Offset/Bettkalibrierung prüfen – zu nahe Düse quetscht die erste Schicht']
+  },
+  {
+    id: 'overhang', label: 'Überhänge sehen schlecht aus',
+    cause: 'Die Schmelze kühlt an freien Flächen zu langsam ab und hängt durch.',
+    rules: [
+      { k: 'enable_overhang_speed', v: '1', m: 'set', why: 'Überhänge: automatisch langsamer drucken.' },
+      { k: 'overhang_fan_speed', v: '100', m: 'min', why: 'Überhänge: volle Kühlung an freien Flächen.', when: c => c.mat !== 'abs_asa' && c.mat !== 'pc' },
+      { k: 'slow_down_layer_time', v: '6', m: 'min', why: 'Überhänge: kleine Schichten bekommen genug Abkühlzeit.' },
+      { k: 'detect_overhang_wall', v: '1', m: 'set', why: 'Überhänge: erkennt überhängende Wände für gezielte Drosselung.' }
+    ],
+    tips: c => ['Bauteil drehen: Flächen steiler als 45° bleiben stützfrei sauber', 'Bei starken Überhängen lieber Stützen („Saubere Fläche“) wählen']
+  },
+  {
+    id: 'seam', label: 'Z-Naht stört optisch',
+    cause: 'An der Stelle, wo jede Schicht startet und endet, bleibt eine sichtbare Linie.',
+    rules: [
+      { k: 'seam_position', v: 'aligned', m: 'set', why: 'Naht: alle Nähte auf einer Linie wirken ruhiger als verstreute.' },
+      { k: 'outer_wall_speed', v: '120', m: 'max', why: 'Naht: ruhigere Außenwand zeichnet die Nahtstelle sauberer.' }
+    ],
+    tips: c => ['In Bambu Studio die Naht mit dem Pinsel auf eine Kante oder die Rückseite malen']
+  },
+  {
+    id: 'delamination', label: 'Risse / Schichten trennen sich',
+    cause: 'Die Schichten verschweißen nicht ausreichend – zu kalt, zu viel Kühlung oder feuchtes Filament.',
+    rules: [
+      { k: 'nozzle_temperature', v: c => String(c.temp(+5)), m: 'set', why: 'Schichttrennung: 5 °C wärmer verbessert die Verschmelzung.' },
+      { k: 'fan_max_speed', v: '60', m: 'max', why: 'Schichttrennung: weniger Kühlung hält die Schichten warm.', when: c => c.mat !== 'pla' && c.mat !== 'pla_cf' },
+      { k: 'fan_min_speed', v: '40', m: 'max', why: 'Schichttrennung: Grundkühlung reduzieren.', when: c => c.mat !== 'pla' && c.mat !== 'pla_cf' },
+      { k: 'wall_loops', v: '3', m: 'min', why: 'Schichttrennung: mehr Wände verteilen die Last.' }
+    ],
+    tips: c => ['Filament trocknen', 'Bei ABS/ASA/PC/Nylon Gehäuse geschlossen halten', 'Schichthöhe höchstens 70 % des Düsendurchmessers']
+  },
+  {
+    id: 'ringing', label: 'Wellen hinter Kanten (Ringing)',
+    cause: 'Schnelle Richtungswechsel bringen Rahmen und Kopf zum Schwingen – das Muster zeichnet sich in der Wand ab.',
+    rules: [
+      { k: 'outer_wall_speed', v: '100', m: 'max', why: 'Ringing: langsamere Außenwand dämpft das Schwingen.' },
+      { k: 'outer_wall_acceleration', v: '3000', m: 'max', why: 'Ringing: sanftere Beschleunigung an den Kanten.' },
+      { k: 'default_acceleration', v: '5000', m: 'max', why: 'Ringing: moderate Grundbeschleunigung.' }
+    ],
+    tips: c => ['Drucker fest und schwingungsarm aufstellen (kein wackeliger Tisch)', 'Spulenhalter und Zubehör nicht am Gerät schwingen lassen']
+  },
+  {
+    id: 'topgaps', label: 'Lücken in Deckflächen',
+    cause: 'Zu wenig tragende Schichten oder zu wenig Infill unter der Deckfläche.',
+    rules: [
+      { k: 'top_shell_layers', v: '6', m: 'min', why: 'Deckflächen: 6 Schichten schließen Lücken sicher.' },
+      { k: 'sparse_infill_density', v: '15%', m: 'min', why: 'Deckflächen: genug Infill stützt die Deckschichten.' },
+      { k: 'top_surface_pattern', v: 'monotonicline', m: 'set', why: 'Deckflächen: gleichmäßige Linienrichtung ohne Streifen.' }
+    ],
+    tips: c => ['Bei 0,12–0,16 mm Schichthöhe sind eher 7–8 Deckschichten sinnvoll']
+  },
+  {
+    id: 'blobs', label: 'Raue / pickelige Oberfläche',
+    cause: 'Ungleichmäßiger Materialfluss an Ecken und Starts – meist Druckaufbau in der Düse oder zu hohe Wandgeschwindigkeit.',
+    rules: [
+      { k: 'enable_pressure_advance', v: '1', m: 'set', why: 'Pickel: Pressure Advance gleicht den Druckaufbau in der Düse aus.' },
+      { k: 'outer_wall_speed', v: '120', m: 'max', why: 'Pickel: ruhigere Außenwand.' },
+      { k: 'nozzle_temperature', v: c => String(c.temp(-5)), m: 'set', why: 'Pickel: 5 °C kühler vermindert Nachlaufen.' }
+    ],
+    tips: c => ['Flussraten-/Pressure-Advance-Kalibrierung in Bambu Studio durchführen', 'Filament trocknen']
+  },
+  {
+    id: 'adhesion', label: 'Teil löst sich vom Druckbett',
+    cause: 'Die erste Schicht haftet nicht ausreichend – Platte, Temperatur oder Abstand.',
+    rules: [
+      { k: 'brim_type', v: 'outer_only', m: 'set', why: 'Haftung: Außen-Brim vergrößert die Klebefläche.' },
+      { k: 'brim_width', v: '6', m: 'min', why: 'Haftung: 6 mm Brim.' },
+      { k: 'initial_layer_speed', v: '30', m: 'max', why: 'Haftung: langsame erste Schicht.' },
+      { k: 'bed_temperature_initial_layer', v: c => String(Math.min(c.therm.bed[1], Math.max(c.get('bed_temperature_initial_layer', 0), c.therm.bedInit))), m: 'set', why: 'Haftung: Bettwärme auf Materialempfehlung anheben.' }
+    ],
+    tips: c => ['Druckplatte mit Spülmittel oder IPA reinigen und nicht mit den Fingern berühren', 'Zu glatter Boden? Strukturierte PEI-Seite verwenden']
+  },
+  {
+    id: 'bridges', label: 'Brücken hängen durch',
+    cause: 'Frei gespannte Linien kühlen zu langsam ab oder werden zu dick extrudiert.',
+    rules: [
+      { k: 'bridge_speed', v: '30', m: 'max', why: 'Brücken: langsamer gespannt, straffer.' },
+      { k: 'bridge_flow', v: '0.85', m: 'max', why: 'Brücken: weniger Material pro Linie spannt besser.' },
+      { k: 'overhang_fan_speed', v: '100', m: 'min', why: 'Brücken: volle Kühlung.', when: c => c.mat !== 'abs_asa' && c.mat !== 'pc' }
+    ],
+    tips: c => ['Kurze Brücken (< 30 mm) gelingen meist ohne Stützen', 'Lange Brücken mit einer Stütze unterteilen']
+  },
+  {
+    id: 'underextrusion', label: 'Löcher / dünne Wände (Unterextrusion)',
+    cause: 'Die Düse bekommt nicht genug Schmelze – zu schnell, zu kalt oder Düse/Extruder teilweise zu.',
+    rules: [
+      { k: 'filament_max_volumetric_speed', v: c => String(Math.round(c.therm.mvs * 0.85 * 10) / 10), m: 'max', why: 'Unterextrusion: Volumenstrom auf 85 % des Materialrichtwerts begrenzen.' },
+      { k: 'nozzle_temperature', v: c => String(c.temp(+5)), m: 'set', why: 'Unterextrusion: 5 °C wärmer verbessert den Fluss.' },
+      { k: 'outer_wall_speed', v: '150', m: 'max', why: 'Unterextrusion: moderate Außenwandgeschwindigkeit.' }
+    ],
+    tips: c => ['Filament trocknen', 'Düse und Extruder auf Verstopfung prüfen (Kaltzug, Düsentausch)']
+  }
+];
+
+if (typeof module !== 'undefined' && module.exports) {
+  module.exports = { SYMPTOMS };
+}
+
+  </script>
+  <script>
 
 
 // DOM Referenzen
@@ -2747,6 +2895,7 @@ const esc = escapeHtml;
 let appState = {
   scalePercent: 100,
   fitMode: 'none',
+  symptoms: [],
   costPrefs: { pricePerKg: 20, remainingG: 0 },
   workPlates: [],
   scaleInfo: null,
@@ -3151,6 +3300,7 @@ async function handleFile(file) {
     errorBanner.classList.add('hidden');
     appState.scalePercent = 100;
     appState.fitMode = 'none';
+    appState.symptoms = [];
     applyPurposeSuggestion();
     runOptimization();
     appState.layoutView = 'optimized';
@@ -3954,6 +4104,29 @@ function runOptimization(dry) {
         action: { type: 'apply-scale', pct: +(100 + shr).toFixed(1), label: `Auf ${(100 + shr).toFixed(1).replace('.', ',')} % skalieren` }
       });
     }
+  }
+
+  // 5d. Problem-Doktor: gewählte Symptome in Parameter-Korrekturen und Praxistipps übersetzen
+  if (appState.symptoms.length) {
+    const therm = MATERIAL_THERMAL[matChoice] || MATERIAL_THERMAL.pla;
+    const dctx = {
+      mat: matChoice, nozzle: activeNozzle, therm,
+      get: (key, fb) => toNum(plan[key] ? plan[key].scalar : getScalarOrig(key, fb), fb),
+      temp: (delta) => {
+        const cur = toNum(plan.nozzle_temperature ? plan.nozzle_temperature.scalar : getScalarOrig('nozzle_temperature', therm.nozzleInit), therm.nozzleInit);
+        return Math.round(Math.max(therm.nozzle[0], Math.min(therm.nozzle[1] + 5, cur + delta)));
+      }
+    };
+    SYMPTOMS.filter(sy => appState.symptoms.includes(sy.id)).forEach(sy => {
+      sy.rules.forEach(r => {
+        if (r.when && !r.when(dctx)) return;
+        applyRule(r.k, typeof r.v === 'function' ? r.v(dctx) : r.v, r.why, r.m || 'set');
+      });
+      advisories.push({
+        level: 'info', badge: 'Doktor', title: `Gegen „${sy.label}“`,
+        desc: `${sy.cause} Praxistipps: ${sy.tips(dctx).join(' · ')}.`
+      });
+    });
   }
 
   // 6. Druckbetthaftung & Anti-Warping
@@ -5353,6 +5526,30 @@ function renderVariants() {
     <p class="tool-note">Gleiche Datei, gleiches Material – nur das Ziel wechselt. Zeit und Filament sind ${cal.real ? 'auf deine Slicer-Werte kalibriert' : 'Schätzwerte aus dem Bauteilvolumen'}; „Qualität“ ist der Prüf-Score nach der Optimierung.</p>`;
 }
 
+// --- Problem-Doktor ---
+const doctorChips = document.getElementById('doctorChips');
+const doctorHint = document.getElementById('doctorHint');
+const doctorSummary = document.getElementById('doctorSummary');
+doctorChips.innerHTML = SYMPTOMS.map(s => `<button class="chip" data-symptom="${s.id}">${esc(s.label)}</button>`).join('');
+doctorChips.addEventListener('click', (e) => {
+  const b = e.target.closest('.chip');
+  if (!b) return;
+  const id = b.dataset.symptom;
+  const i = appState.symptoms.indexOf(id);
+  if (i >= 0) appState.symptoms.splice(i, 1); else appState.symptoms.push(id);
+  if (appState.fileName) recomputeAndRefresh(); else renderDoctor();
+});
+function renderDoctor() {
+  doctorChips.querySelectorAll('.chip').forEach(c => c.classList.toggle('selected', appState.symptoms.includes(c.dataset.symptom)));
+  const n = appState.symptoms.length;
+  doctorSummary.textContent = n
+    ? `${n} Symptom${n === 1 ? '' : 'e'} gewählt: ${appState.symptoms.map(id => SYMPTOMS.find(s => s.id === id).label).join(', ')}`
+    : 'Was stört dich am Druck? Symptom wählen, Coach korrigiert';
+  doctorHint.textContent = n
+    ? 'Die Korrekturen stehen unter „Das würde ich ändern“, Ursache und Praxistipps (Trocknen, Platte reinigen …) direkt dort als Hinweis.'
+    : 'Mehrfachauswahl möglich. Der Coach ändert nur Einstellungen, die zum Symptom und zu deinem Material passen.';
+}
+
 // --- Passung & Toleranz ---
 function renderFitTool() {
   fitSeg.querySelectorAll('button').forEach(b => b.classList.toggle('active', b.dataset.value === appState.fitMode));
@@ -5373,6 +5570,7 @@ function renderTools() {
   renderCostTool();
   renderVariants();
   renderFitTool();
+  renderDoctor();
 }
 
 costPrice.addEventListener('change', () => {

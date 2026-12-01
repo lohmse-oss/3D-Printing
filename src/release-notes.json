@@ -1,5 +1,15 @@
 [
   {
+    "version": "5.3.0",
+    "date": "2026-12-01",
+    "title": "Problem-Doktor",
+    "items": [
+      "Neues Werkzeug „Problem-Doktor“: Symptom wählen (Fäden, Warping, Elefantenfuß, Überhänge, Z-Naht, Schichttrennung, Ringing, Lücken in Deckflächen, raue Oberfläche, Haftung, Brücken, Unterextrusion)",
+      "Der Coach übersetzt jedes Symptom in passende, materialabhängige Einstellungs-Korrekturen und nennt Ursache und Praxistipps (z. B. Filament trocknen, Platte reinigen)",
+      "Funktioniert zusammen mit Ziel, Größe, Passung und Varianten-Vergleich"
+    ]
+  },
+  {
     "version": "5.2.0",
     "date": "2026-12-01",
     "title": "Kosten, Varianten & Passung",

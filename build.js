@@ -25,6 +25,7 @@ const parts = {
   CORE: read('p2s-core.js'),
   MESH: read('p2s-mesh.js'),
   GUIDE: read('p2s-guide.js'),
+  DOCTOR: read('p2s-doctor.js'),
   APP: read('p2s-app.js'),
   VIEWER: read('p2s-viewer.js')
 };
