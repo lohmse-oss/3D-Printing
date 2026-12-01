@@ -328,6 +328,15 @@ function recomputeAndRefresh() {
   renderAll();
 }
 
+// Von der Android-App aufgerufen (Zurück-Taste): true = verarbeitet, false = App darf schließen
+window.__p2sBack = function () {
+  if (appState.view === 'guide') { showView('coach'); return true; }
+  if (!paramModal.classList.contains('hidden')) { paramModal.classList.add('hidden'); return true; }
+  const rm = document.getElementById('releaseModal');
+  if (rm && !rm.classList.contains('hidden')) { rm.classList.add('hidden'); return true; }
+  return false;
+};
+
 function showView(view) {
   appState.view = view;
   const guide = view === 'guide';
@@ -1863,7 +1872,29 @@ function exportOptimizedJson() {
   triggerDownload(blob, `${baseName}_P2S_project_settings.json`);
 }
 
+// Android-App (WebView): Blob-Downloads funktionieren dort nicht – stattdessen über die native Brücke
+// (P2SNative) in Etappen speichern. Im Browser: normaler Download per <a download>.
+async function saveViaNative(blob, filename) {
+  const CHUNK = 3 * 1024 * 1024; // Vielfaches von 3 Byte -> Base64-Teile lassen sich aneinanderhängen
+  P2SNative.beginSave(filename, blob.type || 'application/octet-stream');
+  for (let off = 0; off < blob.size; off += CHUNK) {
+    const buf = new Uint8Array(await blob.slice(off, off + CHUNK).arrayBuffer());
+    let bin = '';
+    for (let i = 0; i < buf.length; i += 0x8000) bin += String.fromCharCode.apply(null, buf.subarray(i, i + 0x8000));
+    P2SNative.appendChunk(btoa(bin));
+  }
+  P2SNative.endSave();
+}
+
 function triggerDownload(blob, filename) {
+  if (typeof window.P2SNative !== 'undefined') {
+    saveViaNative(blob, filename).catch(err => {
+      console.error(err);
+      errorBanner.textContent = 'Speichern fehlgeschlagen: ' + err.message;
+      errorBanner.classList.remove('hidden');
+    });
+    return;
+  }
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
   a.href = url;

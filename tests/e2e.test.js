@@ -223,6 +223,32 @@ function ok(cond, name, extra) {
   ok(await page.locator('#errorBanner').isHidden(), 'Fehlerbanner verschwindet nach gueltiger Datei');
   errors.length = 0;
 
+  console.log('Android-Bruecke (simuliert)');
+  {
+    const apk = await browser.newPage();
+    await apk.addInitScript(() => {
+      window.__saved = { chunks: [], name: null, mime: null, ended: false };
+      window.P2SNative = {
+        beginSave(n, m) { window.__saved = { chunks: [], name: n, mime: m, ended: false }; },
+        appendChunk(b) { window.__saved.chunks.push(b); },
+        endSave() { window.__saved.ended = true; }
+      };
+    });
+    await apk.goto(HTML);
+    await apk.setInputFiles('#fileInput', SAMPLE);
+    await apk.waitForFunction(() => document.querySelectorAll('#findingsList > *').length > 0, null, { timeout: 120000 });
+    await apk.click('#btnDownload3mf');
+    await apk.waitForFunction(() => window.__saved.ended, null, { timeout: 120000 });
+    const res = await apk.evaluate(() => ({ name: window.__saved.name, n: window.__saved.chunks.length, b64: window.__saved.chunks.join('') }));
+    const bytes = Buffer.from(res.b64, 'base64');
+    ok(/_P2S_optimiert\.3mf$/.test(res.name), 'Bruecke: Dateiname ' + res.name);
+    ok(res.n >= 2 && bytes.slice(0, 2).toString() === 'PK' && bytes.length > 1e6, `Bruecke: ${res.n} Etappen, ${bytes.length} Bytes, ZIP-Signatur "PK"`);
+    ok(await apk.evaluate(() => window.__p2sBack() === false), 'Zurueck-Handler: ohne offenes Lexikon/Dialog = false (App darf schliessen)');
+    await apk.click('#btnOpenGuide');
+    ok(await apk.evaluate(() => window.__p2sBack() === true) && await apk.locator('#verdictCard').isVisible(), 'Zurueck-Handler schliesst das Lexikon');
+    await apk.close();
+  }
+
   console.log('Mobil (390 px)');
   const mob = await browser.newPage({ viewport: { width: 390, height: 844 } });
   await mob.goto(HTML);
