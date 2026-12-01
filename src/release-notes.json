@@ -1,5 +1,13 @@
 [
   {
+    "version": "5.5.1",
+    "date": "2026-12-01",
+    "title": "Mesh-Prüfung",
+    "items": [
+      "Neue Mesh-Prüfung: meldet nicht-mannigfaltige und offene Kanten des 3D-Modells und erklärt, dass sie aus dem Modell stammen (Mesh bleibt beim Speichern unverändert)"
+    ]
+  },
+  {
     "version": "5.5.0",
     "date": "2026-12-01",
     "title": "Ladeanzeige, schnelles Speichern & Filigran-Schutz",

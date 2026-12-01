@@ -116,6 +116,10 @@ function ok(cond, name, extra) {
   ok(/PETG/.test(await page.locator('.verdict-card').innerText()), 'Materialwechsel (PETG) im Urteil sichtbar');
   await page.click('#materialPills .chip[data-mat="auto"]');
 
+  // Mesh-Pruefung
+  const meshInfo = await page.evaluate(() => { const o = appState.originalPlates[0].objects[0]; return { nm: o.meshNonManifoldEdges, open: o.meshOpenEdges, tris: o.meshTriangles }; });
+  ok(meshInfo.tris > 100000 && meshInfo.nm >= 0 && meshInfo.open >= 0, `Mesh-Pruefung liefert Werte (${meshInfo.tris} Dreiecke, ${meshInfo.nm} nicht-mannigfaltig, ${meshInfo.open} offen)`);
+
   // Skalierung mit Neuberechnung
   console.log('Skalierung');
   await page.fill('#scalePercent', '150'); await page.press('#scalePercent', 'Enter'); await page.waitForTimeout(500);

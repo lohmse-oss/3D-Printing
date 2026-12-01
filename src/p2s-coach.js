@@ -27,6 +27,21 @@ function collectFindings(plates, cfg) {
       desc: iss.msg
     });
   })));
+  // Mesh-Qualität: Fehlerkanten stammen aus dem 3D-Modell selbst (nicht aus den Einstellungen)
+  plates.forEach(p => p.objects.forEach(o => {
+    const nm = o.meshNonManifoldEdges || 0, open = o.meshOpenEdges || 0;
+    if (nm + open > 0) {
+      const parts = [];
+      if (nm) parts.push(`${nm} nicht-mannigfaltige Kante${nm === 1 ? '' : 'n'}`);
+      if (open) parts.push(`${open} offene Kante${open === 1 ? '' : 'n'}`);
+      out.push({
+        level: nm + open > 50 ? 'warn' : 'info', badge: 'Mesh',
+        title: `Mesh-Qualität: ${o.name}`,
+        desc: `${parts.join(' und ')} im 3D-Modell (bei ${(o.meshTriangles || 0).toLocaleString('de-DE')} Dreiecken). Das sind winzige Fehlstellen im Modell selbst – nicht durch den Coach entstanden, das Mesh bleibt beim Speichern unverändert. Wenige Kanten sind meist unkritisch (Bambu Studio repariert sie beim Slicen); bei vielen das Modell in Bambu Studio über „Fehler reparieren“ oder einem Reparaturwerkzeug bereinigen.`
+      });
+    }
+  }));
+
   // Filigrane Struktur + riskante Einstellungen -> Warnung (verschwindet, sobald die Werte entschärft sind)
   const fil = plates.flatMap(p => p.objects).filter(isFiligree);
   if (fil.length) {
@@ -174,11 +189,12 @@ function renderFindings(annotated) {
   const fixed = problems.filter(f => f.resolved).length;
   findingsCount.textContent = problems.length ? `${problems.length} Punkte · ${fixed} behoben` : 'alles in Ordnung';
 
-  const shown = appState.showAllFindings ? sorted : problems.slice(0, FINDINGS_PREVIEW);
-  let html = problems.length === 0 && !appState.showAllFindings
+  const pinned = rest.filter(f => f.badge === 'Mesh'); // Mesh-Hinweise immer sichtbar (Slicer-Warnungen anderer Apps erklären)
+  const shown = appState.showAllFindings ? sorted : problems.slice(0, FINDINGS_PREVIEW).concat(pinned);
+  let html = problems.length === 0 && pinned.length === 0 && !appState.showAllFindings
     ? '<div class="empty-ok">✓ Keine Probleme gefunden – Layout und Einstellungen passen zum P2S.</div>'
     : shown.map(findingHtml).join('');
-  const hidden = appState.showAllFindings ? 0 : (problems.length - Math.min(problems.length, FINDINGS_PREVIEW)) + rest.length;
+  const hidden = appState.showAllFindings ? 0 : (problems.length - Math.min(problems.length, FINDINGS_PREVIEW)) + rest.length - pinned.length;
   if (appState.showAllFindings) {
     html += '<button class="more-btn" data-act="findings-less">Weniger anzeigen</button>';
   } else if (hidden > 0) {

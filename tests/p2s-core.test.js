@@ -168,6 +168,25 @@ const cube = scanMeshXml(cubeXml, 100).objects['1'];
 approx(cube.volume, 6000, 1e-6, 'Mesh-Volumen Quader = 6000 mm3');
 approx(cube.area, 2 * (200 + 300 + 600), 1e-6, 'Mesh-Oberflaeche Quader = 2200 mm2');
 
+// --- Mesh-Pruefung ---
+console.log('Mesh-Pruefung');
+approx(cube.meshCheck.openEdges + cube.meshCheck.nonManifoldEdges, 0, 0, 'geschlossener Quader: 0 Fehlerkanten');
+const tris = [[0,2,1],[0,3,2],[4,5,6],[4,6,7],[0,1,5],[0,5,4],[1,2,6],[1,6,5],[2,3,7],[2,7,6],[3,0,4],[3,4,7]];
+const mkCube = (list, extraV) => '<model><resources><object id="1"><mesh><vertices>' +
+  [[0,0,0],[10,0,0],[10,20,0],[0,20,0],[0,0,30],[10,0,30],[10,20,30],[0,20,30]].concat(extraV || []).map(v => `<vertex x="${v[0]}" y="${v[1]}" z="${v[2]}"/>`).join('') +
+  '</vertices><triangles>' + list.map(t => `<triangle v1="${t[0]}" v2="${t[1]}" v3="${t[2]}"/>`).join('') + '</triangles></mesh></object></resources></model>';
+const open1 = scanMeshXml(mkCube(tris.slice(1)), 100).objects['1'].meshCheck;   // ein Dreieck fehlt
+ok(open1.openEdges === 3 && open1.nonManifoldEdges === 0, `fehlendes Dreieck -> 3 offene Kanten (${open1.openEdges})`);
+const nm1 = scanMeshXml(mkCube(tris.concat([[0, 1, 8]]), [[5, -10, 0]]), 100).objects['1'].meshCheck;   // Fremddreieck an Kante 0-1
+ok(nm1.nonManifoldEdges === 1, `drittes Dreieck an einer Kante -> 1 nicht-mannigfaltige Kante (${nm1.nonManifoldEdges})`);
+// ungeschweisste Eckpunkte (STL-Stil): gleiche Position, andere Indizes -> darf KEINE Fehlerkanten ergeben
+const dupV = tris.map(t => t.map(i => [[0,0,0],[10,0,0],[10,20,0],[0,20,0],[0,0,30],[10,0,30],[10,20,30],[0,20,30]][i]));
+const flat = [].concat(...dupV);
+const dupXml = '<model><resources><object id="1"><mesh><vertices>' + flat.map(v => `<vertex x="${v[0]}" y="${v[1]}" z="${v[2]}"/>`).join('') + '</vertices><triangles>' +
+  tris.map((t, i) => `<triangle v1="${i * 3}" v2="${i * 3 + 1}" v3="${i * 3 + 2}"/>`).join('') + '</triangles></mesh></object></resources></model>';
+const dupC = scanMeshXml(dupXml, 100).objects['1'].meshCheck;
+ok(dupC.openEdges === 0 && dupC.nonManifoldEdges === 0, 'ungeschweisste Eckpunkte werden verschweisst (keine Fehlalarme)');
+
 // --- Skalierung ---
 console.log('Skalierung');
 const so = mkObj('S', 100, 100, 40, 20, 60);

@@ -9,6 +9,7 @@
  * Eingabe : Uint8Array/ArrayBuffer oder String mit dem Inhalt der .model-Datei
  * Ausgabe : { objects: { [id]: { pts: Float64Array([x,y,z,...]), total: Anzahl Vertices,
  *             volume: Volumen mm³, area: Oberflaeche mm²,
+ *             meshCheck: { triangles, openEdges, nonManifoldEdges } (null bei > 4 Mio. Dreiecken),
  *             comps: [{ objectid, path, transform }] } } }
  * pts enthaelt eine gleichmaessige Stichprobe (<= maxPts) PLUS die 6 Extrempunkte
  * (min/max X, Y, Z) – dadurch ist die Bounding-Box exakt, auch bei Stichprobe.
@@ -82,6 +83,8 @@ function scanMeshXml(input, maxPts) {
 
     // 2b) Volumen (vorzeichenbehaftet) und Oberflaeche aus den Dreiecken
     var volume = 0, area = 0;
+    var triIdx = [];   // Dreiecksindizes fuer die Mesh-Pruefung
+    var meshCheck = null;
     var tStart = body.indexOf('<triangles');
     if (tStart >= 0 && total > 0) {
       var tRe = /<triangle\s+v1="(\d+)"\s+v2="(\d+)"\s+v3="(\d+)"/g, tm;
@@ -89,6 +92,7 @@ function scanMeshXml(input, maxPts) {
       while ((tm = tRe.exec(body)) !== null) {
         var a = +tm[1] * 3, b = +tm[2] * 3, c = +tm[3] * 3;
         if (a >= allV.length || b >= allV.length || c >= allV.length) continue;
+        triIdx.push(a / 3, b / 3, c / 3);
         var ax = allV[a], ay = allV[a + 1], az = allV[a + 2];
         var bx = allV[b], by = allV[b + 1], bz = allV[b + 2];
         var cx = allV[c], cy = allV[c + 1], cz = allV[c + 2];
@@ -100,6 +104,46 @@ function scanMeshXml(input, maxPts) {
       }
       volume = Math.abs(volume) / 6;
       area = area / 2;
+
+      // Mesh-Pruefung: Kanten nach dem Verschweissen gleicher Eckpunkte (1e-4 mm) zaehlen.
+      // 1 Dreieck an einer Kante = offene Kante, > 2 = nicht-mannigfaltig (wie Slicer sie melden).
+      if (triIdx.length > 0 && triIdx.length / 3 <= 4000000) {
+        var qv = new Int32Array(total * 3), order = new Uint32Array(total);
+        for (var vi = 0; vi < total; vi++) {
+          qv[vi * 3] = Math.round(allV[vi * 3] * 1e4); qv[vi * 3 + 1] = Math.round(allV[vi * 3 + 1] * 1e4); qv[vi * 3 + 2] = Math.round(allV[vi * 3 + 2] * 1e4);
+          order[vi] = vi;
+        }
+        order.sort(function (p, q) {
+          return (qv[p * 3] - qv[q * 3]) || (qv[p * 3 + 1] - qv[q * 3 + 1]) || (qv[p * 3 + 2] - qv[q * 3 + 2]);
+        });
+        var weld = new Uint32Array(total), wid = 0;
+        for (var oi = 0; oi < total; oi++) {
+          var cur = order[oi];
+          if (oi > 0) {
+            var prev = order[oi - 1];
+            if (qv[cur * 3] !== qv[prev * 3] || qv[cur * 3 + 1] !== qv[prev * 3 + 1] || qv[cur * 3 + 2] !== qv[prev * 3 + 2]) wid++;
+          }
+          weld[cur] = wid;
+        }
+        var nW = wid + 1, nT = triIdx.length / 3;
+        var ekeys = new Float64Array(nT * 3), en = 0;
+        for (var ti = 0; ti < nT; ti++) {
+          var w0 = weld[triIdx[ti * 3]], w1 = weld[triIdx[ti * 3 + 1]], w2 = weld[triIdx[ti * 3 + 2]];
+          if (w0 === w1 || w1 === w2 || w0 === w2) continue; // entartetes Dreieck
+          ekeys[en++] = (w0 < w1 ? w0 : w1) * nW + (w0 < w1 ? w1 : w0);
+          ekeys[en++] = (w1 < w2 ? w1 : w2) * nW + (w1 < w2 ? w2 : w1);
+          ekeys[en++] = (w2 < w0 ? w2 : w0) * nW + (w2 < w0 ? w0 : w2);
+        }
+        ekeys = ekeys.subarray(0, en); ekeys.sort();
+        var openE = 0, nonMan = 0;
+        for (var ei = 0; ei < en;) {
+          var ej = ei; while (ej < en && ekeys[ej] === ekeys[ei]) ej++;
+          var cnt = ej - ei;
+          if (cnt === 1) openE++; else if (cnt > 2) nonMan++;
+          ei = ej;
+        }
+        meshCheck = { triangles: nT, openEdges: openE, nonManifoldEdges: nonMan };
+      }
     }
 
     // 3) Komponenten (verschachtelte Objekte, ggf. aus externer Datei)
@@ -112,7 +156,7 @@ function scanMeshXml(input, maxPts) {
         transform: attr(cm[1], 'transform')
       });
     }
-    objects[id] = { pts: new Float64Array(pts), total: total, volume: volume, area: area, comps: comps };
+    objects[id] = { pts: new Float64Array(pts), total: total, volume: volume, area: area, meshCheck: meshCheck, comps: comps };
   }
   return { objects: objects };
 }

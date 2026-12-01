@@ -675,18 +675,21 @@ async function extractObjectVertices(zip, data, objectId, currentPath, depth = 0
 }
 
 async function objectMeshStats(zip, data, objectId, currentPath, depth = 0) {
-  if (!data || depth > 8) return { vol: 0, area: 0 };
+  if (!data || depth > 8) return { vol: 0, area: 0, open: 0, nm: 0, tris: 0 };
   const obj = data.objects[String(objectId)];
-  if (!obj) return { vol: 0, area: 0 };
+  if (!obj) return { vol: 0, area: 0, open: 0, nm: 0, tris: 0 };
   let vol = obj.volume || 0, area = obj.area || 0;
+  let open = obj.meshCheck ? obj.meshCheck.openEdges : 0, nm = obj.meshCheck ? obj.meshCheck.nonManifoldEdges : 0;
+  let tris = obj.meshCheck ? obj.meshCheck.triangles : 0;
   for (const comp of obj.comps) {
     const extPath = comp.path || currentPath;
     const det = Math.abs(transformDet(parseMatrix(comp.transform)));
     const sub = await objectMeshStats(zip, await loadModelData(zip, extPath), comp.objectid, extPath, depth + 1);
     vol += sub.vol * det;
     area += sub.area * Math.pow(det, 2 / 3);
+    open += sub.open; nm += sub.nm; tris += sub.tris;
   }
-  return { vol, area };
+  return { vol, area, open, nm, tris };
 }
 
 async function parse3mfPlates(zip, rootModelXml, modelMeta, sliceInfo, settings) {
@@ -822,6 +825,9 @@ async function parse3mfPlates(zip, rootModelXml, modelMeta, sliceInfo, settings)
           y: Math.max(0.5, footMaxY - footMinY)
         },
         hull,
+        meshOpenEdges: meshStats.open,
+        meshNonManifoldEdges: meshStats.nm,
+        meshTriangles: meshStats.tris,
         volumeMm3: meshStats.vol * detB,
         areaMm2: meshStats.area * Math.pow(detB, 2 / 3),
         issues: [],
@@ -1488,6 +1494,9 @@ function cloneObjectForPacking(obj) {
     size: { ...obj.size },
     footprint: { ...obj.footprint },
     hull: obj.hull.map(p => [...p]),
+    meshOpenEdges: obj.meshOpenEdges || 0,
+    meshNonManifoldEdges: obj.meshNonManifoldEdges || 0,
+    meshTriangles: obj.meshTriangles || 0,
     volumeMm3: obj.volumeMm3 || 0,
     areaMm2: obj.areaMm2 || 0,
     issues: [],
