@@ -21,6 +21,8 @@ import android.webkit.WebView;
 import android.webkit.WebViewClient;
 import android.widget.Toast;
 
+import org.json.JSONObject;
+
 import androidx.webkit.WebViewAssetLoader;
 
 import java.io.IOException;
@@ -157,6 +159,12 @@ public class MainActivity extends Activity {
         runOnUiThread(() -> Toast.makeText(MainActivity.this, text, Toast.LENGTH_LONG).show());
     }
 
+    /** Meldet das Ergebnis eines Speichervorgangs an die Web-App (sichtbarer Hinweis dort). */
+    private void reportSave(final boolean ok, final String message) {
+        runOnUiThread(() -> web.evaluateJavascript(
+                "window.__p2sSaveResult && window.__p2sSaveResult(" + ok + "," + JSONObject.quote(message) + ")", null));
+    }
+
     private void closeSaveQuietly(boolean deleteUnfinished) {
         try {
             if (saveOut != null) saveOut.close();
@@ -191,6 +199,7 @@ public class MainActivity extends Activity {
                 } catch (Exception e) {
                     closeSaveQuietly(true);
                     toast("Speichern nicht möglich: " + e.getMessage());
+                    reportSave(false, "Speichern nicht möglich: " + e.getMessage());
                 }
             }
         }
@@ -204,6 +213,7 @@ public class MainActivity extends Activity {
                 } catch (Exception e) {
                     closeSaveQuietly(true);
                     toast("Speichern abgebrochen: " + e.getMessage());
+                    reportSave(false, "Speichern abgebrochen: " + e.getMessage());
                 }
             }
         }
@@ -218,8 +228,10 @@ public class MainActivity extends Activity {
                     v.put(MediaStore.MediaColumns.IS_PENDING, 0);
                     getContentResolver().update(saveUri, v, null, null);
                     toast("Gespeichert: Downloads/P2S-Druck-Coach/" + saveName);
+                    reportSave(true, "Gespeichert in Downloads/P2S-Druck-Coach/" + saveName);
                 } catch (Exception e) {
                     toast("Speichern fehlgeschlagen: " + e.getMessage());
+                    reportSave(false, "Speichern fehlgeschlagen: " + e.getMessage());
                 } finally {
                     saveOut = null;
                     saveUri = null;

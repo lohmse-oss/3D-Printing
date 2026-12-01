@@ -5,6 +5,11 @@ const dropzone = document.getElementById('dropzone');
 const fileInput = document.getElementById('fileInput');
 const loadedFileBadge = document.getElementById('loadedFileBadge');
 const errorBanner = document.getElementById('errorBanner');
+const noticeBanner = document.getElementById('noticeBanner');
+const busyOverlay = document.getElementById('busyOverlay');
+const busyText = document.getElementById('busyText');
+const busySub = document.getElementById('busySub');
+const busyTime = document.getElementById('busyTime');
 const emptyState = document.getElementById('emptyState');
 const resultsEl = document.getElementById('results');
 const guideSection = document.getElementById('guideSection');
@@ -74,6 +79,36 @@ let appState = {
   activePlateIdx: 0,
   sliceInfo: {}
 };
+
+
+// --- Lade-/Arbeitsanzeige und Hinweise ---
+// Lange Schritte (Entpacken, Mesh-Auswertung, Export) zeigen Text + laufende Sekunden: man sieht, dass die App arbeitet.
+let busyTimer = null, busyStart = 0;
+function nextPaint() { return new Promise(r => requestAnimationFrame(() => setTimeout(r, 20))); }
+async function busy(text, sub) {
+  busyText.textContent = text;
+  busySub.textContent = sub || '';
+  if (busyOverlay.classList.contains('hidden')) {
+    busyStart = Date.now();
+    busyTime.textContent = '0 s';
+    busyOverlay.classList.remove('hidden');
+    busyTimer = setInterval(() => { busyTime.textContent = Math.round((Date.now() - busyStart) / 1000) + ' s'; }, 500);
+  }
+  await nextPaint();
+}
+function busyDone() {
+  clearInterval(busyTimer);
+  busyOverlay.classList.add('hidden');
+}
+let noticeTimer = null;
+function showNotice(text, kind) {
+  noticeBanner.textContent = text;
+  noticeBanner.className = 'notice-banner ' + (kind || 'ok');
+  clearTimeout(noticeTimer);
+  noticeTimer = setTimeout(() => noticeBanner.classList.add('hidden'), kind === 'err' ? 15000 : 9000);
+}
+// Ergebnis des nativen Speicherns (Android-App ruft das auf)
+window.__p2sSaveResult = function (ok, message) { showNotice(message, ok ? 'ok' : 'err'); };
 
 // --- GLOBAL DELEGATED HOVER TOOLTIP & CLICK MODAL FOR [data-kb] ---
 function resolveKbEntry(kbKey) {
@@ -410,6 +445,7 @@ async function handleFile(file) {
   try {
     loadedFileBadge.classList.remove('hidden');
     loadedFileBadge.textContent = 'Lese Datei…';
+    await busy('Datei wird gelesen…', `${file.name} · ${(file.size / 1048576).toFixed(1)} MB`);
     const lower = file.name.toLowerCase();
     const is3mf = lower.endsWith('.3mf');
     (appState.originalPlates || []).forEach(pl => { if (pl.thumbnailUrl) URL.revokeObjectURL(pl.thumbnailUrl); });
@@ -419,28 +455,41 @@ async function handleFile(file) {
       appState.fileName = file.name;
       appState.is3mf = false;
       appState.rawZip = null;
+      appState.rawBytes = null;
       appState.settings = JSON.parse(text);
       appState.originalPlates = [{ id: 1, name: 'Platte 1', objects: [], thumbnailUrl: null }];
       appState.optimizedPlates = [];
       appState.activePlateIdx = 0;
       appState.sliceInfo = {};
     } else {
-      const zip = await JSZip.loadAsync(file);
+      const rawBytes = new Uint8Array(await file.arrayBuffer());
+      await busy('Archiv wird entpackt…', 'Große Dateien brauchen auf dem Handy etwas Geduld');
+      const zip = await JSZip.loadAsync(rawBytes);
       const cfgFile = zip.file('Metadata/project_settings.config');
       const settings = cfgFile ? JSON.parse(await cfgFile.async('string')) : {};
       const sliceInfo = await parseSliceInfo(zip);
       const modelSettingsFile = zip.file('Metadata/model_settings.config');
       const modelSettingsXml = modelSettingsFile ? await modelSettingsFile.async('string') : '';
       const modelMeta = parseModelSettingsXml(modelSettingsXml);
+      for (const k in modelDataCache) delete modelDataCache[k];
       const rootModelFile = zip.file('3D/3dmodel.model');
-      const rootModelXml = rootModelFile ? await rootModelFile.async('string') : '';
+      let rootModelXml = '';   // nur der <build>-Abschnitt (klein) – die Datei selbst kann 80 MB gross sein
+      if (rootModelFile) {
+        const rootBytes = await rootModelFile.async('uint8array');
+        const loc = locateBuild(rootBytes);
+        rootModelXml = loc ? loc.xml : '';
+        // dieselben Bytes gehen direkt in den Worker (kein zweites Entpacken, kein DOMParser)
+        modelDataCache['3D/3dmodel.model'] = scanModelBytes(rootBytes);
+      }
 
+      await busy('Bauteile werden ausgewertet…', 'Geometrie, Volumen und Platzbedarf');
       const plates = await parse3mfPlates(zip, rootModelXml, modelMeta, sliceInfo, settings);
 
       appState.fileName = file.name;
       appState.is3mf = true;
       appState.rawZip = zip;
-      appState.rootModelXml = rootModelXml;
+      appState.rawBytes = rawBytes;
+      appState.rootModelXml = rootModelXml;   // <build>-Abschnitt
       appState.modelSettingsXml = modelSettingsXml;
       appState.settings = settings;
       appState.originalPlates = plates;
@@ -463,13 +512,16 @@ async function handleFile(file) {
     appState.scalePercent = 100;
     appState.fitMode = 'none';
     appState.symptoms = [];
+    await busy('Optimierung wird berechnet…', 'Layout, Einstellungen und Prüfung');
     applyPurposeSuggestion();
     runOptimization();
     appState.layoutView = 'optimized';
     syncViewToggleUI();
     renderAll();
     loadedFileBadge.textContent = 'Neue Datei laden…';
+    busyDone();
   } catch (err) {
+    busyDone();
     console.error(err);
     loadedFileBadge.textContent = 'Neue Datei laden…';
     errorBanner.textContent = 'Die Datei konnte nicht gelesen werden (' + err.message + '). Bitte eine .3mf aus Bambu Studio oder eine project_settings.config als .json laden.';
@@ -638,22 +690,20 @@ async function objectMeshStats(zip, data, objectId, currentPath, depth = 0) {
 }
 
 async function parse3mfPlates(zip, rootModelXml, modelMeta, sliceInfo, settings) {
-  for (const k in modelDataCache) delete modelDataCache[k];
   if (!rootModelXml) return [{ id: 1, name: 'Platte 1', objects: [], thumbnailUrl: null }];
 
-  const rootDoc = new DOMParser().parseFromString(rootModelXml, 'application/xml');
   const rootData = await loadModelData(zip, '3D/3dmodel.model');
 
-  const buildItems = Array.from(rootDoc.querySelectorAll('build > item'));
+  const buildItems = parseBuildItems(rootModelXml);
   const itemsByObjectId = {};
-  buildItems.forEach((itemEl, globalIdx) => {
-    const oid = itemEl.getAttribute('objectid');
+  buildItems.forEach((item, globalIdx) => {
+    const oid = item.objectid;
     if (!itemsByObjectId[oid]) itemsByObjectId[oid] = [];
     itemsByObjectId[oid].push({
       globalIdx,
       objectId: oid,
-      transform: parseMatrix(itemEl.getAttribute('transform')),
-      printable: itemEl.getAttribute('printable') !== '0'
+      transform: parseMatrix(item.transform),
+      printable: item.printable !== '0'
     });
   });
 
@@ -692,6 +742,7 @@ async function parse3mfPlates(zip, rootModelXml, modelMeta, sliceInfo, settings)
     const objects = [];
     for (const inst of pDef.instances) {
       loadedFileBadge.textContent = `Analysiere… Platte ${pDef.id}, Objekt ${objects.length + 1}/${pDef.instances.length}`;
+      busyText.textContent = `Bauteil ${objects.length + 1} von ${pDef.instances.length} wird ausgewertet…`;
       await new Promise(r => setTimeout(r, 0));
       const arr = itemsByObjectId[inst.objectId] || [];
       const buildItem = arr[inst.instanceId] || arr[0];
@@ -1291,6 +1342,28 @@ function runOptimization(dry) {
     });
   }
 
+  // 5e. Filigrane Strukturen (dünn + hoch): Beschleunigung, Geschwindigkeit, Kühlung, Z-Hub entschärfen
+  {
+    const fil = workPlates.flatMap(p => p.objects).filter(isFiligree);
+    if (fil.length) {
+      const tMin = Math.min(...fil.map(o => meanThickness(o.volumeMm3, o.areaMm2)));
+      const tag = `Filigrane Struktur (Ø ${tMin.toFixed(1).replace('.', ',')} mm dick)`;
+      applyRule('wall_loops', '3', `${tag}: 3 Wände geben dünnen Stegen Halt.`, 'min');
+      applyRule('outer_wall_speed', '120', `${tag}: langsamere Außenwand – weniger Schwingen und Anstoßen.`, 'max');
+      applyRule('default_acceleration', '3000', `${tag}: sanftere Beschleunigung, damit hohe dünne Teile nicht brechen.`, 'max');
+      applyRule('outer_wall_acceleration', '2500', `${tag}: sanfte Außenwand-Beschleunigung.`, 'max');
+      applyRule('slow_down_layer_time', '10', `${tag}: längere Schichtzeit lässt dünne Spitzen aushärten.`, 'min');
+      applyRule('z_hop', '0.6', `${tag}: größerer Z-Hub verhindert Anstoßen an hochgezogene Kanten.`, 'min');
+      if (matChoice === 'pla' || matChoice === 'pla_cf') {
+        applyRule('fan_max_speed', '100', `${tag}: volle Kühlung für PLA.`, 'min');
+      }
+      advisories.push({
+        level: 'info', badge: 'Struktur', title: `Filigrane Struktur erkannt (mittlere Dicke ${tMin.toFixed(1).replace('.', ',')} mm)`,
+        desc: 'Dünne, hohe Teile (Spiralen, Bäume, Gitter) schwingen bei hoher Beschleunigung und brechen an der schwächsten Stelle – dann druckt der Drucker ins Leere (Filamentknäuel). Der Coach bremst Beschleunigung und Außenwand, erhöht Wände, Kühlung und Z-Hub.'
+      });
+    }
+  }
+
   // 6. Druckbetthaftung & Anti-Warping
   const allOrigObjects = workPlates.flatMap(p => p.objects);
   const hasTallSlenderPart = allOrigObjects.some(o => {
@@ -1652,7 +1725,8 @@ function optimizePlatesLayout(originalPlates, effCfg, opts) {
         }
       }
 
-      if (centerBias && placedOnThisPlate.length > 0) {
+      // Einzelnes Bauteil gehört in die Mitte (gleichmäßige Wärme, Abstand zu Cutter/Zusatzlüfter)
+      if ((centerBias || placedOnThisPlate.length === 1) && placedOnThisPlate.length > 0) {
         const grpMinX = arrMin(placedOnThisPlate, o => o.bounds.minX);
         const grpMaxX = arrMax(placedOnThisPlate, o => o.bounds.maxX);
         const grpMinY = arrMin(placedOnThisPlate, o => o.bounds.minY);
@@ -1713,103 +1787,141 @@ function optimizePlatesLayout(originalPlates, effCfg, opts) {
 }
 
 // --- .3MF & JSON EXPORT ---
-async function exportOptimized3mf() {
-  if (!appState.is3mf || !appState.rawZip) {
-    alert('Bitte zuerst eine .3mf-Datei laden.');
-    return;
+// Aenderungen fuer die Export-Datei: { Pfad: Uint8Array | null (= entfernen) }
+// Raw-Deflate mit dem Browser-Baustein (WebView/Chrome); null, wenn nicht verfügbar
+async function deflateRaw(u8) {
+  if (typeof CompressionStream === 'undefined') return null;
+  try {
+    const stream = new Blob([u8]).stream().pipeThrough(new CompressionStream('deflate-raw'));
+    return new Uint8Array(await new Response(stream).arrayBuffer());
+  } catch (_) { return null; }
+}
+
+async function buildExportReplacements() {
+  const enc = new TextEncoder();
+  const repl = {};
+  const keepLayout = layoutStrategyEl.value === 'keep_original';
+
+  repl['Metadata/project_settings.config'] = enc.encode(JSON.stringify(buildEffectiveSettings(), null, 4));
+  repl['Metadata/slice_info.config'] = null;
+  if (!keepLayout) {
+    appState.rawZip.forEach((relPath) => {
+      if (/^Metadata\/plate_\d+\.(json|gcode|png)$/i.test(relPath)) repl[relPath] = null;
+    });
   }
 
-  try {
-    const outZip = new JSZip();
-    const filesToSkip = new Set(['Metadata/slice_info.config']);
-    const promises = [];
-
-    appState.rawZip.forEach((relPath, zipEntry) => {
-      if (zipEntry.dir) return;
-      if (filesToSkip.has(relPath)) return;
-      if (layoutStrategyEl.value !== 'keep_original' && /^Metadata\/plate_\d+\.(json|gcode|png)$/i.test(relPath)) {
-        return;
-      }
-      promises.push(
-        zipEntry.async('uint8array').then(data => {
-          outZip.file(relPath, data);
-        })
-      );
+  if (appState.rootModelXml) {
+    // Nur den <build>-Abschnitt ändern (Item-Transforms) – das (ggf. 80 MB grosse) Mesh bleibt Byte für Byte gleich
+    const map = {};
+    appState.optimizedPlates.flatMap(p => p.objects).forEach(obj => {
+      if (obj.newTransform) map[obj.globalBuildIdx] = formatMatrix(obj.newTransform);
     });
-    await Promise.all(promises);
+    const rootBytes = await appState.rawZip.file('3D/3dmodel.model').async('uint8array');
+    const loc = locateBuild(rootBytes);
+    if (!loc) throw new Error('Build-Abschnitt in 3dmodel.model nicht gefunden');
+    const newBuild = enc.encode(patchBuildItems(loc.xml, map));
+    const out = new Uint8Array(loc.start + newBuild.length + (rootBytes.length - loc.end));
+    out.set(rootBytes.subarray(0, loc.start), 0);
+    out.set(newBuild, loc.start);
+    out.set(rootBytes.subarray(loc.end), loc.start + newBuild.length);
+    const defl = await deflateRaw(out);
+    repl['3D/3dmodel.model'] = defl ? { deflated: defl, crc: crc32(out), size: out.length } : out;
+  }
 
-    const effSettings = buildEffectiveSettings();
-    outZip.file('Metadata/project_settings.config', JSON.stringify(effSettings, null, 4));
-
-    if (appState.rootModelXml) {
-      const rootDoc = new DOMParser().parseFromString(appState.rootModelXml, 'application/xml');
-      const buildItems = Array.from(rootDoc.querySelectorAll('build > item'));
-      const optObjects = appState.optimizedPlates.flatMap(p => p.objects);
-
-      optObjects.forEach(obj => {
-        const itemEl = buildItems[obj.globalBuildIdx];
-        if (itemEl && obj.newTransform) {
-          itemEl.setAttribute('transform', formatMatrix(obj.newTransform));
-        }
-      });
-
-      const serializedModel = new XMLSerializer().serializeToString(rootDoc);
-      outZip.file('3D/3dmodel.model', serializedModel);
-    }
-
-    if (appState.modelSettingsXml && layoutStrategyEl.value !== 'keep_original') {
-      const msDoc = new DOMParser().parseFromString(appState.modelSettingsXml, 'application/xml');
-      const configEl = msDoc.querySelector('config');
-      if (configEl) {
-        configEl.querySelectorAll(':scope > plate').forEach(p => p.remove());
-        const assembleEl = configEl.querySelector(':scope > assemble');
-
-        appState.optimizedPlates.forEach((plate, idx) => {
-          const pEl = msDoc.createElement('plate');
-
-          const addMeta = (parent, k, v) => {
-            const m = msDoc.createElement('metadata');
-            m.setAttribute('key', k);
-            m.setAttribute('value', String(v));
-            parent.appendChild(m);
-          };
-
-          addMeta(pEl, 'plater_id', idx + 1);
-          addMeta(pEl, 'plater_name', '');
-          addMeta(pEl, 'locked', 'false');
-
-          plate.objects.forEach(obj => {
-            const instEl = msDoc.createElement('model_instance');
-            addMeta(instEl, 'object_id', obj.objectId);
-            addMeta(instEl, 'instance_id', obj.instanceId);
-            if (obj.identifyId) addMeta(instEl, 'identify_id', obj.identifyId);
-            pEl.appendChild(instEl);
-          });
-
-          if (assembleEl) {
-            configEl.insertBefore(pEl, assembleEl);
-          } else {
-            configEl.appendChild(pEl);
-          }
+  if (appState.modelSettingsXml && !keepLayout) {
+    const msDoc = new DOMParser().parseFromString(appState.modelSettingsXml, 'application/xml');
+    const configEl = msDoc.querySelector('config');
+    if (configEl) {
+      configEl.querySelectorAll(':scope > plate').forEach(p => p.remove());
+      const assembleEl = configEl.querySelector(':scope > assemble');
+      appState.optimizedPlates.forEach((plate, idx) => {
+        const pEl = msDoc.createElement('plate');
+        const addMeta = (parent, k, v) => {
+          const m = msDoc.createElement('metadata');
+          m.setAttribute('key', k);
+          m.setAttribute('value', String(v));
+          parent.appendChild(m);
+        };
+        addMeta(pEl, 'plater_id', idx + 1);
+        addMeta(pEl, 'plater_name', '');
+        addMeta(pEl, 'locked', 'false');
+        plate.objects.forEach(obj => {
+          const instEl = msDoc.createElement('model_instance');
+          addMeta(instEl, 'object_id', obj.objectId);
+          addMeta(instEl, 'instance_id', obj.instanceId);
+          if (obj.identifyId) addMeta(instEl, 'identify_id', obj.identifyId);
+          pEl.appendChild(instEl);
         });
-
-        const serializedMs = new XMLSerializer().serializeToString(msDoc);
-        outZip.file('Metadata/model_settings.config', serializedMs);
-      }
+        if (assembleEl) configEl.insertBefore(pEl, assembleEl); else configEl.appendChild(pEl);
+      });
+      repl['Metadata/model_settings.config'] = enc.encode(new XMLSerializer().serializeToString(msDoc));
     }
+  }
+  return repl;
+}
 
-    const blob = await outZip.generateAsync({ type: 'blob', compression: 'DEFLATE' });
+// Langsamer Ersatzweg (alles entpacken + neu komprimieren), falls das ZIP nicht direkt gepatcht werden kann
+async function buildExportBlobSlow(repl) {
+  const outZip = new JSZip();
+  const promises = [];
+  appState.rawZip.forEach((relPath, zipEntry) => {
+    if (zipEntry.dir || Object.prototype.hasOwnProperty.call(repl, relPath)) return;
+    promises.push(zipEntry.async('uint8array').then(data => { outZip.file(relPath, data); }));
+  });
+  await Promise.all(promises);
+  for (const k of Object.keys(repl)) {
+    if (repl[k] === null) continue;
+    if (repl[k].deflated) {
+      // Notfallweg: wieder entpacken (selten, nur ohne CompressionStream/ZIP-Patch)
+      const ds = new Blob([repl[k].deflated]).stream().pipeThrough(new DecompressionStream('deflate-raw'));
+      outZip.file(k, new Uint8Array(await new Response(ds).arrayBuffer()));
+    } else {
+      outZip.file(k, repl[k]);
+    }
+  }
+  return outZip.generateAsync({ type: 'blob', compression: 'DEFLATE' }, (m) => {
+    busyText.textContent = `Datei wird komprimiert… ${Math.round(m.percent)} %`;
+  });
+}
+
+let exporting = false;
+async function exportOptimized3mf() {
+  if (!appState.is3mf || !appState.rawZip) {
+    showNotice('Bitte zuerst eine .3mf-Datei laden.', 'err');
+    return;
+  }
+  if (exporting) return;
+  exporting = true;
+  try {
+    await busy('Optimierte Datei wird erstellt…', 'Änderungen werden in dein Projekt geschrieben');
+    const repl = await buildExportReplacements();
+    let blob;
+    try {
+      const res = patchZip(appState.rawBytes, repl);
+      blob = new Blob(res.parts, { type: 'application/octet-stream' });
+    } catch (e) {
+      console.warn('Direktes ZIP-Patchen nicht möglich, nutze den langsamen Weg:', e);
+      await busy('Datei wird komprimiert…', 'Das dauert bei großen Dateien etwas');
+      blob = await buildExportBlobSlow(repl);
+    }
     const baseName = appState.fileName.replace(/\.3mf$/i, '');
-    triggerDownload(blob, `${baseName}_P2S_optimiert.3mf`);
+    const outName = `${baseName}_P2S_optimiert.3mf`;
+    await busy('Datei wird gespeichert…', `${outName} · ${(blob.size / 1048576).toFixed(1)} MB`);
+    await triggerDownload(blob, outName);
   } catch (err) {
     console.error(err);
-    alert('Fehler beim Exportieren der .3mf-Datei: ' + err.message);
+    showNotice('Export fehlgeschlagen: ' + err.message, 'err');
+  } finally {
+    exporting = false;
+    // Nativ (Android) meldet das Ergebnis selbst; im Browser sofort bestätigen
+    if (typeof window.P2SNative === 'undefined') showNotice('Datei erstellt – siehe Downloads deines Browsers.', 'ok');
+    busyDone();
   }
 }
 
 function exportAuditReport() {
   if (!appState.fileName) {
-    alert('Bitte zuerst eine .3mf- oder JSON-Datei laden.');
+    showNotice('Bitte zuerst eine .3mf- oder JSON-Datei laden.', 'err');
     return;
   }
   const cfg = appState.settings;
@@ -1888,12 +2000,10 @@ async function saveViaNative(blob, filename) {
 
 function triggerDownload(blob, filename) {
   if (typeof window.P2SNative !== 'undefined') {
-    saveViaNative(blob, filename).catch(err => {
+    return saveViaNative(blob, filename).catch(err => {
       console.error(err);
-      errorBanner.textContent = 'Speichern fehlgeschlagen: ' + err.message;
-      errorBanner.classList.remove('hidden');
+      showNotice('Speichern fehlgeschlagen: ' + err.message, 'err');
     });
-    return;
   }
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');

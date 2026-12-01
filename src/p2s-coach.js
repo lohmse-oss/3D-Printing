@@ -27,6 +27,21 @@ function collectFindings(plates, cfg) {
       desc: iss.msg
     });
   })));
+  // Filigrane Struktur + riskante Einstellungen -> Warnung (verschwindet, sobald die Werte entschärft sind)
+  const fil = plates.flatMap(p => p.objects).filter(isFiligree);
+  if (fil.length) {
+    const acc = toNum(asArray(getVal(cfg, 'default_acceleration'))[0], 0);
+    const spd = toNum(asArray(getVal(cfg, 'outer_wall_speed'))[0], 0);
+    const walls = toNum(getVal(cfg, 'wall_loops'), 2);
+    if (acc > 3500 || spd > 140 || walls < 3) {
+      const o = fil[0];
+      const t = meanThickness(o.volumeMm3, o.areaMm2);
+      out.push({
+        level: 'warn', badge: 'Struktur', title: `Filigrane Struktur: ${o.name}`,
+        desc: `Mittlere Dicke nur ${t.toFixed(1).replace('.', ',')} mm bei ${o.size.z.toFixed(0)} mm Höhe. Mit ${walls} Wand/Wänden, Außenwand ${spd || '?'} mm/s und Beschleunigung ${acc || '?'} mm/s² kann das Teil schwingen und mitten im Druck abbrechen (Filamentknäuel).`
+      });
+    }
+  }
   return out.concat(buildSlicerChecks(cfg));
 }
 

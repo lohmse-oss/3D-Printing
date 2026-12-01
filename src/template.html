@@ -35,6 +35,7 @@
     </header>
 
     <div id="errorBanner" class="error-banner hidden" role="alert"></div>
+    <div id="noticeBanner" class="notice-banner hidden" role="status"></div>
 
     <div class="dropzone" id="dropzone">
       <div>
@@ -360,6 +361,16 @@
       <div class="footer-sub" id="footBuild"></div>
       <div class="footer-sub">100 % lokal im Browser – keine Daten verlassen deinen Rechner. Empfehlungen sind Heuristiken; maßgeblich bleibt dein Urteil und das Ergebnis in Bambu Studio. Nicht mit Bambu Lab verbunden. Enthält JSZip 3.10.2 (MIT).</div>
     </footer>
+  </div>
+
+  <!-- Lade-/Arbeitsanzeige -->
+  <div id="busyOverlay" class="busy-overlay hidden" role="alert" aria-live="assertive">
+    <div class="busy-card">
+      <div class="spinner" aria-hidden="true"></div>
+      <div class="busy-text" id="busyText">Bitte warten…</div>
+      <div class="busy-sub" id="busySub"></div>
+      <div class="busy-time"><span id="busyTime">0 s</span> · die App arbeitet</div>
+    </div>
   </div>
 
   <!-- Rich Hover Tooltip -->

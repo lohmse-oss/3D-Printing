@@ -1139,3 +1139,16 @@
       .seg button { flex: 1 1 45%; }
       .tool > summary, .expert > summary { padding-left: 0.8rem; padding-right: 0.8rem; }
     }
+
+    /* Arbeitsanzeige & Hinweise */
+    .busy-overlay { position: fixed; inset: 0; z-index: 1000; background: rgba(8, 11, 16, 0.78); display: grid; place-items: center; padding: 1rem; backdrop-filter: blur(2px); }
+    .busy-card { background: var(--surface); border: 1px solid var(--border); border-radius: 16px; padding: 1.6rem 1.8rem; text-align: center; max-width: 340px; width: 100%; box-shadow: 0 20px 60px rgba(0, 0, 0, 0.5); }
+    .spinner { width: 46px; height: 46px; margin: 0 auto 1rem; border-radius: 50%; border: 4px solid var(--surface-3); border-top-color: var(--accent); animation: p2s-spin 0.9s linear infinite; will-change: transform; }
+    @keyframes p2s-spin { to { transform: rotate(360deg); } }
+    .busy-text { font-weight: 700; font-size: 1.05rem; }
+    .busy-sub { color: var(--muted); font-size: 0.85rem; margin-top: 0.25rem; word-break: break-word; min-height: 1.1em; }
+    .busy-time { color: var(--muted); font-size: 0.78rem; margin-top: 0.8rem; }
+    .notice-banner { border-radius: 10px; padding: 0.7rem 0.95rem; margin-bottom: 1rem; font-size: 0.92rem; border: 1px solid; }
+    .notice-banner.ok { background: var(--ok-bg); border-color: rgba(16, 185, 129, 0.5); color: #a7f3d0; }
+    .notice-banner.err { background: var(--crit-bg); border-color: rgba(239, 68, 68, 0.5); color: #fecaca; }
+    @media (prefers-reduced-motion: reduce) { .spinner { animation-duration: 2.4s; } }

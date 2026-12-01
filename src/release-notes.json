@@ -1,5 +1,19 @@
 [
   {
+    "version": "5.5.0",
+    "date": "2026-12-01",
+    "title": "Ladeanzeige, schnelles Speichern & Filigran-Schutz",
+    "items": [
+      "Ladeanzeige mit Arbeitsschritt und laufenden Sekunden – man sieht jetzt, dass die App arbeitet",
+      "Speichern in Millisekunden: Änderungen werden direkt ins Projekt geschrieben, ohne das Mesh neu zu komprimieren (vorher Minuten auf dem Handy, Datei jetzt so klein wie das Original)",
+      "Sichtbare Erfolgs- bzw. Fehlermeldung nach dem Speichern, auch in der Android-App",
+      "Laden großer Dateien mit Mesh im Hauptmodell ca. 6× schneller (9 s → 1,5 s) und deutlich weniger Speicher",
+      "Filigrane Strukturen (dünn + hoch, z. B. Spiralen, Bäume) werden erkannt: sanftere Beschleunigung, langsamere Außenwand, mehr Wände, volle PLA-Kühlung, größerer Z-Hub, längere Schichtzeit",
+      "Problem-Doktor: neues Symptom „Teil bricht ab / Filamentknäuel“",
+      "Einzelne Bauteile werden auf der Platte zentriert"
+    ]
+  },
+  {
     "version": "5.4.1",
     "date": "2026-12-01",
     "title": "Fix: Android-App startet",

@@ -519,6 +519,188 @@ function transformDet(m) {
   return m[0] * (m[4] * m[8] - m[7] * m[5]) - m[3] * (m[1] * m[8] - m[7] * m[2]) + m[6] * (m[1] * m[5] - m[4] * m[2]);
 }
 
+// =========================================================================
+// ZIP-PATCH: einzelne Dateien eines ZIP ersetzen/loeschen, alle anderen Eintraege UNVERAENDERT
+// (komprimierte Bytes werden 1:1 kopiert). Exportiert eine 80-MB-.3mf in Millisekunden statt
+// alles zu entpacken und neu zu komprimieren (auf dem Handy sonst Minuten/Speicherprobleme).
+// =========================================================================
+let _crcTable = null;
+function crc32(u8) {
+  if (!_crcTable) {
+    _crcTable = new Int32Array(256);
+    for (let n = 0; n < 256; n++) {
+      let c = n;
+      for (let k = 0; k < 8; k++) c = c & 1 ? (c >>> 1) ^ 0xEDB88320 : c >>> 1;
+      _crcTable[n] = c;
+    }
+  }
+  let crc = -1;
+  for (let i = 0; i < u8.length; i++) crc = _crcTable[(crc ^ u8[i]) & 0xFF] ^ (crc >>> 8);
+  return (crc ^ -1) >>> 0;
+}
+
+// orig: Uint8Array eines ZIP. replace: { name: Uint8Array | null } (null = Eintrag entfernen).
+// Rueckgabe: Array von Uint8Array-Teilen (zu einem Blob zusammensetzbar) und Gesamtgroesse.
+function patchZip(orig, replace) {
+  const dv = new DataView(orig.buffer, orig.byteOffset, orig.byteLength);
+  let e = -1;
+  for (let i = orig.length - 22; i >= Math.max(0, orig.length - 22 - 65535); i--) {
+    if (dv.getUint32(i, true) === 0x06054b50) { e = i; break; }
+  }
+  if (e < 0) throw new Error('Kein gültiges ZIP-Archiv');
+  const total = dv.getUint16(e + 10, true), cdOff = dv.getUint32(e + 16, true);
+  if (total === 0xFFFF || cdOff === 0xFFFFFFFF) throw new Error('ZIP64 wird nicht unterstützt');
+
+  const dec = new TextDecoder(), enc = new TextEncoder();
+  const entries = [];
+  let p = cdOff;
+  for (let i = 0; i < total; i++) {
+    if (dv.getUint32(p, true) !== 0x02014b50) throw new Error('Beschädigtes ZIP-Verzeichnis');
+    const nameLen = dv.getUint16(p + 28, true), extraLen = dv.getUint16(p + 30, true), commentLen = dv.getUint16(p + 32, true);
+    const recLen = 46 + nameLen + extraLen + commentLen;
+    entries.push({
+      name: dec.decode(orig.subarray(p + 46, p + 46 + nameLen)),
+      flags: dv.getUint16(p + 8, true), csize: dv.getUint32(p + 20, true), lho: dv.getUint32(p + 42, true),
+      rec: orig.subarray(p, p + recLen)
+    });
+    p += recLen;
+  }
+
+  const now = new Date();
+  const dosTime = (now.getHours() << 11) | (now.getMinutes() << 5) | (now.getSeconds() >> 1);
+  const dosDate = ((Math.max(1980, now.getFullYear()) - 1980) << 9) | ((now.getMonth() + 1) << 5) | now.getDate();
+
+  const parts = [];
+  const central = [];
+  let offset = 0;
+  const push = (u8) => { parts.push(u8); offset += u8.length; };
+
+  // data: Uint8Array (unkomprimiert gespeichert) ODER { deflated: Uint8Array (raw deflate), crc, size }
+  const writeNew = (name, value) => {
+    const pre = value && value.deflated ? value : null;
+    const data = pre ? pre.deflated : value;
+    const method = pre ? 8 : 0;
+    const usize = pre ? pre.size : data.length;
+    const nb = enc.encode(name);
+    const lh = new Uint8Array(30 + nb.length);
+    const l = new DataView(lh.buffer);
+    const crc = pre ? pre.crc : crc32(data);
+    l.setUint32(0, 0x04034b50, true); l.setUint16(4, 20, true); l.setUint16(6, 0x0800, true); l.setUint16(8, method, true);
+    l.setUint16(10, dosTime, true); l.setUint16(12, dosDate, true); l.setUint32(14, crc, true);
+    l.setUint32(18, data.length, true); l.setUint32(22, usize, true); l.setUint16(26, nb.length, true); l.setUint16(28, 0, true);
+    lh.set(nb, 30);
+    const rec = new Uint8Array(46 + nb.length);
+    const r = new DataView(rec.buffer);
+    r.setUint32(0, 0x02014b50, true); r.setUint16(4, 20, true); r.setUint16(6, 20, true); r.setUint16(8, 0x0800, true); r.setUint16(10, method, true);
+    r.setUint16(12, dosTime, true); r.setUint16(14, dosDate, true); r.setUint32(16, crc, true);
+    r.setUint32(20, data.length, true); r.setUint32(24, usize, true); r.setUint16(28, nb.length, true);
+    r.setUint32(42, offset, true);
+    rec.set(nb, 46);
+    push(lh); push(data); central.push(rec);
+  };
+
+  const done = new Set();
+  for (const en of entries) {
+    if (Object.prototype.hasOwnProperty.call(replace, en.name)) {
+      done.add(en.name);
+      if (replace[en.name] !== null) writeNew(en.name, replace[en.name]);
+      continue;
+    }
+    const nameL = dv.getUint16(en.lho + 26, true), extraL = dv.getUint16(en.lho + 28, true);
+    let end = en.lho + 30 + nameL + extraL + en.csize;
+    if (en.flags & 8) end += dv.getUint32(end, true) === 0x08074b50 ? 16 : 12; // Data-Descriptor
+    const rec = new Uint8Array(en.rec);
+    new DataView(rec.buffer).setUint32(42, offset, true);
+    push(orig.subarray(en.lho, end));
+    central.push(rec);
+  }
+  Object.keys(replace).forEach(name => { if (!done.has(name) && replace[name] !== null) writeNew(name, replace[name]); });
+
+  const cdStart = offset;
+  central.forEach(push);
+  const eocd = new Uint8Array(22);
+  const x = new DataView(eocd.buffer);
+  x.setUint32(0, 0x06054b50, true); x.setUint16(8, central.length, true); x.setUint16(10, central.length, true);
+  x.setUint32(12, offset - cdStart, true); x.setUint32(16, cdStart, true);
+  push(eocd);
+  return { parts, size: offset };
+}
+
+// =========================================================================
+// FILIGRANE STRUKTUREN (duenne Spiralen, Baeume, Gitter): brechen bei hoher Beschleunigung leicht ab
+// =========================================================================
+// Mittlere Wandstaerke aus Volumen und Oberflaeche (2V/A) – klein = filigran
+function meanThickness(volumeMm3, areaMm2) {
+  return volumeMm3 > 0 && areaMm2 > 0 ? (2 * volumeMm3) / areaMm2 : null;
+}
+
+// Filigran: dünn (< 6 mm im Mittel) UND hoch (> 60 mm)
+function isFiligree(o) {
+  const t = meanThickness(o.volumeMm3, o.areaMm2);
+  return t !== null && t < 6 && o.size && o.size.z > 60;
+}
+
+// =========================================================================
+// BUILD-ABSCHNITT der Haupt-Modelldatei ohne DOM (die Datei kann 80 MB gross sein, weil Bambu das Mesh
+// manchmal direkt darin ablegt – ein DOMParser braucht dafuer Sekunden und ~1 GB Speicher)
+// =========================================================================
+function _attrVal(attrs, name) {
+  const m = new RegExp('(?:^|\\s)' + name + '="([^"]*)"').exec(attrs);
+  return m ? m[1] : '';
+}
+
+// Findet <build>…</build> in den Bytes der .model-Datei (steht normalerweise am Ende)
+// -> { start, end, xml } (Byte-Offsets) oder null
+function locateBuild(bytes) {
+  const dec = new TextDecoder('utf-8');
+  const enc = new TextEncoder();
+  let tailLen = Math.min(bytes.length, 2000000);
+  for (let attempt = 0; attempt < 2; attempt++) {
+    let from = bytes.length - tailLen;
+    while (from < bytes.length && (bytes[from] & 0xC0) === 0x80) from++; // nicht mitten in einem UTF-8-Zeichen starten
+    const text = dec.decode(bytes.subarray(from));
+    const s = text.lastIndexOf('<build');
+    if (s >= 0) {
+      let eEnd;
+      const close = text.indexOf('</build>', s);
+      if (close >= 0) eEnd = close + 8;
+      else { const self = text.indexOf('/>', s); eEnd = self >= 0 ? self + 2 : -1; }
+      if (eEnd > s) {
+        const start = from + enc.encode(text.slice(0, s)).length;
+        const xml = text.slice(s, eEnd);
+        return { start, end: start + enc.encode(xml).length, xml };
+      }
+    }
+    if (tailLen >= bytes.length) break;
+    tailLen = bytes.length; // zweiter Versuch: ganze Datei
+  }
+  return null;
+}
+
+// <item objectid=".." transform=".." printable=".."/> der Reihe nach
+function parseBuildItems(buildXml) {
+  const items = [];
+  const re = /<item\b([^>]*?)\/?>/g;
+  let m;
+  while ((m = re.exec(buildXml)) !== null) {
+    items.push({ objectid: _attrVal(m[1], 'objectid'), transform: _attrVal(m[1], 'transform'), printable: _attrVal(m[1], 'printable') });
+  }
+  return items;
+}
+
+// Setzt transform-Attribute einzelner Items (map: Index -> Transform-String); alles andere bleibt Zeichen fuer Zeichen gleich
+function patchBuildItems(buildXml, map) {
+  let idx = -1;
+  return buildXml.replace(/<item\b([^>]*?)(\/?)>/g, (full, attrs, slash) => {
+    idx++;
+    if (!Object.prototype.hasOwnProperty.call(map, idx)) return full;
+    const t = map[idx];
+    if (/(?:^|\s)transform="[^"]*"/.test(attrs)) attrs = attrs.replace(/((?:^|\s))transform="[^"]*"/, `$1transform="${t}"`);
+    else attrs += ` transform="${t}"`;
+    return `<item${attrs}${slash}>`;
+  });
+}
+
 if (typeof module !== 'undefined' && module.exports) {
   module.exports = {
     P2S_BED_X, P2S_BED_Y, P2S_MAX_Z, BAMBU_PLATE_STRIDE_X,
@@ -527,6 +709,7 @@ if (typeof module !== 'undefined' && module.exports) {
     parseMatrix, formatMatrix, applyTransform,
     computeConvexHull, pointToSegmentDist, segmentsIntersect, pointInPolygon, hullDistance,
     ViewerGeometry2D, evaluatePlateLayout, detectMaterialCategory, computeAuditScore,
+    crc32, patchZip, locateBuild, parseBuildItems, patchBuildItems, meanThickness, isFiligree,
     MATERIAL_PROPS, estimatePrint, fitClearance, shrinkPercent, transformDet,
     scaledObjectCopy, maxFitScalePercent, computeScaledWalls, computeScaledShell, estimateScaleEffort,
     PURPOSES, computeVerdict, findingKey, annotateFindings, suggestPurpose, shortValue, friendlyParamName, paramRank

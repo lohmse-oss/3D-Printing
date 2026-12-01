@@ -10,7 +10,7 @@ und in Bambu Studio neu slicen.
 ## Android-App (APK)
 
 Dieselbe App als installierbare Android-App (ab Android 10, ohne Internet-Berechtigung, alles lokal):
-[`releases/p2s-druck-coach-5.4.1.apk`](releases/p2s-druck-coach-5.4.1.apk) – auf dem Handy öffnen und „Aus unbekannter Quelle installieren“ erlauben.
+[`releases/p2s-druck-coach-5.5.0.apk`](releases/p2s-druck-coach-5.5.0.apk) – auf dem Handy öffnen und „Aus unbekannter Quelle installieren“ erlauben.
 Dateien lädst du über die Android-Dateiauswahl, Ergebnisse landen in `Downloads/P2S-Druck-Coach`.
 
 Selbst bauen: `export ANDROID_HOME=…` (SDK mit `platforms;android-34`, `build-tools;34.0.0`), dann `npm run build:apk`.
@@ -39,7 +39,7 @@ zugeklappten *Experten-Bereich* bzw. hinter dem Button im Kopf.
 - **Kosten & Material:** Filament (g/m), Kosten und Druckzeit vorher/nachher – aus dem echten Mesh-Volumen, kalibriert auf Slicer-Werte
   der Datei (falls vorhanden); Spulenpreis/Restmenge werden lokal im Browser gemerkt
 - **Varianten vergleichen:** alle fünf Einsatzziele nebeneinander (Zeit, Filament, Kosten, Qualität) – per Klick übernehmen
-- **Problem-Doktor:** 12 typische Symptome (Fäden, Warping, Elefantenfuß, Überhänge, Z-Naht, Schichttrennung, Ringing, Deckflächen-Lücken,
+- **Problem-Doktor:** 13 typische Symptome (Fäden, Teil bricht ab, Warping, Elefantenfuß, Überhänge, Z-Naht, Schichttrennung, Ringing, Deckflächen-Lücken,
   raue Oberfläche, Haftung, Brücken, Unterextrusion) → materialabhängige Korrekturen plus Ursache und Praxistipps
 - **Passung & Toleranz:** Steck-/Deckelpassung, Gewinde, Presspassung – empfohlenes CAD-Spiel je Material/Düse, Ausgleich für Bohrungen,
   Elefantenfuß und Außenwand, optionaler Schwindungsausgleich per Skalierung

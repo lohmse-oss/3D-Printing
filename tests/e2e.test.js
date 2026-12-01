@@ -46,8 +46,11 @@ function ok(cond, name, extra) {
   });
   const t0 = Date.now();
   await page.setInputFiles('#fileInput', SAMPLE);
+  await page.waitForSelector('#busyOverlay:not(.hidden)', { timeout: 5000 });
+  ok(true, 'Ladeanzeige erscheint beim Laden: "' + (await page.locator('#busyText').innerText()) + '"');
   await page.waitForFunction(() => document.querySelectorAll('#findingsList > *').length > 0, null, { timeout: 120000 });
   const loadMs = Date.now() - t0;
+  ok(await page.locator('#busyOverlay').isHidden(), 'Ladeanzeige verschwindet nach dem Laden');
   const maxGap = await page.evaluate(() => { window.__stop = true; return Math.round(window.__maxGap); });
   console.log(`       Ladezeit: ${loadMs} ms, laengste UI-Blockade: ${maxGap} ms`);
   ok(maxGap < 2000, 'UI bleibt beim Laden bedienbar (laengste Blockade < 2 s)', maxGap + ' ms');
@@ -169,7 +172,7 @@ function ok(cond, name, extra) {
   // Problem-Doktor
   console.log('Problem-Doktor');
   await page.click('#toolDoctor > summary');
-  ok((await page.locator('#doctorChips .chip').count()) === 12, 'Doktor: 12 Symptome');
+  ok((await page.locator('#doctorChips .chip').count()) === 13, 'Doktor: 13 Symptome');
   await page.click('#doctorChips .chip[data-symptom="stringing"]'); await page.waitForTimeout(500);
   const docKeys = await page.evaluate(() => appState.paramDiffs.map(d => d.key).join(' '));
   ok(/retraction_length|wipe/.test(docKeys), 'Doktor "Faeden": Rueckzug/Wischen in den Aenderungen', docKeys);
@@ -203,9 +206,28 @@ function ok(cond, name, extra) {
   const dl = page.locator('#btnDownload3mf');
   ok(await dl.isEnabled(), 'Download-Button fuer .3mf aktiv');
   try {
+    const tExp = Date.now();
     const [download] = await Promise.all([page.waitForEvent('download', { timeout: 120000 }), dl.click()]);
     const p = await download.path();
-    ok(fs.statSync(p).size > 1000, `optimierte .3mf exportiert (${fs.statSync(p).size} Bytes)`);
+    const expMs = Date.now() - tExp;
+    const size = fs.statSync(p).size;
+    console.log(`       Export: ${expMs} ms, ${(size / 1048576).toFixed(1)} MB`);
+    ok(size > 1000, `optimierte .3mf exportiert (${size} Bytes)`);
+    ok(expMs < 8000, `Export schnell (ZIP-Patch, ${expMs} ms)`);
+    ok(Math.abs(size - fs.statSync(SAMPLE).size) < 300000, 'Export ist etwa so gross wie das Original (kein Neu-Komprimieren)');
+    ok(await page.locator('#noticeBanner:not(.hidden)').count() === 1, 'Erfolgs-Hinweis nach dem Export');
+    // Inhalt pruefen: gueltiges ZIP, geaenderte Einstellungen, unveraendertes Mesh
+    const { execFileSync } = require('child_process');
+    try {
+      execFileSync('unzip', ['-tqq', p], { stdio: 'pipe' });
+      ok(true, 'exportierte .3mf: unzip -t ohne Fehler');
+      const cfg = JSON.parse(execFileSync('unzip', ['-p', p, 'Metadata/project_settings.config'], { maxBuffer: 1e8 }).toString());
+      ok(cfg.wall_loops !== undefined && cfg.sparse_infill_pattern !== 'grid', `exportierte Einstellungen sind optimiert (Infill: ${cfg.sparse_infill_pattern})`);
+      const orig = execFileSync('unzip', ['-l', SAMPLE], { maxBuffer: 1e8 }).toString();
+      const outl = execFileSync('unzip', ['-l', p], { maxBuffer: 1e8 }).toString();
+      ok(/Objects\/object_1\.model/.test(outl) && /80225102/.test(outl), 'Mesh-Datei (80 MB) unveraendert enthalten');
+      ok(!/slice_info/.test(outl) && /slice_info/.test(orig), 'slice_info.config entfernt (alte Slice-Daten ungueltig)');
+    } catch (e) { ok(e.code === 'ENOENT', 'unzip-Pruefung', e.code === 'ENOENT' ? 'unzip nicht installiert' : e.message); }
   } catch (e) { ok(false, 'Export-Download', e.message); }
 
   console.log('Negativfaelle');

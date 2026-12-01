@@ -218,7 +218,7 @@ ok(vScaled.volumeMm3 === 8000 && vScaled.areaMm2 === 2400, 'Volumen/Flaeche skal
 // --- Problem-Doktor Katalog ---
 console.log('Problem-Doktor');
 const { SYMPTOMS } = require(path.join(__dirname, '..', 'src', 'p2s-doctor.js'));
-ok(SYMPTOMS.length === 12 && new Set(SYMPTOMS.map(s => s.id)).size === 12, '12 Symptome mit eindeutiger ID');
+ok(SYMPTOMS.length === 13 && new Set(SYMPTOMS.map(s => s.id)).size === 13, '13 Symptome mit eindeutiger ID');
 const dctx = (mat, cur) => ({ mat, nozzle: 0.4, therm: C.MATERIAL_THERMAL[mat], get: (k, fb) => fb,
   temp: d => Math.round(Math.max(C.MATERIAL_THERMAL[mat].nozzle[0], Math.min(C.MATERIAL_THERMAL[mat].nozzle[1] + 5, cur + d))) });
 let catalogOk = true, catalogMsg = '';
@@ -243,5 +243,77 @@ ok(Number(delRule.v(dctx('pla', 238))) <= C.MATERIAL_THERMAL.pla.nozzle[1] + 5, 
 const warpFan = SYMPTOMS.find(s => s.id === 'warping').rules.find(r => r.k === 'fan_max_speed');
 ok(warpFan.when(dctx('abs_asa', 255)) === true && warpFan.when(dctx('pla', 225)) === false, 'Warping-Kühlregel nur fuer warp-anfaellige Materialien');
 
-console.log(`\n${passed} bestanden, ${failed} fehlgeschlagen`);
-process.exit(failed === 0 ? 0 : 1);
+
+// --- ZIP-Patch ---
+console.log('patchZip');
+const JSZip = require(path.join(__dirname, '..', 'src', 'vendor', 'jszip.min.js'));
+const { execFileSync } = require('child_process');
+(async () => {
+  async function mkZip(streamFiles) {
+    const z = new JSZip();
+    z.file('[Content_Types].xml', '<xml/>');
+    z.file('big.model', 'v'.repeat(500000) + 'ende');
+    z.file('Metadata/project_settings.config', '{"a":1}');
+    z.file('Metadata/slice_info.config', 'x');
+    z.file('Metadata/plate_1.png', Buffer.from([1, 2, 3, 4]));
+    z.file('ünï.txt', 'umlaut');
+    return new Uint8Array(await z.generateAsync({ type: 'uint8array', compression: 'DEFLATE', streamFiles }));
+  }
+  for (const stream of [false, true]) {
+    const orig = await mkZip(stream);
+    const res = C.patchZip(orig, {
+      'Metadata/project_settings.config': new TextEncoder().encode('{"a":2,"neu":"ä"}'),
+      'Metadata/slice_info.config': null,
+      'Metadata/plate_1.png': null,
+      'neu/datei.txt': new TextEncoder().encode('frisch')
+    });
+    const out = Buffer.concat(res.parts.map(p => Buffer.from(p)));
+    ok(out.length === res.size, `patchZip${stream ? ' (Data-Descriptor)' : ''}: Groesse konsistent`);
+    const z2 = await JSZip.loadAsync(out);
+    ok((await z2.file('Metadata/project_settings.config').async('string')) === '{"a":2,"neu":"ä"}', `patchZip${stream ? ' (DD)' : ''}: Datei ersetzt`);
+    ok(z2.file('Metadata/slice_info.config') === null && z2.file('Metadata/plate_1.png') === null, `patchZip${stream ? ' (DD)' : ''}: Eintraege entfernt`);
+    ok((await z2.file('neu/datei.txt').async('string')) === 'frisch', `patchZip${stream ? ' (DD)' : ''}: neue Datei angehaengt`);
+    ok((await z2.file('big.model').async('string')).endsWith('ende') && (await z2.file('ünï.txt').async('string')) === 'umlaut', `patchZip${stream ? ' (DD)' : ''}: unveraenderte Eintraege (inkl. Umlaut-Name) intakt`);
+    ok(res.size < orig.length + 200, `patchZip${stream ? ' (DD)' : ''}: kaum groesser als das Original (${res.size} vs ${orig.length} Bytes)`);
+    try {
+      const tmp = path.join(require('os').tmpdir(), `p2s-patch-${stream}.zip`);
+      require('fs').writeFileSync(tmp, out);
+      execFileSync('unzip', ['-tqq', tmp], { stdio: 'pipe' });
+      ok(true, `patchZip${stream ? ' (DD)' : ''}: unzip -t meldet keine Fehler`);
+    } catch (e) { ok(e.code === 'ENOENT', `patchZip: unzip -t (${e.code === 'ENOENT' ? 'unzip nicht installiert, uebersprungen' : String(e.stdout || e.message).slice(0, 80)})`); }
+  }
+
+  // vordeflatete Ersatz-Eintraege + Build-Abschnitt
+  {
+    const zlib = require('zlib');
+    const orig = await mkZip(false);
+    const payload = new TextEncoder().encode('<model>' + 'x'.repeat(200000) + '</model>');
+    const defl = zlib.deflateRawSync(Buffer.from(payload));
+    const res = C.patchZip(orig, { 'big.model': { deflated: new Uint8Array(defl), crc: C.crc32(payload), size: payload.length } });
+    const out = Buffer.concat(res.parts.map(p => Buffer.from(p)));
+    const z3 = await JSZip.loadAsync(out);
+    ok((await z3.file('big.model').async('string')) === new TextDecoder().decode(payload), 'patchZip: vordeflateter Eintrag (Methode 8) lesbar');
+    ok(res.size < orig.length + 2000, `patchZip: vordeflateter Eintrag bleibt klein (${res.size} Bytes)`);
+  }
+  {
+    const enc = new TextEncoder();
+    const buildXml = '<build><item objectid="2" p:UUID="abc" transform="1 0 0 0 1 0 0 0 1 5 5 0" printable="1"/><item objectid="3" printable="0"></item></build>';
+    const model = '<?xml version="1.0"?><model xmlns:p="x"><resources>' + '<vertex x="ä"/>'.repeat(50000) + '</resources>' + buildXml + '</model>';
+    const bytes = enc.encode(model);
+    const loc = C.locateBuild(bytes);
+    ok(loc && loc.xml === buildXml && new TextDecoder().decode(bytes.subarray(loc.start, loc.end)) === buildXml, 'locateBuild: Byte-Offsets exakt (auch mit Umlauten davor)');
+    const items = C.parseBuildItems(loc.xml);
+    ok(items.length === 2 && items[0].objectid === '2' && items[0].transform === '1 0 0 0 1 0 0 0 1 5 5 0' && items[1].printable === '0', 'parseBuildItems (mit p:UUID-Praefix)');
+    const patched = C.patchBuildItems(buildXml, { 0: '2 0 0 0 2 0 0 0 2 9 9 0', 1: '1 0 0 0 1 0 0 0 1 1 1 1' });
+    ok(patched.includes('p:UUID="abc"') && patched.includes('transform="2 0 0 0 2 0 0 0 2 9 9 0"') && /<item objectid="3" printable="0" transform="1 0 0 0 1 0 0 0 1 1 1 1"><\/item>/.test(patched), 'patchBuildItems: Transform ersetzt/ergaenzt, Rest unveraendert');
+    ok(C.locateBuild(enc.encode('<model><build/></model>')).xml === '<build/>', 'locateBuild: selbstschliessendes <build/>');
+    ok(C.locateBuild(enc.encode('<model></model>')) === null, 'locateBuild: ohne Build -> null');
+  }
+  let threw = false; try { C.patchZip(new Uint8Array(10), {}); } catch (e) { threw = true; }
+  ok(threw, 'patchZip: ungueltiges ZIP -> Fehler');
+  ok(C.crc32(new TextEncoder().encode('123456789')) === 0xCBF43926, 'crc32 Pruefwert');
+  ok(C.meanThickness(38746, 24968) > 3 && C.meanThickness(0, 1) === null, 'meanThickness 2V/A');
+  ok(C.isFiligree({ volumeMm3: 38746, areaMm2: 24968, size: { z: 165 } }) === true && C.isFiligree({ volumeMm3: 1e6, areaMm2: 1e5, size: { z: 100 } }) === false && C.isFiligree({ volumeMm3: 100, areaMm2: 200, size: { z: 30 } }) === false, 'isFiligree: duenn+hoch ja, massiv/niedrig nein');
+  console.log(`\n${passed} bestanden, ${failed} fehlgeschlagen`);
+  process.exit(failed === 0 ? 0 : 1);
+})();

@@ -130,6 +130,28 @@ const SYMPTOMS = [
       { k: 'outer_wall_speed', v: '150', m: 'max', why: 'Unterextrusion: moderate Außenwandgeschwindigkeit.' }
     ],
     tips: c => ['Filament trocknen', 'Düse und Extruder auf Verstopfung prüfen (Kaltzug, Düsentausch)']
+  },
+  {
+    id: 'breakoff', label: 'Teil bricht ab / Filamentknäuel',
+    cause: 'Ein dünnes oder frei stehendes Stück löst sich, wird angestoßen oder bricht – danach druckt der Drucker ins Leere und es entsteht ein Knäuel.',
+    rules: [
+      { k: 'wall_loops', v: '3', m: 'min', why: 'Abbruch: mehr Wände machen dünne Stege belastbarer.' },
+      { k: 'outer_wall_speed', v: '120', m: 'max', why: 'Abbruch: langsamere Außenwand schwingt und stößt weniger.' },
+      { k: 'default_acceleration', v: '3000', m: 'max', why: 'Abbruch: sanfte Beschleunigung schont hohe dünne Teile.' },
+      { k: 'outer_wall_acceleration', v: '2500', m: 'max', why: 'Abbruch: sanfte Außenwand-Beschleunigung.' },
+      { k: 'slow_down_layer_time', v: '10', m: 'min', why: 'Abbruch: längere Schichtzeit lässt dünne Spitzen aushärten.' },
+      { k: 'z_hop', v: '0.6', m: 'min', why: 'Abbruch: größerer Z-Hub vermeidet Anstoßen an hochgezogene Kanten („Knacken“).' },
+      { k: 'fan_max_speed', v: '100', m: 'min', why: 'Abbruch: volle Kühlung verhindert Curling an Überhängen.', when: c => c.mat === 'pla' || c.mat === 'pla_cf' },
+      { k: 'overhang_fan_speed', v: '100', m: 'min', why: 'Abbruch: volle Kühlung an Überhängen.', when: c => c.mat !== 'abs_asa' && c.mat !== 'pc' },
+      { k: 'brim_type', v: 'outer_only', m: 'set', why: 'Abbruch: Brim hält das Teil sicher am Bett.' },
+      { k: 'brim_width', v: '6', m: 'min', why: 'Abbruch: 6 mm Brim.' },
+      { k: 'initial_layer_speed', v: '30', m: 'max', why: 'Abbruch: langsame erste Schicht haftet besser.' }
+    ],
+    tips: c => [
+      'Schau, wo es passiert: Bruch an einer dünnen Stelle = Struktur/Beschleunigung · Teil löst sich vom Bett = Haftung (Platte reinigen) · Knacken ohne Bruch = Düse stößt an hochgezogene Kanten',
+      'Fehlererkennung (Spaghetti-Erkennung) des Druckers aktivieren, damit er bei Knäueln stoppt',
+      'Bei sehr filigranen Modellen: erst mit halber Geschwindigkeit testen oder das Teil teilen und kleben'
+    ]
   }
 ];
 
