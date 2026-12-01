@@ -10,7 +10,7 @@ und in Bambu Studio neu slicen.
 ## Android-App (APK)
 
 Dieselbe App als installierbare Android-App (ab Android 10, ohne Internet-Berechtigung, alles lokal):
-[`releases/p2s-druck-coach-5.4.0.apk`](releases/p2s-druck-coach-5.4.0.apk) – auf dem Handy öffnen und „Aus unbekannter Quelle installieren“ erlauben.
+[`releases/p2s-druck-coach-5.4.1.apk`](releases/p2s-druck-coach-5.4.1.apk) – auf dem Handy öffnen und „Aus unbekannter Quelle installieren“ erlauben.
 Dateien lädst du über die Android-Dateiauswahl, Ergebnisse landen in `Downloads/P2S-Druck-Coach`.
 
 Selbst bauen: `export ANDROID_HOME=…` (SDK mit `platforms;android-34`, `build-tools;34.0.0`), dann `npm run build:apk`.

@@ -1,5 +1,13 @@
 [
   {
+    "version": "5.4.1",
+    "date": "2026-12-01",
+    "title": "Fix: Android-App startet",
+    "items": [
+      "Behoben: Die Android-App zeigte „Webseite nicht verfügbar (ERR_INVALID_RESPONSE)“, weil die eingebettete Seite unter dem falschen Pfad ausgeliefert wurde"
+    ]
+  },
+  {
     "version": "5.4.0",
     "date": "2026-12-01",
     "title": "Android-App",
