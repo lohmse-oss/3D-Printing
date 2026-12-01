@@ -1,0 +1,117 @@
+/*
+ * tests/p2s-core.test.js – Mini-Testharness (ohne Abhängigkeiten).
+ * Aufruf: node tests/p2s-core.test.js
+ */
+'use strict';
+
+const path = require('path');
+const C = require(path.join(__dirname, '..', 'p2s-core.js'));
+
+let passed = 0;
+let failed = 0;
+
+function ok(cond, name) {
+  if (cond) { passed++; console.log(`  ok   ${name}`); }
+  else { failed++; console.error(`  FAIL ${name}`); }
+}
+
+function approx(a, b, eps, name) {
+  ok(Math.abs(a - b) <= (eps || 1e-9), `${name} (erwartet ~${b}, ist ${a})`);
+}
+
+// --- escapeHtml ---
+console.log('escapeHtml');
+ok(C.escapeHtml('<img src=x onerror=alert(1)>') === '&lt;img src=x onerror=alert(1)&gt;', 'escaped < >');
+ok(C.escapeHtml('"a" & \'b\'') === '&quot;a&quot; &amp; &#39;b&#39;', 'escaped quotes & amp');
+
+// --- Helpers ---
+console.log('getVal/toNum/asArray/formatDuration');
+ok(C.getVal({ a: 1 }, 'a') === 1 && C.getVal({}, 'a', 5) === 5, 'getVal');
+ok(C.toNum(['25%']) === 25 && C.toNum('x', 7) === 7 && C.toNum(null, 3) === 3, 'toNum');
+ok(C.asArray('PLA').length === 1 && C.asArray(null).length === 0 && C.asArray([1, 2]).length === 2, 'asArray');
+ok(C.formatDuration(0) === '–' && C.formatDuration(3660) === '1 Std. 1 Min.', 'formatDuration');
+
+// --- Matrizen ---
+console.log('parseMatrix/formatMatrix/applyTransform');
+const ident = C.parseMatrix('');
+ok(JSON.stringify(ident) === JSON.stringify([1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0]), 'parseMatrix Default = Identität');
+const t = C.parseMatrix('1 0 0 0 1 0 0 0 1 10 20 0');
+const p = C.applyTransform([1, 2, 3], t);
+ok(p[0] === 11 && p[1] === 22 && p[2] === 3, 'applyTransform Translation');
+approx(C.parseMatrix(C.formatMatrix(t))[9], 10, 1e-9, 'format/parse roundtrip');
+
+// --- Geometrie ---
+console.log('Geometrie');
+const square = [[0, 0], [10, 0], [10, 10], [0, 10], [5, 5]];
+const hull = C.computeConvexHull(square);
+ok(hull.length === 4, 'ConvexHull Quadrat hat 4 Ecken (Innenpunkt entfernt)');
+ok(C.pointInPolygon([5, 5], hull) === true && C.pointInPolygon([15, 5], hull) === false, 'pointInPolygon');
+approx(C.hullDistance([[0, 0], [10, 0], [10, 10], [0, 10]], [[13, 0], [23, 0], [23, 10], [13, 10]]), 3, 1e-9, 'hullDistance Abstand 3 mm');
+ok(C.hullDistance([[0, 0], [10, 0], [10, 10], [0, 10]], [[5, 5], [15, 5], [15, 15], [5, 15]]) === 0, 'hullDistance Überlappung = 0');
+approx(C.ViewerGeometry2D.polygonArea(hull), 100, 1e-9, 'polygonArea Quadrat = 100');
+ok(C.ViewerGeometry2D.polygonsIntersect(hull, [[5, 5], [15, 5], [15, 15], [5, 15]]) === true, 'polygonsIntersect true');
+ok(C.ViewerGeometry2D.polygonsIntersect(hull, [[20, 20], [30, 20], [30, 30], [20, 30]]) === false, 'polygonsIntersect false');
+
+// --- evaluatePlateLayout ---
+console.log('evaluatePlateLayout');
+function mkObj(name, minX, minY, w, d, z) {
+  const hullPts = [[minX, minY], [minX + w, minY], [minX + w, minY + d], [minX, minY + d]];
+  return {
+    name,
+    bounds: { minX, maxX: minX + w, minY, maxY: minY + d, minZ: 0, maxZ: z },
+    size: { x: w, y: d, z },
+    footprint: { x: w, y: d },
+    hull: hullPts,
+    issues: [],
+    severity: 'ok'
+  };
+}
+const cfg = { brim_type: 'auto_brim', filament_type: ['PLA'] };
+let objs = [mkObj('A', 50, 50, 10, 10, 5)];
+C.evaluatePlateLayout(objs, cfg);
+ok(objs[0].severity === 'ok', 'einzelnes sauberes Teil = ok');
+
+objs = [mkObj('Cutter', 2, 2, 10, 10, 5)];
+C.evaluatePlateLayout(objs, cfg);
+ok(objs[0].severity === 'crit' && objs[0].issues.some(i => i.msg.includes('Cutter')), 'Cutter-Zone = crit');
+
+objs = [mkObj('Schwebend', 50, 50, 10, 10, 5)];
+objs[0].bounds.minZ = 3; objs[0].bounds.maxZ = 8;
+C.evaluatePlateLayout(objs, cfg);
+ok(objs[0].issues.some(i => i.msg.includes('Druckbett')), 'schwebendes Teil = crit');
+
+objs = [mkObj('A', 50, 50, 20, 20, 5), mkObj('B', 55, 50, 20, 20, 5)];
+C.evaluatePlateLayout(objs, cfg);
+ok(objs[0].severity === 'crit' && objs[1].severity === 'crit', 'Kollision zweier Teile = crit bei beiden');
+
+objs = [mkObj('A', 50, 50, 20, 20, 5), mkObj('B', 90, 50, 20, 20, 5)];
+C.evaluatePlateLayout(objs, cfg);
+ok(objs[0].severity === 'ok', 'Abstand 20 mm = ok');
+
+objs = [mkObj('Turm', 100, 100, 10, 10, 60)];
+C.evaluatePlateLayout(objs, { brim_type: 'no_brim', filament_type: ['PLA'] });
+ok(objs[0].severity === 'warn' && objs[0].issues.some(i => i.msg.includes('Kippgefahr')), 'hoher schlanker Turm ohne Brim = warn');
+
+// --- detectMaterialCategory ---
+console.log('detectMaterialCategory');
+ok(C.detectMaterialCategory({ filament_type: ['PETG'] }).code === 'petg', 'PETG erkannt');
+ok(C.detectMaterialCategory({ filament_settings_id: ['Bambu PA-CF'] }).code === 'pa_cf', 'PA-CF erkannt');
+ok(C.detectMaterialCategory({ filament_type: ['TPU 95A'] }).code === 'tpu', 'TPU erkannt');
+ok(C.detectMaterialCategory({}).code === 'pla', 'Fallback PLA');
+
+// --- computeAuditScore ---
+console.log('computeAuditScore');
+const s0 = C.computeAuditScore([{ level: 'ok' }, { level: 'ok' }]);
+ok(s0.score === 100 && s0.crit === 0, 'alles ok = 100');
+const s1 = C.computeAuditScore([{ level: 'crit' }, { level: 'warn' }, { level: 'warn' }, { level: 'info' }]);
+ok(s1.score === 100 - 25 - 14 - 2 && s1.crit === 1 && s1.warn === 2 && s1.info === 1, 'Gewichtung crit/warn/info');
+const s2 = C.computeAuditScore(Array.from({ length: 10 }, () => ({ level: 'crit' })));
+ok(s2.score === 0, 'Score begrenzt auf 0');
+
+// --- MATERIAL_THERMAL ---
+console.log('MATERIAL_THERMAL');
+ok(C.MATERIAL_THERMAL.tpu.mvs === 3.5 && C.MATERIAL_THERMAL.abs_asa.enclosure === true, 'TPU/ABS-Werte vorhanden');
+ok(Object.keys(C.MATERIAL_THERMAL).length === 8, '8 Materialkategorien');
+
+console.log(`\n${passed} bestanden, ${failed} fehlgeschlagen`);
+process.exit(failed === 0 ? 0 : 1);

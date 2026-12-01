@@ -1,0 +1,302 @@
+/*
+ * p2s-core.js – Pure Kernlogik des Bambu P2S Setup-Checkers (ohne DOM/JSZip).
+ * Wird im Browser als klassisches Script vor dem Haupt-Script geladen
+ * (stellt die Funktionen als globale Konstanten/Funktionen bereit) und
+ * in Node.js von tests/p2s-core.test.js ueber module.exports getestet.
+ */
+'use strict';
+
+// Bambu Lab P2S Bauraum-Konstanten (mm)
+const P2S_BED_X = 256;
+const P2S_BED_Y = 256;
+const P2S_MAX_Z = 256;
+const BAMBU_PLATE_STRIDE_X = 286;
+
+// P2S Sperr- und Einflusszonen
+const CUTTER_ZONE = { x0: 0, y0: 0, x1: 28, y1: 28 };
+const PURGE_ZONE_Y = 16;
+const AUX_FAN_ZONE_X = 38;
+
+// Thermische Richtwerte pro Materialkategorie (P2S-Hotend)
+const MATERIAL_THERMAL = {
+  pla:     { nozzle: [210, 230], nozzleInit: 225, bed: [55, 65],   bedInit: 65,  mvs: 12 },
+  pla_cf:  { nozzle: [220, 240], nozzleInit: 235, bed: [60, 70],   bedInit: 70,  mvs: 10 },
+  petg:    { nozzle: [240, 260], nozzleInit: 255, bed: [75, 85],   bedInit: 85,  mvs: 10 },
+  petg_cf: { nozzle: [245, 265], nozzleInit: 260, bed: [80, 90],   bedInit: 90,  mvs: 8 },
+  abs_asa: { nozzle: [240, 260], nozzleInit: 255, bed: [95, 110],  bedInit: 105, mvs: 12, enclosure: true },
+  tpu:     { nozzle: [220, 240], nozzleInit: 235, bed: [45, 60],   bedInit: 55,  mvs: 3.5 },
+  pa_cf:   { nozzle: [290, 310], nozzleInit: 305, bed: [95, 110],  bedInit: 105, mvs: 6,  enclosure: true },
+  pc:      { nozzle: [270, 290], nozzleInit: 285, bed: [105, 120], bedInit: 115, mvs: 8,  enclosure: true }
+};
+
+function escapeHtml(v) {
+  return String(v)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+function getVal(cfg, key, fallback = null) {
+  return cfg[key] !== undefined ? cfg[key] : fallback;
+}
+
+function toNum(val, fallback = 0) {
+  if (val === null || val === undefined) return fallback;
+  const raw = Array.isArray(val) ? val[0] : val;
+  const n = parseFloat(String(raw).replace('%', ''));
+  return isNaN(n) ? fallback : n;
+}
+
+function asArray(val) {
+  if (Array.isArray(val)) return val;
+  if (val === null || val === undefined) return [];
+  return [val];
+}
+
+function formatDuration(sec) {
+  if (!sec || sec <= 0) return '–';
+  const h = Math.floor(sec / 3600);
+  const m = Math.round((sec % 3600) / 60);
+  return h > 0 ? `${h} Std. ${m} Min.` : `${m} Min.`;
+}
+
+function parseMatrix(str) {
+  if (!str) return [1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0];
+  const parts = str.trim().split(/\s+/).map(Number);
+  return parts.length === 12 ? parts : [1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0];
+}
+
+function formatMatrix(m) {
+  return m.map(v => Number.isInteger(v) ? String(v) : v.toFixed(6).replace(/\.?0+$/, '')).join(' ');
+}
+
+function applyTransform(v, m) {
+  if (!m) return v;
+  return [
+    m[0] * v[0] + m[3] * v[1] + m[6] * v[2] + m[9],
+    m[1] * v[0] + m[4] * v[1] + m[7] * v[2] + m[10],
+    m[2] * v[0] + m[5] * v[1] + m[8] * v[2] + m[11]
+  ];
+}
+
+// --- 2D GEOMETRIE ---
+function computeConvexHull(points) {
+  if (points.length <= 3) return points;
+  const seen = new Set();
+  const pts = [];
+  for (const p of points) {
+    const key = `${Math.round(p[0] * 4)}_${Math.round(p[1] * 4)}`;
+    if (!seen.has(key)) {
+      seen.add(key);
+      pts.push(p);
+    }
+  }
+  pts.sort((a, b) => a[0] === b[0] ? a[1] - b[1] : a[0] - b[0]);
+  if (pts.length <= 2) return pts;
+
+  const cross = (o, a, b) => (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]);
+  const lower = [];
+  for (const p of pts) {
+    while (lower.length >= 2 && cross(lower[lower.length - 2], lower[lower.length - 1], p) <= 0) lower.pop();
+    lower.push(p);
+  }
+  const upper = [];
+  for (let i = pts.length - 1; i >= 0; i--) {
+    const p = pts[i];
+    while (upper.length >= 2 && cross(upper[upper.length - 2], upper[upper.length - 1], p) <= 0) upper.pop();
+    upper.push(p);
+  }
+  upper.pop();
+  lower.pop();
+  return lower.concat(upper);
+}
+
+function pointToSegmentDist(p, a, b) {
+  const dx = b[0] - a[0], dy = b[1] - a[1];
+  const lenSq = dx * dx + dy * dy;
+  let t = lenSq === 0 ? 0 : ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / lenSq;
+  t = Math.max(0, Math.min(1, t));
+  return Math.hypot(p[0] - (a[0] + t * dx), p[1] - (a[1] + t * dy));
+}
+
+function segmentsIntersect(a, b, c, d) {
+  const ccw = (p1, p2, p3) => (p3[1] - p1[1]) * (p2[0] - p1[0]) > (p2[1] - p1[1]) * (p3[0] - p1[0]);
+  return (ccw(a, c, d) !== ccw(b, c, d)) && (ccw(a, b, c) !== ccw(a, b, d));
+}
+
+function pointInPolygon(pt, poly) {
+  let inside = false;
+  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+    const xi = poly[i][0], yi = poly[i][1];
+    const xj = poly[j][0], yj = poly[j][1];
+    const intersect = ((yi > pt[1]) !== (yj > pt[1])) &&
+      (pt[0] < (xj - xi) * (pt[1] - yi) / (yj - yi + 1e-12) + xi);
+    if (intersect) inside = !inside;
+  }
+  return inside;
+}
+
+function hullDistance(polyA, polyB) {
+  if (!polyA.length || !polyB.length) return Infinity;
+  if (pointInPolygon(polyA[0], polyB) || pointInPolygon(polyB[0], polyA)) return 0;
+  let minD = Infinity;
+  for (let i = 0; i < polyA.length; i++) {
+    const a1 = polyA[i], a2 = polyA[(i + 1) % polyA.length];
+    for (let j = 0; j < polyB.length; j++) {
+      const b1 = polyB[j], b2 = polyB[(j + 1) % polyB.length];
+      if (segmentsIntersect(a1, a2, b1, b2)) return 0;
+      minD = Math.min(
+        minD,
+        pointToSegmentDist(a1, b1, b2),
+        pointToSegmentDist(a2, b1, b2),
+        pointToSegmentDist(b1, a1, a2),
+        pointToSegmentDist(b2, a1, a2)
+      );
+    }
+  }
+  return minD;
+}
+
+class ViewerGeometry2D {
+  static polygonArea(poly) {
+    let area = 0;
+    for (let i = 0; i < poly.length; i++) {
+      const [x1, y1] = poly[i];
+      const [x2, y2] = poly[(i + 1) % poly.length];
+      area += x1 * y2 - x2 * y1;
+    }
+    return Math.abs(area) / 2;
+  }
+
+  static polygonsIntersect(polyA, polyB) {
+    const polys = [polyA, polyB];
+    for (let p = 0; p < 2; p++) {
+      const poly = polys[p];
+      for (let i = 0; i < poly.length; i++) {
+        const p1 = poly[i];
+        const p2 = poly[(i + 1) % poly.length];
+        const nx = -(p2[1] - p1[1]);
+        const ny = p2[0] - p1[0];
+        let minA = Infinity, maxA = -Infinity;
+        for (const [x, y] of polyA) {
+          const proj = nx * x + ny * y;
+          if (proj < minA) minA = proj;
+          if (proj > maxA) maxA = proj;
+        }
+        let minB = Infinity, maxB = -Infinity;
+        for (const [x, y] of polyB) {
+          const proj = nx * x + ny * y;
+          if (proj < minB) minB = proj;
+          if (proj > maxB) maxB = proj;
+        }
+        if (maxA <= minB + 0.05 || maxB <= minA + 0.05) return false;
+      }
+    }
+    return true;
+  }
+}
+
+// --- LAYOUT-EVALUATION ---
+function evaluatePlateLayout(objects, cfg) {
+  const brimType = String(cfg.brim_type || 'auto_brim');
+  const brimWidth = parseFloat(cfg.brim_width || '5') || 5;
+  const hasExplicitBrim = brimType !== 'no_brim' && brimType !== 'auto_brim';
+  const filaments = asArray(cfg.filament_type);
+  const hasWarpProneMaterial = filaments.some(f => /^(ABS|ASA|PC|PA|PETG)/i.test(String(f)));
+
+  const raiseSeverity = (obj, sev, msg) => {
+    obj.issues.push({ severity: sev, msg });
+    const rank = { ok: 0, warn: 1, crit: 2 };
+    if (rank[sev] > rank[obj.severity]) obj.severity = sev;
+  };
+
+  objects.forEach((obj) => {
+    obj.issues = [];
+    obj.severity = 'ok';
+    const b = obj.bounds;
+    const f = obj.footprint;
+
+    if (b.minX < -0.1 || b.maxX > P2S_BED_X + 0.1 || b.minY < -0.1 || b.maxY > P2S_BED_Y + 0.1 || b.maxZ > P2S_MAX_Z + 0.1) {
+      raiseSeverity(obj, 'crit', `Ragt über den P2S-Bauraum (256×256×256 mm) hinaus.`);
+    }
+    if (b.minZ > 0.25) {
+      raiseSeverity(obj, 'crit', `Liegt nicht auf dem Druckbett auf (Z-Start bei ${b.minZ.toFixed(1)} mm) – Stützen erforderlich.`);
+    }
+    if (b.minX < CUTTER_ZONE.x1 && b.minY < CUTTER_ZONE.y1) {
+      raiseSeverity(obj, 'crit', `Ragt in die Filament-Cutter-Zone vorne links (X < ${CUTTER_ZONE.x1} mm, Y < ${CUTTER_ZONE.y1} mm).`);
+    } else if (b.minY < PURGE_ZONE_Y) {
+      raiseSeverity(obj, 'warn', `Sehr nah an der Vorderkante (Y = ${b.minY.toFixed(1)} mm) – Kollisionsrisiko mit vorderer Purge-/Kalibrierungslinie.`);
+    }
+
+    const minFoot = Math.min(f.x, f.y);
+    const aspect = obj.size.z / minFoot;
+    if (obj.size.z > 35 && aspect > 4.2 && !hasExplicitBrim) {
+      raiseSeverity(obj, 'warn', `Hohe Kippgefahr (Höhe ${obj.size.z.toFixed(0)} mm bei ${minFoot.toFixed(1)} mm Standbreite, Faktor ${aspect.toFixed(1)}×) – Brim aktivieren.`);
+    } else if (obj.size.z > 25 && aspect > 3.0 && !hasExplicitBrim) {
+      raiseSeverity(obj, 'warn', `Schlanke Standfläche (${minFoot.toFixed(1)} mm bei ${obj.size.z.toFixed(0)} mm Höhe) – bei hohem CoreXY-Speed Brim empfohlen.`);
+    }
+
+    const maxFoot = Math.max(f.x, f.y);
+    if (b.minX < AUX_FAN_ZONE_X && maxFoot > 65 && (hasWarpProneMaterial || maxFoot > 110)) {
+      raiseSeverity(obj, 'warn', `Großes Bauteil (${maxFoot.toFixed(0)} mm) direkt im Luftstrom des linken Aux-Lüfters (X = ${b.minX.toFixed(1)} mm) – Warping-Gefahr.`);
+    }
+  });
+
+  const minRecommendedGap = hasExplicitBrim ? (brimWidth * 2 + 1.5) : 2.5;
+  for (let i = 0; i < objects.length; i++) {
+    for (let j = i + 1; j < objects.length; j++) {
+      const a = objects[i], b = objects[j];
+      const dx = Math.max(0, a.bounds.minX - b.bounds.maxX, b.bounds.minX - a.bounds.maxX);
+      const dy = Math.max(0, a.bounds.minY - b.bounds.maxY, b.bounds.minY - a.bounds.maxY);
+      if (Math.hypot(dx, dy) > minRecommendedGap + 5) continue;
+
+      const dist = hullDistance(a.hull, b.hull);
+      if (dist < 0.2) {
+        raiseSeverity(a, 'crit', `Kollision / Überlappung mit "${b.name}"!`);
+        raiseSeverity(b, 'crit', `Kollision / Überlappung mit "${a.name}"!`);
+      } else if (dist < minRecommendedGap) {
+        raiseSeverity(a, 'warn', `Sehr geringer Abstand (${dist.toFixed(1)} mm) zu "${b.name}".`);
+        raiseSeverity(b, 'warn', `Sehr geringer Abstand (${dist.toFixed(1)} mm) zu "${a.name}".`);
+      }
+    }
+  }
+}
+
+// --- MATERIAL RECOGNITION ---
+function detectMaterialCategory(cfg) {
+  const types = asArray(getVal(cfg, 'filament_type')).join(' ');
+  const ids = asArray(getVal(cfg, 'filament_settings_id')).join(' ');
+  const combined = `${types} ${ids}`.toUpperCase();
+
+  if (/PA-CF|PA12-CF|PA6-CF|PAHT|NYLON/.test(combined)) return { code: 'pa_cf', label: types || 'PA-CF' };
+  if (/PETG-CF|PETG-GF/.test(combined)) return { code: 'petg_cf', label: types || 'PETG-CF' };
+  if (/PETG/.test(combined)) return { code: 'petg', label: types || 'PETG' };
+  if (/ABS|ASA/.test(combined)) return { code: 'abs_asa', label: types || 'ABS/ASA' };
+  if (/TPU|TPE|FLEX/.test(combined)) return { code: 'tpu', label: types || 'TPU' };
+  if (/\bPC\b|POLYCARBONAT/.test(combined)) return { code: 'pc', label: types || 'PC' };
+  if (/PLA-CF|PLA-GF|MATTE|WOOD|MARBLE|GLOW/.test(combined)) return { code: 'pla_cf', label: types || 'PLA-CF/Matte' };
+  if (/PLA/.test(combined)) return { code: 'pla', label: types || 'PLA' };
+  return { code: 'pla', label: types || 'Unbekannt (PLA-Basis)' };
+}
+
+// --- AUDIT-SCORE (0–100, gewichtet) ---
+function computeAuditScore(checks) {
+  const crit = checks.filter(c => c.level === 'crit').length;
+  const warn = checks.filter(c => c.level === 'warn').length;
+  const info = checks.filter(c => c.level === 'info').length;
+  const score = Math.max(0, Math.min(100, Math.round(100 - crit * 25 - warn * 7 - info * 2)));
+  return { score, crit, warn, info };
+}
+
+if (typeof module !== 'undefined' && module.exports) {
+  module.exports = {
+    P2S_BED_X, P2S_BED_Y, P2S_MAX_Z, BAMBU_PLATE_STRIDE_X,
+    CUTTER_ZONE, PURGE_ZONE_Y, AUX_FAN_ZONE_X, MATERIAL_THERMAL,
+    escapeHtml, getVal, toNum, asArray, formatDuration,
+    parseMatrix, formatMatrix, applyTransform,
+    computeConvexHull, pointToSegmentDist, segmentsIntersect, pointInPolygon, hullDistance,
+    ViewerGeometry2D, evaluatePlateLayout, detectMaterialCategory, computeAuditScore
+  };
+}
