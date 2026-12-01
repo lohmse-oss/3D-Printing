@@ -1,0 +1,34 @@
+[
+  {
+    "version": "5.0.0",
+    "date": "2026-12-01",
+    "title": "P2S Druck-Coach",
+    "items": [
+      "Neuer Name und neue, ruhige Oberfläche: ein Urteil, ein Ziel auswählen, fertig",
+      "Fünf Einsatzziele für die Heimanwendung statt Parameter-Tabellen (Alltag & Deko, Hält was aus, Passgenau, Schönste Optik, Schnell & sparsam)",
+      "Smarter Zielvorschlag aus Dateiname und Bauteilnamen",
+      "Befunde mit Vorher/Nachher-Bewertung: der Coach zeigt, was die Optimierung behebt und was offen bleibt",
+      "Empfehlungen in Klartext, nach Wichtigkeit sortiert, einzeln an- und abschaltbar",
+      "Alle Detail-Einstellungen, die vollständige Parametertabelle und das Parameter-Lexikon liegen im Experten-Bereich",
+      "Eigenständige Einzeldatei mit Versions- und Release-Info in der Fußleiste"
+    ]
+  },
+  {
+    "version": "4.2.0",
+    "date": "2026-12-01",
+    "title": "Modularer Aufbau & schnelleres Laden",
+    "items": [
+      "Mesh-Auswertung im Web Worker: Laden einer 80-MB-Datei von 9 s auf unter 1 s",
+      "Exakte Bounding-Box aus allen Vertices statt Stichprobe",
+      "Quellcode in Module aufgeteilt, Single-File-Build, Unit- und E2E-Tests"
+    ]
+  },
+  {
+    "version": "4.0.0",
+    "date": "2026-12-01",
+    "title": "Setup-Checker v4",
+    "items": [
+      "Audit mit Score, Optimierungs-Modus mit Zielprofilen, 2D-Bin-Packing und Parameter-Guide mit 50 Einträgen"
+    ]
+  }
+]

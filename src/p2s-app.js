@@ -4,6 +4,8 @@
 const dropzone = document.getElementById('dropzone');
 const fileInput = document.getElementById('fileInput');
 const loadedFileBadge = document.getElementById('loadedFileBadge');
+const errorBanner = document.getElementById('errorBanner');
+const emptyState = document.getElementById('emptyState');
 const resultsEl = document.getElementById('results');
 const guideSection = document.getElementById('guideSection');
 const guideGrid = document.getElementById('guideGrid');
@@ -11,30 +13,22 @@ const guideSearchInput = document.getElementById('guideSearchInput');
 const guideCatFilters = document.getElementById('guideCatFilters');
 const guideCountBadge = document.getElementById('guideCountBadge');
 
-const summaryGrid = document.getElementById('summaryGrid');
-const checksList = document.getElementById('checksList');
 const rawTableBody = document.getElementById('rawTableBody');
 const searchInput = document.getElementById('searchInput');
 const plateTabs = document.getElementById('plateTabs');
 const buildPlateViewer = document.getElementById('buildPlateViewer');
 const objectsTableBody = document.getElementById('objectsTableBody');
 const objectCountBadge = document.getElementById('objectCountBadge');
-const scoreSummary = document.getElementById('scoreSummary');
 const tooltip = document.getElementById('tooltip');
 const paramModal = document.getElementById('paramModal');
 const paramModalCard = document.getElementById('paramModalCard');
 
-const btnModeAudit = document.getElementById('btnModeAudit');
-const btnModeOpt = document.getElementById('btnModeOpt');
-const btnModeGuide = document.getElementById('btnModeGuide');
-const optimizerPanel = document.getElementById('optimizerPanel');
-const auditRightPane = document.getElementById('auditRightPane');
-const optRightPane = document.getElementById('optRightPane');
 const layoutViewToggle = document.getElementById('layoutViewToggle');
 const profileCards = document.getElementById('profileCards');
 const materialPills = document.getElementById('materialPills');
 const detectedMatTag = document.getElementById('detectedMatTag');
 
+const optMaterialExpert = document.getElementById('optMaterialExpert');
 const optNozzleEl = document.getElementById('optNozzle');
 const optLoadFocusEl = document.getElementById('optLoadFocus');
 const optSupportModeEl = document.getElementById('optSupportMode');
@@ -46,21 +40,17 @@ const optAllowRotate = document.getElementById('optAllowRotate');
 const optAvoidAuxFan = document.getElementById('optAvoidAuxFan');
 const liveMetricsBar = document.getElementById('liveMetricsBar');
 
-const btnRunOptimize = document.getElementById('btnRunOptimize');
 const btnDownload3mf = document.getElementById('btnDownload3mf');
 const btnDownloadJson = document.getElementById('btnDownloadJson');
-const diffTableBody = document.getElementById('diffTableBody');
-const diffCountBadge = document.getElementById('diffCountBadge');
-const layoutOptSummary = document.getElementById('layoutOptSummary');
-const materialNoticeBox = document.getElementById('materialNoticeBox');
-const optSummaryBadge = document.getElementById('optSummaryBadge');
-const toggleAllDiffs = document.getElementById('toggleAllDiffs');
 
 const esc = escapeHtml;
 
 let appState = {
-  mode: 'audit',          // 'audit' | 'optimize' | 'guide'
-  previousMode: 'audit',
+  view: 'coach',          // 'coach' | 'guide'
+  purposeSuggestion: null,
+  findings: { before: [], after: [] },
+  showAllFindings: false,
+  showAllRecos: false,
   layoutView: 'original', // 'original' | 'optimized'
   selectedProfile: 'balanced',
   selectedMaterial: 'auto',
@@ -264,13 +254,12 @@ fileInput.addEventListener('change', (e) => {
   if (e.target.files.length) handleFile(e.target.files[0]);
 });
 searchInput.addEventListener('input', () => {
-  const cfg = appState.mode === 'optimize' ? buildEffectiveSettings() : appState.settings;
-  renderRawTable(cfg, searchInput.value);
+  renderRawTable(buildEffectiveSettings(), searchInput.value);
 });
 
-btnModeAudit.addEventListener('click', () => switchMode('audit'));
-btnModeOpt.addEventListener('click', () => switchMode('optimize'));
-btnModeGuide.addEventListener('click', () => switchMode('guide'));
+document.getElementById('btnOpenGuide').addEventListener('click', () => showView('guide'));
+document.getElementById('btnFooterGuide').addEventListener('click', () => showView('guide'));
+document.getElementById('btnCloseGuide').addEventListener('click', () => showView('coach'));
 
 guideSearchInput.addEventListener('input', () => renderGuide());
 guideCatFilters.querySelectorAll('.guide-cat-btn').forEach(btn => {
@@ -287,29 +276,27 @@ layoutViewToggle.querySelectorAll('button').forEach(btn => {
     appState.layoutView = btn.dataset.view;
     appState.activePlateIdx = 0;
     syncViewToggleUI();
-    renderSummary();
     renderPlateTabs();
     renderActivePlate();
-    renderChecks();
   });
 });
 
-profileCards.querySelectorAll('.profile-card').forEach(card => {
+profileCards.querySelectorAll('.purpose-card').forEach(card => {
   card.addEventListener('click', () => {
-    profileCards.querySelectorAll('.profile-card').forEach(c => c.classList.remove('selected'));
-    card.classList.add('selected');
     appState.selectedProfile = card.dataset.profile;
     recomputeAndRefresh();
   });
 });
 
-materialPills.querySelectorAll('.mat-pill').forEach(pill => {
+materialPills.querySelectorAll('.chip').forEach(pill => {
   pill.addEventListener('click', () => {
-    materialPills.querySelectorAll('.mat-pill').forEach(p => p.classList.remove('selected'));
-    pill.classList.add('selected');
     appState.selectedMaterial = pill.dataset.mat;
     recomputeAndRefresh();
   });
+});
+optMaterialExpert.addEventListener('change', () => {
+  appState.selectedMaterial = optMaterialExpert.value;
+  recomputeAndRefresh();
 });
 
 [
@@ -324,13 +311,6 @@ materialPills.querySelectorAll('.mat-pill').forEach(pill => {
   });
 });
 
-btnRunOptimize.addEventListener('click', () => recomputeAndRefresh());
-toggleAllDiffs.addEventListener('change', (e) => {
-  appState.paramDiffs.forEach(d => d.enabled = e.target.checked);
-  renderDiffTable();
-  renderSummary();
-  renderRawTable(buildEffectiveSettings(), searchInput.value);
-});
 
 btnDownload3mf.addEventListener('click', () => exportOptimized3mf());
 btnDownloadJson.addEventListener('click', () => exportOptimizedJson());
@@ -339,58 +319,18 @@ document.getElementById('btnReport').addEventListener('click', () => exportAudit
 function recomputeAndRefresh() {
   if (!appState.fileName) return;
   runOptimization();
-  renderSummary();
-  renderPlateTabs();
-  renderActivePlate();
-  renderChecks();
-  renderRawTable(buildEffectiveSettings(), searchInput.value);
+  renderAll();
 }
 
-function switchMode(newMode) {
-  appState.mode = newMode;
-  btnModeAudit.className = 'mode-btn';
-  btnModeOpt.className = 'mode-btn';
-  btnModeGuide.className = 'mode-btn';
-
-  if (newMode === 'guide') {
-    btnModeGuide.className = 'mode-btn active-guide';
-    guideSection.classList.remove('hidden');
-    resultsEl.classList.add('hidden');
-    renderGuide();
-    return;
-  }
-
-  guideSection.classList.add('hidden');
-  if (appState.fileName) {
-    resultsEl.classList.remove('hidden');
-  }
-
-  if (newMode === 'audit') {
-    btnModeAudit.className = 'mode-btn active-audit';
-    optimizerPanel.classList.add('hidden');
-    auditRightPane.classList.remove('hidden');
-    optRightPane.classList.add('hidden');
-    appState.layoutView = 'original';
-  } else if (newMode === 'optimize') {
-    btnModeOpt.className = 'mode-btn active-opt';
-    optimizerPanel.classList.remove('hidden');
-    auditRightPane.classList.add('hidden');
-    optRightPane.classList.remove('hidden');
-    if (appState.originalPlates.length > 0) {
-      runOptimization();
-    }
-    appState.layoutView = 'optimized';
-  }
-
-  appState.activePlateIdx = 0;
-  syncViewToggleUI();
-  if (appState.fileName) {
-    renderSummary();
-    renderPlateTabs();
-    renderActivePlate();
-    renderChecks();
-    renderRawTable(appState.mode === 'optimize' ? buildEffectiveSettings() : appState.settings, searchInput.value);
-  }
+function showView(view) {
+  appState.view = view;
+  const guide = view === 'guide';
+  guideSection.classList.toggle('hidden', !guide);
+  dropzone.classList.toggle('hidden', guide);
+  emptyState.classList.toggle('hidden', guide || !!appState.fileName);
+  resultsEl.classList.toggle('hidden', guide || !appState.fileName);
+  if (guide) renderGuide();
+  window.scrollTo({ top: 0 });
 }
 
 function syncViewToggleUI() {
@@ -495,24 +435,27 @@ async function handleFile(file) {
 
     const det = detectMaterialCategory(appState.settings);
     detectedMatTag.textContent = det.label;
+    appState.selectedMaterial = 'auto';
 
     dropzone.classList.add('compact');
     loadedFileBadge.classList.remove('hidden');
     btnDownload3mf.disabled = !appState.is3mf;
     btnDownload3mf.style.opacity = appState.is3mf ? '1' : '0.45';
+    appState.showAllFindings = false;
+    appState.showAllRecos = false;
 
-    if (appState.mode === 'guide') {
-      switchMode('audit');
-    }
-
+    errorBanner.classList.add('hidden');
+    applyPurposeSuggestion();
     runOptimization();
-    appState.layoutView = appState.mode === 'audit' ? 'original' : 'optimized';
+    appState.layoutView = 'optimized';
     syncViewToggleUI();
     renderAll();
     loadedFileBadge.textContent = 'Neue Datei laden…';
   } catch (err) {
     console.error(err);
-    alert('Fehler beim Analysieren der Datei: ' + err.message);
+    loadedFileBadge.textContent = 'Neue Datei laden…';
+    errorBanner.textContent = 'Die Datei konnte nicht gelesen werden (' + err.message + '). Bitte eine .3mf aus Bambu Studio oder eine project_settings.config als .json laden.';
+    errorBanner.classList.remove('hidden');
   }
 }
 
@@ -938,6 +881,14 @@ function runOptimization() {
     applyRule('sparse_infill_pattern', 'crosshatch', 'Schnelles, kreuzungsfreies Füllmuster.');
   }
 
+  // Kreuzende Füllmuster rattern bei CoreXY-Speed – profilunabhängig entschärfen
+  {
+    const pat0 = String(getScalarOrig('sparse_infill_pattern', 'grid')).toLowerCase();
+    if (['grid', 'triangles', 'stars', 'cubic'].includes(pat0) && !plan['sparse_infill_pattern']) {
+      applyRule('sparse_infill_pattern', 'gyroid', 'Kreuzungsfreies Muster verhindert Düsenrattern bei CoreXY-Speed.');
+    }
+  }
+
   // 2. Material-spezifische Regeln
   const matLabelsMap = {
     pla: 'PLA', pla_cf: 'PLA-CF', petg: 'PETG', petg_cf: 'PETG-CF',
@@ -1171,7 +1122,7 @@ function runOptimization() {
   const allOrigObjects = appState.originalPlates.flatMap(p => p.objects);
   const hasTallSlenderPart = allOrigObjects.some(o => {
     const minFoot = Math.min(o.footprint.x, o.footprint.y);
-    return o.size.z > 30 && (o.size.z / minFoot) > 3.2;
+    return o.size.z > 25 && (o.size.z / minFoot) > 3.0;
   });
 
   if (adhesionMode === 'none') {
@@ -1186,7 +1137,7 @@ function runOptimization() {
     applyRule('initial_layer_speed', '25', 'Sehr langsame 1. Schicht für maximale Verschmelzung mit der Platte.', 'max');
     applyRule('close_fan_the_first_x_layers', '3', 'Erste 3 Schichten ohne Bauteilkühlung für spannungsfreie Haftung.', 'min');
   } else if (adhesionMode === 'auto' && hasTallSlenderPart && !plan['brim_type']) {
-    if (String(getScalarOrig('brim_type', 'auto_brim')) === 'no_brim') {
+    if (['no_brim', 'auto_brim'].includes(String(getScalarOrig('brim_type', 'auto_brim')))) {
       applyRule('brim_type', 'outer_only', 'Auto-Schutz: Hohe/schlanke Bauteile gegen Umkippen auf dem P2S sichern.');
       applyRule('brim_width', '5', '5 mm Außen-Brim für Kippstabilität.', 'min');
     }
@@ -1241,7 +1192,6 @@ function runOptimization() {
   );
 
   renderLiveMetrics(effCfg, activeNozzle, matChoice);
-  renderDiffTable();
 }
 
 function renderLiveMetrics(effCfg, nozzleMm, matCode) {
@@ -1766,49 +1716,12 @@ function getDisplayedPlates() {
 }
 
 function renderAll() {
-  renderSummary();
+  renderCoach();
   renderPlateTabs();
   renderActivePlate();
-  renderChecks();
-  renderDiffTable();
-  renderRawTable(appState.mode === 'optimize' ? buildEffectiveSettings() : appState.settings, searchInput.value);
+  renderRawTable(buildEffectiveSettings(), searchInput.value);
+  emptyState.classList.add('hidden');
   resultsEl.classList.remove('hidden');
-}
-
-function renderSummary() {
-  const isOpt = appState.mode === 'optimize';
-  const cfg = isOpt ? buildEffectiveSettings() : appState.settings;
-  const plates = getDisplayedPlates();
-  const plate = plates[appState.activePlateIdx] || { objects: [] };
-
-  const printer = getVal(cfg, 'printer_model', 'Bambu Lab P2S');
-  const bedType = getVal(cfg, 'curr_bed_type', 'Unbekannt');
-  const wallLoops = toNum(getVal(cfg, 'wall_loops'), 2);
-  const infillPattern = String(asArray(getVal(cfg, 'sparse_infill_pattern'))[0] || '?');
-  const infillDensity = toNum(getVal(cfg, 'sparse_infill_density'), 15);
-  const layerHeight = asArray(getVal(cfg, 'layer_height'))[0] || '?';
-  const filaments = asArray(getVal(cfg, 'filament_type'));
-  const nozzleDiameters = asArray(getVal(cfg, 'nozzle_diameter'));
-
-  const sliceText = plate.slice
-    ? `${formatDuration(plate.slice.predictionSec)} · ${plate.slice.weightG.toFixed(1)} g`
-    : (isOpt ? 'Neu slicen in Bambu Studio' : 'Noch nicht geslict');
-
-  const cards = [
-    { label: 'Projektdatei', value: appState.fileName, sub: `${plates.length} Platte(n) (${appState.layoutView === 'optimized' ? 'Optimiert' : 'Original'})` },
-    { label: 'Drucker & Schicht', value: printer, sub: `Düse ${nozzleDiameters[0] || '0.4'} mm · ${layerHeight} mm Layer` },
-    { label: 'Druckplatte', value: bedType, sub: `${plate.objects.length} Bauteil(e) auf aktivem Bett` },
-    { label: 'Filamente', value: filaments.join(', ') || 'Keine erkannt', sub: sliceText },
-    { label: 'Struktur', value: `${wallLoops} Wandlinien`, sub: `${infillDensity}% Infill (${infillPattern})` }
-  ];
-
-  summaryGrid.innerHTML = cards.map(c => `
-    <div class="stat-card">
-      <div class="stat-label">${esc(c.label)}</div>
-      <div class="stat-value">${esc(String(c.value))}</div>
-      <div class="stat-sub">${esc(String(c.sub))}</div>
-    </div>
-  `).join('');
 }
 
 function renderPlateTabs() {
@@ -1825,10 +1738,8 @@ function renderPlateTabs() {
   plateTabs.querySelectorAll('.plate-tab').forEach(btn => {
     btn.addEventListener('click', () => {
       appState.activePlateIdx = parseInt(btn.dataset.idx, 10);
-      renderSummary();
       renderPlateTabs();
       renderActivePlate();
-      renderChecks();
     });
   });
 }
@@ -1840,7 +1751,7 @@ function renderActivePlate() {
 
   objectCountBadge.textContent = `${plate.objects.length} Bauteil(e)`;
 
-  const cfg = appState.mode === 'optimize' ? buildEffectiveSettings() : appState.settings;
+  const cfg = buildEffectiveSettings();
   const filaments = asArray(getVal(cfg, 'filament_type'));
   const primeEnabled = String(getVal(cfg, 'prime_tower_enable', '0')) === '1' && filaments.length > 1;
   const primeTower = primeEnabled
@@ -1896,71 +1807,6 @@ function formatParamCell(key) {
   return esc(key);
 }
 
-function renderDiffTable() {
-  const enabledCount = appState.paramDiffs.filter(d => d.enabled).length;
-  diffCountBadge.textContent = `${enabledCount} von ${appState.paramDiffs.length} Parameter aktiv`;
-  optSummaryBadge.textContent = `${enabledCount} Parameter · ${appState.optimizedPlates.length} Platte(n)`;
-
-  const origPlateCount = appState.originalPlates.filter(p => p.objects.length > 0).length || appState.originalPlates.length;
-  const optPlateCount = appState.optimizedPlates.length;
-  const origIssuesCount = appState.originalPlates.flatMap(p => p.objects.flatMap(o => o.issues)).length;
-  const optIssuesCount = appState.optimizedPlates.flatMap(p => p.objects.flatMap(o => o.issues)).length;
-  const rotatedCount = appState.optimizedPlates.flatMap(p => p.objects).filter(o => o.rotated90).length;
-
-  layoutOptSummary.innerHTML = `
-    <div class="check-item ${optIssuesCount === 0 ? 'ok' : 'warn'}">
-      <div class="check-header">
-        <span>Platten-Neuverteilung: ${origPlateCount} → ${optPlateCount} Platte(n)</span>
-        <span class="badge">${origIssuesCount} → ${optIssuesCount} Layout-Warnungen</span>
-      </div>
-      <p class="check-desc">
-        ${rotatedCount > 0 ? `${rotatedCount} Bauteil(e) um 90° gedreht für bessere Packdichte. ` : ''}
-        P2S-Cutter-Zone, vordere Purge-Linie und materialabhängiger Aux-Lüfter-Abstand sind berücksichtigt.
-      </p>
-    </div>
-  `;
-
-  if (appState.materialAdvisories.length > 0) {
-    materialNoticeBox.innerHTML = appState.materialAdvisories.map(adv => `
-      <div class="check-item ${adv.level}" style="margin-bottom:0.5rem;">
-        <div class="check-header">
-          <span>${esc(adv.title)}</span>
-          <span class="badge">${esc(adv.badge)}</span>
-        </div>
-        <p class="check-desc">${esc(adv.desc)}</p>
-      </div>
-    `).join('');
-  } else {
-    materialNoticeBox.innerHTML = '';
-  }
-
-  if (appState.paramDiffs.length === 0) {
-    diffTableBody.innerHTML = `<tr><td colspan="4" style="color:var(--muted);">Alle Slicer-Parameter entsprechen bereits optimal den gewählten Kriterien!</td></tr>`;
-    return;
-  }
-
-  diffTableBody.innerHTML = appState.paramDiffs.map((d, idx) => `
-    <tr>
-      <td><input type="checkbox" class="diff-cb" data-idx="${idx}" ${d.enabled ? 'checked' : ''} /></td>
-      <td class="mono">${formatParamCell(d.key)}</td>
-      <td><span class="val-old">${esc(d.oldDisplay)}</span> → <span class="val-new">${esc(d.newDisplay)}</span></td>
-      <td>${esc(d.reason)}</td>
-    </tr>
-  `).join('');
-
-  diffTableBody.querySelectorAll('.diff-cb').forEach(cb => {
-    cb.addEventListener('change', (e) => {
-      const idx = parseInt(e.target.dataset.idx, 10);
-      appState.paramDiffs[idx].enabled = e.target.checked;
-      const cnt = appState.paramDiffs.filter(x => x.enabled).length;
-      diffCountBadge.textContent = `${cnt} von ${appState.paramDiffs.length} Parameter aktiv`;
-      optSummaryBadge.textContent = `${cnt} Parameter · ${appState.optimizedPlates.length} Platte(n)`;
-      renderSummary();
-      renderRawTable(buildEffectiveSettings(), searchInput.value);
-    });
-  });
-}
-
 function buildSlicerChecks(cfg) {
   const slicerChecks = [];
   const wallLoops = toNum(getVal(cfg, 'wall_loops'), 2);
@@ -1983,7 +1829,7 @@ function buildSlicerChecks(cfg) {
       badge: 'Infill',
       kbKey: 'sparse_infill_pattern',
       title: `Kreuzendes Infill-Muster (${infillPattern})`,
-      desc: 'Bei hohen CoreXY-Geschwindigkeiten rattert die Düse über kreuzende Linien. Im Optimierungs-Modus wird auf "gyroid" oder "crosshatch" gewechselt.',
+      desc: 'Bei hohen CoreXY-Geschwindigkeiten rattert die Düse über kreuzende Linien. Der Coach wechselt auf "gyroid" oder "crosshatch".',
       meta: `sparse_infill_pattern = "${infillPattern}"`
     });
   } else {
@@ -2012,7 +1858,7 @@ function buildSlicerChecks(cfg) {
       badge: 'Struktur',
       kbKey: 'wall_loops',
       title: `${wallLoops} Wandlinien · ${infillDensity}% Infill`,
-      desc: wallLoops >= 4 ? 'Sehr gute Auslegung für mechanisch belastbare Bauteile.' : 'Standardwerte (über Optimierungs-Modus nach Material & Zielprofil anpassbar).',
+      desc: wallLoops >= 4 ? 'Sehr gute Auslegung für mechanisch belastbare Bauteile.' : 'Standardwerte (vom Coach nach Material & Zielprofil anpassbar).',
       meta: `wall_loops = ${wallLoops}, sparse_infill_density = ${infillDensity}%`
     });
   }
@@ -2170,70 +2016,6 @@ function buildSlicerChecks(cfg) {
   }
 
   return slicerChecks;
-}
-
-function renderChecks() {
-  const cfg = appState.settings;
-  const plates = getDisplayedPlates();
-  const plate = plates[appState.activePlateIdx] || { objects: [] };
-
-  const layoutChecks = [];
-
-  if (plate.objects.length === 0) {
-    layoutChecks.push({
-      level: 'info',
-      badge: 'Info',
-      title: 'Keine 3D-Objektgeometrie ausgewertet',
-      desc: 'Keine platzierten 3D-Meshes gefunden.'
-    });
-  } else {
-    const objIssues = plate.objects.flatMap(o => o.issues.map(iss => ({ objName: o.name, ...iss })));
-    if (objIssues.length === 0) {
-      layoutChecks.push({
-        level: 'ok',
-        badge: 'Layout OK',
-        title: `Alle ${plate.objects.length} Bauteile sauber auf dem P2S-Bett platziert`,
-        desc: 'Keine Kollisionen, ausreichende Abstände, keine Verletzung der Cutter-/Purge-Zonen und unkritische Standflächen.',
-        meta: `Bauraum: ${P2S_BED_X}×${P2S_BED_Y}×${P2S_MAX_Z} mm`
-      });
-    } else {
-      objIssues.forEach(iss => {
-        layoutChecks.push({
-          level: iss.severity,
-          badge: iss.severity === 'crit' ? 'Layout-Fehler' : 'Layout-Hinweis',
-          title: iss.objName,
-          desc: iss.msg
-        });
-      });
-    }
-  }
-
-  const slicerChecks = buildSlicerChecks(cfg);
-
-  const allChecks = [...layoutChecks, ...slicerChecks];
-  const allLayoutIssues = plates.flatMap(p => p.objects.flatMap(o => o.issues.map(iss => ({ level: iss.severity }))));
-  const scoreInfo = computeAuditScore([...allLayoutIssues, ...slicerChecks]);
-  appState.lastAudit = { score: scoreInfo, fileName: appState.fileName, when: new Date().toISOString() };
-  const scoreColor = scoreInfo.score >= 85 ? 'var(--ok)' : (scoreInfo.score >= 60 ? 'var(--warn)' : 'var(--crit)');
-  scoreSummary.innerHTML = `Score <strong style="color:${scoreColor}">${scoreInfo.score}/100</strong> · ${scoreInfo.crit} Kritisch · ${scoreInfo.warn} Hinweise`;
-
-  const renderGroup = (title, items) => `
-    <div class="section-label">${title}</div>
-    ${items.map(c => `
-      <div class="check-item ${c.level}">
-        <div class="check-header">
-          <span>${esc(c.title)} ${c.kbKey ? `<span class="info-tip" data-kb="${esc(c.kbKey)}">i</span>` : ''}</span>
-          <span class="badge">${esc(c.badge)}</span>
-        </div>
-        <p class="check-desc">${esc(c.desc)}</p>
-        ${c.meta ? `<div class="check-meta">${esc(c.meta)}</div>` : ''}
-      </div>
-    `).join('')}
-  `;
-
-  checksList.innerHTML =
-    renderGroup('1. Druckplatten-Layout & Geometrie (P2S)', layoutChecks) +
-    renderGroup('2. Slicer- & Material-Parameter', slicerChecks);
 }
 
 function renderRawTable(cfg, filter) {

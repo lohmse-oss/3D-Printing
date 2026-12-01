@@ -270,7 +270,8 @@ function evaluatePlateLayout(objects, cfg) {
 
 // --- MATERIAL RECOGNITION ---
 function detectMaterialCategory(cfg) {
-  const types = asArray(getVal(cfg, 'filament_type')).join(' ');
+  const typeList = asArray(getVal(cfg, 'filament_type'));
+  const types = Array.from(new Set(typeList.map(String))).join(' / ');
   const ids = asArray(getVal(cfg, 'filament_settings_id')).join(' ');
   const combined = `${types} ${ids}`.toUpperCase();
 
@@ -294,6 +295,95 @@ function computeAuditScore(checks) {
   return { score, crit, warn, info };
 }
 
+
+// =========================================================================
+// COACH-LOGIK: Urteil, Zielvorschlag, Priorisierung, Anzeige-Helfer (ohne DOM)
+// =========================================================================
+
+// Einsatzziele fuer die Heimanwendung (Schluessel = interne Optimierer-Profile)
+const PURPOSES = {
+  balanced:  { label: 'Alltag & Deko',      desc: 'Solide Allround-Einstellung für die meisten Drucke.' },
+  strength:  { label: 'Hält was aus',        desc: 'Halter, Klammern, Werkzeug – mechanisch belastbar.' },
+  stiffness: { label: 'Passgenau',           desc: 'Gewinde, Bohrungen, Steckverbindungen und Gehäuse.' },
+  quality:   { label: 'Schönste Optik',      desc: 'Glatte Oberflächen für Sichtteile, Figuren und Geschenke.' },
+  speed:     { label: 'Schnell & sparsam',   desc: 'Prototypen und Testdrucke mit wenig Zeit und Material.' }
+};
+
+// Gesamturteil aus einem Audit-Score ({score, crit, warn, info})
+function computeVerdict(scoreInfo) {
+  const s = scoreInfo || { score: 100, crit: 0, warn: 0, info: 0 };
+  if (s.crit > 0) {
+    return { level: 'crit', title: 'Vor dem Druck anpassen',
+      text: s.crit === 1 ? 'Ein kritisches Problem würde den Druck gefährden.' : `${s.crit} kritische Probleme würden den Druck gefährden.` };
+  }
+  if (s.warn > 0 || s.score < 90) {
+    return { level: 'warn', title: 'Druckbar – mit Hinweisen',
+      text: s.warn === 1 ? 'Ein Hinweis kann Qualität oder Zuverlässigkeit verbessern.' : `${s.warn} Hinweise können Qualität oder Zuverlässigkeit verbessern.` };
+  }
+  return { level: 'ok', title: 'Bereit zum Druck', text: 'Keine Auffälligkeiten – Layout und Einstellungen passen zum P2S.' };
+}
+
+// Schluesselfuer den Vorher/Nachher-Vergleich eines Befunds (Zahlen normalisiert)
+function findingKey(f) {
+  return `${f.badge || ''}|${f.title || ''}|${String(f.desc || '').replace(/[\d.,]+/g, '#')}`;
+}
+
+// Markiert Befunde aus "vorher" als behoben, wenn sie "nachher" nicht mehr auftreten
+function annotateFindings(before, after) {
+  const open = new Set((after || []).filter(f => f.level === 'crit' || f.level === 'warn').map(findingKey));
+  return (before || []).map(f => Object.assign({}, f, {
+    resolved: (f.level === 'crit' || f.level === 'warn') && !open.has(findingKey(f))
+  }));
+}
+
+// Erkennt aus Dateiname/Objektnamen den wahrscheinlichen Einsatzzweck
+function suggestPurpose(fileName, objectNames, materialCode) {
+  const text = [fileName].concat(objectNames || []).join(' ').toLowerCase();
+  const rules = [
+    ['strength',  /halter|klammer|clip|hook|haken|bracket|mount|gear|zahnrad|hinge|scharnier|handle|griff|tool|werkzeug|spanner|lever|hebel/, 'Name deutet auf ein belastetes Funktionsteil hin'],
+    ['stiffness', /gewinde|thread|schraube|screw|bolt|mutter|nut|deckel|lid|gehäuse|gehaeuse|case|enclosure|box|adapter|connector|stecker|socket|fit|passung/, 'Name deutet auf Passungen oder ein Gehäuse hin'],
+    ['quality',   /vase|bowl|schale|figur|figure|statue|deko|decor|lamp|lampe|miniatur|mini|dragon|drache|tree|baum|art|sculpt|skulptur|logo|schild|sign|geschenk|gift/, 'Name deutet auf ein Sicht- oder Dekoteil hin'],
+    ['speed',     /test|calib|kalib|proto|benchy|sample|probe|draft|entwurf/, 'Name deutet auf einen Test- oder Prototypdruck hin']
+  ];
+  for (const [profile, re, why] of rules) {
+    if (re.test(text)) return { profile, reason: why };
+  }
+  if (materialCode === 'tpu') return { profile: 'balanced', reason: 'TPU wird mit schonenden Standardwerten gedruckt' };
+  return { profile: 'balanced', reason: null };
+}
+
+// Kurzanzeige fuer Slicer-Werte: ["0.2","0.2"] -> 0.2, lange Werte kuerzen
+function shortValue(display, maxLen) {
+  maxLen = maxLen || 28;
+  let s = String(display === undefined || display === null ? '' : display);
+  try {
+    const parsed = JSON.parse(s);
+    if (Array.isArray(parsed)) {
+      const uniq = Array.from(new Set(parsed.map(String)));
+      s = uniq.join(' / ');
+    }
+  } catch (_) { /* kein JSON */ }
+  return s.length > maxLen ? s.slice(0, maxLen - 1) + '…' : s;
+}
+
+// Lesbarer Parametername: Klammer-Zusatz entfernen, sonst Key huebsch machen
+function friendlyParamName(key, kbTitle) {
+  if (kbTitle) return String(kbTitle).replace(/\s*\(.*\)\s*$/, '');
+  const t = String(key).replace(/_/g, ' ');
+  return t.charAt(0).toUpperCase() + t.slice(1);
+}
+
+// Prioritaet einer Parameteraenderung (kleiner = wichtiger)
+function paramRank(key) {
+  const k = String(key).toLowerCase();
+  if (/temperature|temp|fan|cool|flow|volumetric|retract/.test(k)) return 1;
+  if (/brim|adhes|bed|plate|first_layer|elefant|skirt/.test(k)) return 2;
+  if (/support|tree|bridge|overhang/.test(k)) return 3;
+  if (/wall|seam|precise|xy_contour|xy_hole/.test(k)) return 4;
+  if (/infill|top_|bottom_|shell/.test(k)) return 5;
+  return 6;
+}
+
 if (typeof module !== 'undefined' && module.exports) {
   module.exports = {
     P2S_BED_X, P2S_BED_Y, P2S_MAX_Z, BAMBU_PLATE_STRIDE_X,
@@ -301,6 +391,7 @@ if (typeof module !== 'undefined' && module.exports) {
     escapeHtml, getVal, toNum, asArray, formatDuration, arrMin, arrMax,
     parseMatrix, formatMatrix, applyTransform,
     computeConvexHull, pointToSegmentDist, segmentsIntersect, pointInPolygon, hullDistance,
-    ViewerGeometry2D, evaluatePlateLayout, detectMaterialCategory, computeAuditScore
+    ViewerGeometry2D, evaluatePlateLayout, detectMaterialCategory, computeAuditScore,
+    PURPOSES, computeVerdict, findingKey, annotateFindings, suggestPurpose, shortValue, friendlyParamName, paramRank
   };
 }

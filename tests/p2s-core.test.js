@@ -98,6 +98,7 @@ ok(C.detectMaterialCategory({ filament_type: ['PETG'] }).code === 'petg', 'PETG 
 ok(C.detectMaterialCategory({ filament_settings_id: ['Bambu PA-CF'] }).code === 'pa_cf', 'PA-CF erkannt');
 ok(C.detectMaterialCategory({ filament_type: ['TPU 95A'] }).code === 'tpu', 'TPU erkannt');
 ok(C.detectMaterialCategory({}).code === 'pla', 'Fallback PLA');
+ok(C.detectMaterialCategory({ filament_type: ['PLA', 'PLA', 'PLA'] }).label === 'PLA', 'Material-Label ohne Duplikate');
 
 // --- computeAuditScore ---
 console.log('computeAuditScore');
@@ -136,6 +137,26 @@ ok(r.objects['5'].comps.length === 1 && r.objects['5'].comps[0].path === '/3D/Ob
 const rg = scanMeshXml('<model><object id="1"><mesh><vertices><vertex z="3" y="2" x="1"/></vertices></mesh></object></model>', 100);
 ok(rg.objects['1'].pts[0] === 1 && rg.objects['1'].pts[2] === 3, 'abweichende Attribut-Reihenfolge (Fallback)');
 ok(scanMeshXml(new TextEncoder().encode(xml), 100).objects['2'].total === 1000, 'Uint8Array-Eingabe');
+
+// --- Coach-Logik ---
+console.log('Coach: Urteil / Vorschlag / Anzeige');
+ok(C.computeVerdict({ score: 100, crit: 0, warn: 0, info: 0 }).level === 'ok', 'Urteil ok');
+ok(C.computeVerdict({ score: 86, crit: 0, warn: 2, info: 1 }).level === 'warn', 'Urteil warn');
+ok(C.computeVerdict({ score: 60, crit: 1, warn: 0, info: 0 }).level === 'crit', 'Urteil crit');
+ok(C.suggestPurpose('TreeBowl12.3mf', ['TreeBowl1.stl']).profile === 'quality', 'Vorschlag: Bowl -> Optik');
+ok(C.suggestPurpose('Wandhalter.3mf', []).profile === 'strength', 'Vorschlag: Halter -> Festigkeit');
+ok(C.suggestPurpose('Gewinde-Deckel.3mf', []).profile === 'stiffness', 'Vorschlag: Gewinde -> Passgenau');
+ok(C.suggestPurpose('xyz.3mf', ['Teil1']).profile === 'balanced' && C.suggestPurpose('xyz.3mf', ['Teil1']).reason === null, 'Vorschlag: neutral ohne Begruendung');
+ok(C.shortValue('["0.2","0.2","0.2"]') === '0.2' && C.shortValue('"abc"') === '"abc"', 'shortValue Arrays zusammengefasst');
+ok(C.shortValue('x'.repeat(60)).length === 28, 'shortValue kuerzt');
+ok(C.friendlyParamName('wall_loops', 'Wandlinien / Außenkonturen (Wall Loops)') === 'Wandlinien / Außenkonturen', 'friendlyParamName mit KB-Titel');
+ok(C.friendlyParamName('brim_width') === 'Brim width', 'friendlyParamName ohne KB-Titel');
+ok(C.paramRank('nozzle_temperature_initial_layer') < C.paramRank('sparse_infill_density'), 'Rang: Temperatur vor Infill');
+const bf = [{ level: 'warn', badge: 'Infill', title: 'Kreuzendes Muster (grid)', desc: 'A 5 mm' }, { level: 'crit', badge: 'Layout-Fehler', title: 'Teil', desc: 'Kollision 2.5 mm' }, { level: 'ok', badge: 'OK', title: 'x', desc: 'y' }];
+const af = [{ level: 'crit', badge: 'Layout-Fehler', title: 'Teil', desc: 'Kollision 3.1 mm' }];
+const an = C.annotateFindings(bf, af);
+ok(an[0].resolved === true && an[1].resolved === false && an[2].resolved === false, 'annotateFindings: behoben/offen (Zahlen normalisiert)');
+ok(Object.keys(C.PURPOSES).length === 5, '5 Einsatzziele');
 
 console.log(`\n${passed} bestanden, ${failed} fehlgeschlagen`);
 process.exit(failed === 0 ? 0 : 1);
