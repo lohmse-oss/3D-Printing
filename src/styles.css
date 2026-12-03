@@ -1003,6 +1003,21 @@
     }
     .purpose-card b { font-size: 0.97rem; }
     .purpose-card span { color: var(--muted); font-size: 0.82rem; }
+    /* Wirkung des Ziels: Regler-Visualisierung (Original ○ -> Vorschlag ●) */
+    .goal-gauges { margin: 10px 0 4px; padding: 12px 14px; border: 1px solid var(--border); border-radius: 12px; background: rgba(255,255,255,0.02); }
+    .goal-gauges h3 { margin: 0 0 8px; font-size: 0.86rem; color: var(--muted); font-weight: 600; display: flex; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+    .gauge-row { display: grid; grid-template-columns: 7.5rem 1fr 7rem; gap: 10px; align-items: center; padding: 5px 0; font-size: 0.85rem; }
+    .gauge-track { position: relative; height: 6px; border-radius: 3px; background: #2a3242; margin: 8px 7px; }
+    .gauge-fill { position: absolute; top: 0; bottom: 0; border-radius: 3px; background: var(--accent); opacity: 0.55; }
+    .gauge-dot { position: absolute; top: 50%; width: 14px; height: 14px; border-radius: 50%; transform: translate(-50%, -50%); box-sizing: border-box; transition: left .35s ease; }
+    .gauge-dot.orig { border: 2px solid var(--muted); background: var(--bg, #0f141c); }
+    .gauge-dot.new { background: var(--accent); border: 2px solid var(--accent-hover); box-shadow: 0 0 0 3px var(--accent-soft); }
+    .gauge-fill { transition: left .35s ease, width .35s ease; }
+    .gauge-val { text-align: right; color: var(--muted); font-variant-numeric: tabular-nums; }
+    .gauge-val b { color: var(--text, #e8edf5); }
+    .gauge-eff { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 8px; }
+    .gauge-eff .metric-chip.good { color: var(--ok); } .gauge-eff .metric-chip.bad { color: var(--warn); }
+    @media (max-width: 560px) { .gauge-row { grid-template-columns: 1fr 6rem; } .gauge-row .gauge-track { grid-column: 1 / -1; order: 3; } }
     .purpose-card:hover { border-color: #3b475d; }
     .purpose-card.selected { border-color: var(--accent); background: var(--accent-soft); }
     .purpose-card .tag {

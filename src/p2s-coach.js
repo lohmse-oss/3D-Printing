@@ -98,6 +98,7 @@ function renderCoach() {
   const sAfter = computeAuditScore(after);
   renderVerdict(annotated, sBefore, sAfter);
   renderPurposeAndChoices();
+  renderGoalGauges();
   renderFindings(annotated);
   renderRecos();
   renderScaleHint();
@@ -179,6 +180,53 @@ function renderPurposeAndChoices() {
     const val = document.getElementById(seg.dataset.target).value;
     seg.querySelectorAll('button').forEach(b => b.classList.toggle('active', b.dataset.value === val));
   });
+}
+
+// --- Wirkung des Ziels als Regler: Original (○) -> Vorschlag (●) fuer die zielbestimmenden Werte ---
+const GAUGES = [
+  { key: 'layer_height', label: 'Schichthöhe', min: 0.08, max: 0.32, unit: ' mm', dec: 2, arr: true, fb: 0.2, hint: 'kleiner = feiner, aber länger' },
+  { key: 'wall_loops', label: 'Wände', min: 1, max: 8, unit: '', dec: 0, fb: 2, hint: 'mehr = stabiler & dichter' },
+  { key: 'sparse_infill_density', label: 'Infill-Dichte', min: 0, max: 50, unit: ' %', dec: 0, fb: 15, hint: 'mehr = fester, mehr Material' },
+  { key: 'top_shell_layers', label: 'Deckschichten', min: 2, max: 10, unit: '', dec: 0, fb: 5, hint: 'mehr = geschlossenere Oberseite' },
+  { key: 'outer_wall_speed', label: 'Außenwand-Tempo', min: 40, max: 300, unit: ' mm/s', dec: 0, arr: true, fb: 200, hint: 'langsamer = sauberere Optik' }
+];
+
+function renderGoalGauges() {
+  const box = document.getElementById('goalGauges');
+  if (!box) return;
+  const a = appState.settings, b = buildEffectiveSettings();
+  const num = (cfg, g) => toNum(g.arr ? asArray(getVal(cfg, g.key))[0] : getVal(cfg, g.key), g.fb);
+  const fmt = (v, g) => v.toFixed(g.dec).replace('.', ',') + g.unit;
+  const pos = (v, g) => Math.max(0, Math.min(100, (v - g.min) / (g.max - g.min) * 100));
+  const rows = GAUGES.map(g => {
+    const o = num(a, g), n = num(b, g), po = pos(o, g), pn = pos(n, g), changed = Math.abs(o - n) > 1e-9;
+    return `<div class="gauge-row" title="${esc(g.hint)}">
+      <span>${esc(g.label)}</span>
+      <div class="gauge-track" role="img" aria-label="${esc(g.label)}: ${esc(fmt(o, g))} → ${esc(fmt(n, g))}">
+        ${changed ? `<div class="gauge-fill" style="left:${Math.min(po, pn)}%;width:${Math.abs(pn - po)}%"></div>` : ''}
+        ${changed ? `<div class="gauge-dot orig" style="left:${po}%"></div>` : ''}
+        <div class="gauge-dot new" style="left:${pn}%"></div>
+      </div>
+      <span class="gauge-val">${changed ? `${esc(fmt(o, g))} → <b>${esc(fmt(n, g))}</b>` : `<b>${esc(fmt(n, g))}</b> (gleich)`}</span>
+    </div>`;
+  }).join('');
+
+  let eff = '';
+  try {
+    const mat = currentMaterialCode(a);
+    const eo = estimateState(a, appState.originalPlates, 'balanced', mat);
+    if (eo.any) {
+      const en = estimateState(b, appState.optimizedPlates.length ? appState.optimizedPlates : appState.originalPlates, appState.selectedProfile, mat);
+      const chip = (label, x, y) => {
+        const rel = x > 0 ? (y - x) / x * 100 : 0;
+        const cls = Math.abs(rel) < 1 ? '' : (rel < 0 ? 'good' : 'bad');
+        return `<span class="metric-chip ${cls}">${label}: <strong>${Math.abs(rel) < 1 ? '±0 %' : (rel > 0 ? '+' : '−') + Math.abs(rel).toFixed(0) + ' %'}</strong></span>`;
+      };
+      eff = `<div class="gauge-eff">${chip('Druckzeit', eo.total.seconds, en.total.seconds)}${chip('Filament', eo.total.grams, en.total.grams)}<span class="metric-chip">Schätzwerte</span></div>`;
+    }
+  } catch (_) { /* Schaetzung optional */ }
+
+  box.innerHTML = `<h3><span>So verändert dein Ziel die Einstellungen</span><span>○ Original &nbsp;● Vorschlag</span></h3>${rows}${eff}`;
 }
 
 function findingHtml(f) {

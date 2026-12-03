@@ -376,6 +376,8 @@ function friendlyParamName(key, kbTitle) {
 // Prioritaet einer Parameteraenderung (kleiner = wichtiger)
 function paramRank(key) {
   const k = String(key).toLowerCase();
+  // Parameter, die vom gewaehlten Einsatzziel bestimmt werden (Form, Festigkeit, Tempo) zuerst
+  if (/^(layer_height|wall_loops|sparse_infill_(density|pattern)|top_shell_layers|bottom_shell_layers|outer_wall_speed|inner_wall_speed|top_surface_(speed|pattern)|ironing_type)$/.test(k)) return 0;
   if (/temperature|temp|fan|cool|flow|volumetric|retract/.test(k)) return 1;
   if (/brim|adhes|bed|plate|first_layer|elefant|skirt/.test(k)) return 2;
   if (/support|tree|bridge|overhang/.test(k)) return 3;

@@ -1,5 +1,14 @@
 [
   {
+    "version": "5.6.1",
+    "date": "2026-12-03",
+    "title": "Ziel-Wirkung sichtbar",
+    "items": [
+      "Neu unter „Wofür druckst du?“: Regler-Ansicht „So verändert dein Ziel die Einstellungen“ – Schichthöhe, Wände, Infill, Deckschichten und Außenwand-Tempo als Original → Vorschlag, dazu Änderung von Druckzeit und Filament",
+      "„Das würde ich ändern“ zeigt jetzt zuerst die vom Ziel bestimmten Werte (Wände, Infill, Schichthöhe, Tempo) statt immer denselben Temperatur-/Kühlwerten – ein Zielwechsel ist damit direkt in der Liste sichtbar"
+    ]
+  },
+  {
     "version": "5.6.0",
     "date": "2026-12-03",
     "title": "Flanken-Check",

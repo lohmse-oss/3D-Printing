@@ -151,7 +151,8 @@ ok(C.shortValue('["0.2","0.2","0.2"]') === '0.2' && C.shortValue('"abc"') === '"
 ok(C.shortValue('x'.repeat(60)).length === 28, 'shortValue kuerzt');
 ok(C.friendlyParamName('wall_loops', 'Wandlinien / Außenkonturen (Wall Loops)') === 'Wandlinien / Außenkonturen', 'friendlyParamName mit KB-Titel');
 ok(C.friendlyParamName('brim_width') === 'Brim width', 'friendlyParamName ohne KB-Titel');
-ok(C.paramRank('nozzle_temperature_initial_layer') < C.paramRank('sparse_infill_density'), 'Rang: Temperatur vor Infill');
+ok(C.paramRank('sparse_infill_density') < C.paramRank('nozzle_temperature_initial_layer'), 'Rang: zielbestimmende Werte (Infill) vor Temperatur');
+ok(C.paramRank('wall_loops') === 0 && C.paramRank('layer_height') === 0 && C.paramRank('nozzle_temperature_initial_layer') === 1, 'Rang: Waende/Schichthoehe zuerst, Temperatur danach');
 const bf = [{ level: 'warn', badge: 'Infill', title: 'Kreuzendes Muster (grid)', desc: 'A 5 mm' }, { level: 'crit', badge: 'Layout-Fehler', title: 'Teil', desc: 'Kollision 2.5 mm' }, { level: 'ok', badge: 'OK', title: 'x', desc: 'y' }];
 const af = [{ level: 'crit', badge: 'Layout-Fehler', title: 'Teil', desc: 'Kollision 3.1 mm' }];
 const an = C.annotateFindings(bf, af);
