@@ -176,7 +176,7 @@ function ok(cond, name, extra) {
   // Problem-Doktor
   console.log('Problem-Doktor');
   await page.click('#toolDoctor > summary');
-  ok((await page.locator('#doctorChips .chip').count()) === 13, 'Doktor: 13 Symptome');
+  ok((await page.locator('#doctorChips .chip').count()) === 14, 'Doktor: 14 Symptome');
   await page.click('#doctorChips .chip[data-symptom="stringing"]'); await page.waitForTimeout(500);
   const docKeys = await page.evaluate(() => appState.paramDiffs.map(d => d.key).join(' '));
   ok(/retraction_length|wipe/.test(docKeys), 'Doktor "Faeden": Rueckzug/Wischen in den Aenderungen', docKeys);

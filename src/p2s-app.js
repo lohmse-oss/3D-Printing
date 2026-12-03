@@ -675,21 +675,24 @@ async function extractObjectVertices(zip, data, objectId, currentPath, depth = 0
 }
 
 async function objectMeshStats(zip, data, objectId, currentPath, depth = 0) {
-  if (!data || depth > 8) return { vol: 0, area: 0, open: 0, nm: 0, tris: 0 };
+  if (!data || depth > 8) return { vol: 0, area: 0, open: 0, nm: 0, tris: 0, normals: [] };
   const obj = data.objects[String(objectId)];
-  if (!obj) return { vol: 0, area: 0, open: 0, nm: 0, tris: 0 };
+  if (!obj) return { vol: 0, area: 0, open: 0, nm: 0, tris: 0, normals: [] };
   let vol = obj.volume || 0, area = obj.area || 0;
   let open = obj.meshCheck ? obj.meshCheck.openEdges : 0, nm = obj.meshCheck ? obj.meshCheck.nonManifoldEdges : 0;
   let tris = obj.meshCheck ? obj.meshCheck.triangles : 0;
+  let normals = obj.normals ? Array.from(obj.normals) : [];
   for (const comp of obj.comps) {
     const extPath = comp.path || currentPath;
-    const det = Math.abs(transformDet(parseMatrix(comp.transform)));
+    const cm = parseMatrix(comp.transform);
+    const det = Math.abs(transformDet(cm));
     const sub = await objectMeshStats(zip, await loadModelData(zip, extPath), comp.objectid, extPath, depth + 1);
     vol += sub.vol * det;
     area += sub.area * Math.pow(det, 2 / 3);
     open += sub.open; nm += sub.nm; tris += sub.tris;
+    normals = normals.concat(transformNormals(sub.normals, cm));
   }
-  return { vol, area, open, nm, tris };
+  return { vol, area, open, nm, tris, normals };
 }
 
 async function parse3mfPlates(zip, rootModelXml, modelMeta, sliceInfo, settings) {
@@ -830,6 +833,7 @@ async function parse3mfPlates(zip, rootModelXml, modelMeta, sliceInfo, settings)
         meshTriangles: meshStats.tris,
         volumeMm3: meshStats.vol * detB,
         areaMm2: meshStats.area * Math.pow(detB, 2 / 3),
+        flank: flankStats(meshStats.normals, buildItem.transform),
         issues: [],
         severity: 'ok'
       });
@@ -1370,6 +1374,22 @@ function runOptimization(dry) {
     }
   }
 
+  // 5f. Flanken: gerundete/geneigte Flaechen bekommen nur eine duenne Haut ueber dem Infill -> Muster scheint durch
+  {
+    const cur = (k, fb) => (plan[k] ? plan[k].scalar : getScalarOrig(k, fb));
+    workPlates.flatMap(p => p.objects).forEach(o => {
+      const inp = flankInputs(cur);
+      const risk = flankRisk(o, inp);
+      if (!risk || !risk.risky) return;
+      const fix = planFlankFix(o, inp, { keepDensity: profile === 'speed' });
+      const tag = `Flanken (${Math.round(risk.share * 100)} % der Oberfläche gerundet/geneigt)`;
+      applyRule('wall_loops', String(fix.wall_loops), `${tag}: mehr Wände machen die Haut über dem Infill dicker – das Füllmuster scheint nicht mehr durch.`, 'min');
+      applyRule('top_shell_layers', String(fix.top_shell_layers), `${tag}: mehr Deckschichten schließen geneigte Flächen nach oben.`, 'min');
+      applyRule('bottom_shell_layers', String(fix.bottom_shell_layers), `${tag}: mehr Bodenschichten schließen geneigte Flächen nach unten (Unterseite der Rundungen).`, 'min');
+      applyRule('sparse_infill_density', `${fix.sparse_infill_density}%`, `${tag}: engeres Infill (bisher ${risk.spacing.toFixed(1).replace('.', ',')} mm Linienabstand) stützt die Haut, statt sie über große Lücken zu spannen.`, 'min');
+    });
+  }
+
   // 6. Druckbetthaftung & Anti-Warping
   const allOrigObjects = workPlates.flatMap(p => p.objects);
   const hasTallSlenderPart = allOrigObjects.some(o => {
@@ -1499,6 +1519,7 @@ function cloneObjectForPacking(obj) {
     meshTriangles: obj.meshTriangles || 0,
     volumeMm3: obj.volumeMm3 || 0,
     areaMm2: obj.areaMm2 || 0,
+    flank: obj.flank || null,
     issues: [],
     severity: 'ok'
   };

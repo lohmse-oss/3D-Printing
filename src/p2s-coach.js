@@ -57,6 +57,19 @@ function collectFindings(plates, cfg) {
       });
     }
   }
+  // Flanken: gerundete/geneigte Flaechen mit duenner Haut ueber grobem Infill -> Muster scheint durch ("durchbrochen")
+  {
+    const inp = flankInputs((k, fb) => { const v = getVal(cfg, k); return v === null || v === undefined ? fb : v; });
+    const hits = plates.flatMap(p => p.objects).map(o => ({ o, r: flankRisk(o, inp) })).filter(x => x.r && x.r.risky);
+    if (hits.length) {
+      hits.sort((a, b) => a.r.ratio - b.r.ratio);
+      const { o, r } = hits[0], f = n => n.toFixed(1).replace('.', ',');
+      out.push({
+        level: 'warn', badge: 'Oberfläche', title: `Flanken können durchbrochen wirken: ${o.name}`,
+        desc: `${Math.round(r.share * 100)} % der Oberfläche sind gerundet oder geneigt (15–75°). Dort liegt nur eine ${f(r.skin)} mm dünne Haut (${inp.wallLoops} Wand/Wände, ${r.nTop}/${r.nBot} Deck-/Bodenschichten) über Infill-Linien mit ${f(r.spacing)} mm Abstand – das Füllmuster zeichnet sich ab. Abhilfe: mehr Wände bzw. Deck-/Bodenschichten oder engeres Infill.`
+      });
+    }
+  }
   return out.concat(buildSlicerChecks(cfg));
 }
 

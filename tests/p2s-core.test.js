@@ -187,6 +187,59 @@ const dupXml = '<model><resources><object id="1"><mesh><vertices>' + flat.map(v 
 const dupC = scanMeshXml(dupXml, 100).objects['1'].meshCheck;
 ok(dupC.openEdges === 0 && dupC.nonManifoldEdges === 0, 'ungeschweisste Eckpunkte werden verschweisst (keine Fehlalarme)');
 
+// --- Flanken-Durchscheinen (Richtungsverteilung der Oberflaeche + Risikomodell) ---
+console.log('Flanken');
+const nrmOf = (xml) => scanMeshXml(xml, 100).objects['1'].normals;
+const sumA = (n) => { let a = 0; for (let i = 3; i < n.length; i += 4) a += n[i]; return a; };
+ok(sumA(cube.normals) > 2199.9 && sumA(cube.normals) < 2200.1, 'Normalen-Raster erhaelt die Gesamtflaeche (Quader 2200 mm2)');
+const cubeFl = C.flankStats(Array.from(cube.normals));
+ok(cubeFl && cubeFl.share === 0, 'Quader: kein Flankenanteil (nur 0°/90°)');
+// UV-Kugel r=20: Archimedes -> |nz| gleichverteilt -> 15–75° ≈ 70,7 % der Flaeche, je zur Haelfte oben/unten
+function uvSphere(rev) {
+  const R = 20, nu = 48, nv = 24, V = [], T = [];
+  for (let j = 0; j <= nv; j++) for (let i = 0; i < nu; i++) {
+    const th = Math.PI * j / nv, ph = 2 * Math.PI * i / nu;
+    V.push([R * Math.sin(th) * Math.cos(ph), R * Math.sin(th) * Math.sin(ph), R * Math.cos(th)]);
+  }
+  const id = (i, j) => j * nu + (i % nu);
+  for (let j = 0; j < nv; j++) for (let i = 0; i < nu; i++) {
+    const a = id(i, j), b = id(i + 1, j), c = id(i + 1, j + 1), d = id(i, j + 1);
+    if (j > 0) T.push(rev ? [a, c, b] : [a, b, c]);
+    if (j < nv - 1) T.push(rev ? [a, d, c] : [a, c, d]);
+  }
+  return '<model><resources><object id="1"><mesh><vertices>' + V.map(v => `<vertex x="${v[0]}" y="${v[1]}" z="${v[2]}"/>`).join('') +
+    '</vertices><triangles>' + T.map(t => `<triangle v1="${t[0]}" v2="${t[1]}" v3="${t[2]}"/>`).join('') + '</triangles></mesh></object></resources></model>';
+}
+const sphA = C.flankStats(Array.from(nrmOf(uvSphere(false)))), sphB = C.flankStats(Array.from(nrmOf(uvSphere(true))));
+ok(sphA.share > 0.66 && sphA.share < 0.75, `Kugel: Flankenanteil ~71 % (${(sphA.share * 100).toFixed(1)} %)`);
+ok(Math.abs(sphA.up - sphA.down) < 0.03, 'Kugel: oben/unten ausgeglichen');
+ok(Math.abs(sphA.share - sphB.share) < 0.01 && Math.abs(sphA.up - sphB.up) < 0.01, 'umgekehrte Dreiecksreihenfolge liefert dieselben Flanken (Normalen werden nach aussen gedreht)');
+// Quader um X um 45° kippen: +-y/+-z-Flaechen werden 45°-Flanken (4 von 6 Flaechen), +-x bleiben senkrecht
+const c45 = Math.SQRT1_2, tilt = [1, 0, 0, 0, c45, c45, 0, -c45, c45, 0, 0, 0];
+approx(C.flankStats(Array.from(cube.normals), tilt).share, 1000 / 2200, 1e-6, 'um X gekippter Quader (10x20x30): y-/z-Flaechen werden 45°-Flanken, x-Flaechen bleiben senkrecht');
+const scaledN = C.transformNormals([0, 0, 1, 10], [2, 0, 0, 0, 2, 0, 0, 0, 2, 0, 0, 0]);
+approx(scaledN[3], 40, 1e-9, 'Skalierung x2 -> Flaeche x4');
+const egg = { flank: { up: .107, down: .106, share: .213 }, volumeMm3: 384277, areaMm2: 87067 };
+const cfgGet = (o) => (k, fb) => (o[k] !== undefined ? o[k] : fb);
+const eggCfg = { wall_loops: 2, outer_wall_line_width: .42, inner_wall_line_width: .45, sparse_infill_line_width: .45, line_width: .42, layer_height: .2,
+  top_shell_layers: 5, top_shell_thickness: 1, bottom_shell_layers: 3, bottom_shell_thickness: 0, sparse_infill_density: '15%', sparse_infill_pattern: 'grid' };
+const eggIn = C.flankInputs(cfgGet(eggCfg));
+const eggR = C.flankRisk(egg, eggIn);
+ok(eggR && eggR.risky && eggR.spacing === 6 && Math.abs(eggR.wallWidth - 0.87) < 1e-9, 'Egg-Dispenser (2 Wände, 15 % Grid, 5/3 Schichten): Risiko erkannt');
+const eggFix = C.planFlankFix(egg, eggIn);
+ok(eggFix.ok && eggFix.wall_loops === 3 && eggFix.bottom_shell_layers === 4 && eggFix.sparse_infill_density === 20, 'Korrektur: 3 Wände, 4 Bodenschichten, 20 % Infill');
+ok(!C.flankRisk(egg, Object.assign({}, eggIn, { wallLoops: eggFix.wall_loops, botLayers: eggFix.bottom_shell_layers, density: eggFix.sparse_infill_density })).risky, 'nach der Korrektur kein Risiko mehr');
+const eggKeep = C.planFlankFix(egg, eggIn, { keepDensity: true });
+ok(eggKeep.ok && eggKeep.sparse_infill_density === 15 && eggKeep.wall_loops >= 4, 'ohne Infill-Aenderung: stattdessen mehr Waende/Schichten');
+ok(!C.flankRisk(egg, Object.assign({}, eggIn, { wallLoops: 4, density: 35, pattern: 'crosshatch' })).risky, 'Profil "Steifigkeit" (4 Waende, 35 %) ist unkritisch');
+ok(C.flankRisk(Object.assign({}, egg, { flank: { up: 0, down: 0, share: 0 } }), eggIn) === null, 'ohne Flanken (Quader): nicht relevant');
+ok(C.flankRisk(Object.assign({}, egg, { volumeMm3: 5000 }), eggIn) === null, 'duenne Schale (Dicke < 4 mm): kein Infill zum Durchscheinen');
+ok(C.flankRisk(egg, Object.assign({}, eggIn, { spiral: true })) === null, 'Vasenmodus: nicht relevant');
+ok(C.flankRisk(egg, Object.assign({}, eggIn, { density: 0 })) === null, 'Infill 0 %: nicht relevant');
+ok(C.flankRisk(Object.assign({}, egg, { flank: { up: .2, down: .02, share: .22 } }), eggIn).weakest === 'top', 'ohne nennenswerte Unterseiten zaehlt nur die Deckschicht');
+ok(C.flankRisk(egg, Object.assign({}, eggIn, { pattern: 'rectilinear' })).spacing === 3, 'einrichtungs-Muster: halber Linienabstand');
+ok(C.flankInputs(cfgGet({ sparse_infill_density: ['25%'], wall_loops: ['3'] })).density === 25, 'flankInputs liest Arrays und Prozentwerte');
+
 // --- Skalierung ---
 console.log('Skalierung');
 const so = mkObj('S', 100, 100, 40, 20, 60);
@@ -237,7 +290,7 @@ ok(vScaled.volumeMm3 === 8000 && vScaled.areaMm2 === 2400, 'Volumen/Flaeche skal
 // --- Problem-Doktor Katalog ---
 console.log('Problem-Doktor');
 const { SYMPTOMS } = require(path.join(__dirname, '..', 'src', 'p2s-doctor.js'));
-ok(SYMPTOMS.length === 13 && new Set(SYMPTOMS.map(s => s.id)).size === 13, '13 Symptome mit eindeutiger ID');
+ok(SYMPTOMS.length === 14 && new Set(SYMPTOMS.map(s => s.id)).size === 14, '14 Symptome mit eindeutiger ID');
 const dctx = (mat, cur) => ({ mat, nozzle: 0.4, therm: C.MATERIAL_THERMAL[mat], get: (k, fb) => fb,
   temp: d => Math.round(Math.max(C.MATERIAL_THERMAL[mat].nozzle[0], Math.min(C.MATERIAL_THERMAL[mat].nozzle[1] + 5, cur + d))) });
 let catalogOk = true, catalogMsg = '';

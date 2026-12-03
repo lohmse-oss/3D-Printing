@@ -91,6 +91,17 @@ const SYMPTOMS = [
     tips: c => ['Bei 0,12–0,16 mm Schichthöhe sind eher 7–8 Deckschichten sinnvoll']
   },
   {
+    id: 'flanks', label: 'Flanken wirken durchbrochen (Infill scheint durch)',
+    cause: 'An gerundeten oder schrägen Flächen liegt nur eine dünne Haut aus Wänden und Deck-/Bodenschichten über grobem Infill – die Linien des Füllmusters zeichnen sich ab oder die Haut hängt dazwischen durch.',
+    rules: [
+      { k: 'wall_loops', v: '3', m: 'min', why: 'Flanken: 3 Wände machen die Haut über dem Infill dicker.' },
+      { k: 'bottom_shell_layers', v: c => String(Math.ceil(0.8 / c.get('layer_height', 0.2) - 1e-6)), m: 'min', why: 'Flanken: mehr Bodenschichten schließen die Unterseite von Rundungen.' },
+      { k: 'top_shell_layers', v: c => String(Math.ceil(1.0 / c.get('layer_height', 0.2) - 1e-6)), m: 'min', why: 'Flanken: ausreichend Deckschichten schließen geneigte Flächen nach oben.' },
+      { k: 'sparse_infill_density', v: '20%', m: 'min', why: 'Flanken: engeres Infill (≈ 4,5 mm statt 6 mm Linienabstand) stützt die Haut.' }
+    ],
+    tips: c => ['Bei Bedarf Infill 25–30 % oder 4 Wände: kostet mehr Material, macht die Flanken aber sicher geschlossen', 'Gyroid/Cubic verteilen die Stützpunkte gleichmäßiger als Grid – ein feineres Raster hilft aber mehr als das Muster']
+  },
+  {
     id: 'blobs', label: 'Raue / pickelige Oberfläche',
     cause: 'Ungleichmäßiger Materialfluss an Ecken und Starts – meist Druckaufbau in der Düse oder zu hohe Wandgeschwindigkeit.',
     rules: [

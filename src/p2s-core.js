@@ -641,6 +641,114 @@ function isFiligree(o) {
 }
 
 // =========================================================================
+// FLANKEN-DURCHSCHEINEN: gerundete/geneigte Flaechen (15-75° gegen die Horizontale) bekommen nur eine
+// duenne Haut (Waende + Deck-/Bodenschichten) ueber dem Infill. Bei grobem Infill (z. B. 15 % Grid = 6 mm Linienabstand)
+// zeichnet sich das Fuellmuster ab – die Flanken wirken "durchbrochen". Heuristik, kein Slicer-Ersatz.
+// =========================================================================
+const FLANK = { MIN_ANGLE: 15, MAX_ANGLE: 75, MIN_SHARE: 0.10, MIN_SIDE: 0.04, MIN_THICKNESS: 4, TARGET: 0.12 };
+const SINGLE_DIR_INFILL = ['rectilinear', 'zig-zag', 'line', 'alignedrectilinear', 'concentric', 'lightning'];
+
+// Richtungsverteilung der Oberflaeche ([nx,ny,nz,flaeche,...], Objektkoordinaten) mit einer 3MF-Matrix
+// (12 Werte) in Weltkoordinaten drehen. Nur Drehung + gleichmaessige Skalierung (Flaeche ~ |det|^(2/3)).
+function transformNormals(flat, matrix) {
+  const m = matrix || [1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0];
+  const a = Math.pow(Math.abs(transformDet(m)) || 1, 2 / 3);
+  const out = [];
+  for (let i = 0; i + 3 < flat.length; i += 4) {
+    const x = flat[i], y = flat[i + 1], z = flat[i + 2];
+    const vx = m[0] * x + m[3] * y + m[6] * z, vy = m[1] * x + m[4] * y + m[7] * z, vz = m[2] * x + m[5] * y + m[8] * z;
+    const l = Math.sqrt(vx * vx + vy * vy + vz * vz);
+    if (l < 1e-12) continue;
+    out.push(vx / l, vy / l, vz / l, flat[i + 3] * a);
+  }
+  return out;
+}
+
+// Anteil der Oberflaeche in "Flanken"-Neigung (MIN_ANGLE..MAX_ANGLE gegen die Horizontale), getrennt nach
+// nach oben (Deckschichten) und nach unten (Bodenschichten) zeigend -> { up, down, share } (je 0..1) oder null
+function flankStats(flat, matrix) {
+  if (!flat || !flat.length) return null;
+  const n = transformNormals(flat, matrix);
+  const cLo = Math.cos(FLANK.MAX_ANGLE * Math.PI / 180), cHi = Math.cos(FLANK.MIN_ANGLE * Math.PI / 180);
+  let total = 0, up = 0, down = 0;
+  for (let i = 0; i + 3 < n.length; i += 4) {
+    const a = n[i + 3], cz = n[i + 2], ac = Math.abs(cz);
+    total += a;
+    if (ac >= cLo && ac <= cHi) { if (cz > 0) up += a; else down += a; }
+  }
+  if (total <= 0) return null;
+  return { up: up / total, down: down / total, share: (up + down) / total };
+}
+
+// Relevante Slicer-Werte aus einem Getter (Config oder Optimierer-Plan) einsammeln
+function flankInputs(get) {
+  const num = (k, fb) => toNum(get(k, fb), fb);
+  const lw = num('line_width', +(num('nozzle_diameter', 0.4) * 1.05).toFixed(2));
+  const pat = asArray(get('sparse_infill_pattern', 'grid'))[0];
+  return {
+    wallLoops: num('wall_loops', 2),
+    outerLw: num('outer_wall_line_width', lw), innerLw: num('inner_wall_line_width', lw), infillLw: num('sparse_infill_line_width', lw),
+    layerH: num('layer_height', 0.2),
+    topLayers: num('top_shell_layers', 5), topThickness: num('top_shell_thickness', 0),
+    botLayers: num('bottom_shell_layers', 3), botThickness: num('bottom_shell_thickness', 0),
+    density: num('sparse_infill_density', 15),
+    pattern: String(pat === undefined || pat === null ? 'grid' : pat).toLowerCase(),
+    spiral: ['1', 'true'].includes(String(asArray(get('spiral_mode', '0'))[0]).toLowerCase())
+  };
+}
+
+// Haut-Dicke (senkrecht zur Flaeche) im unguenstigsten Neigungswinkel: Wandband (horizontal w) und Schichtband
+// (vertikal d = n*h) decken sich ~ max(w*sin a, d*cos a); das Minimum liegt bei tan a = d/w -> w*d/sqrt(w²+d²)
+function _skinMin(w, d) { return w * d / Math.sqrt(w * w + d * d); }
+
+// -> null (nicht relevant) oder { risky, ratio, spacing, skin, share, ... }
+// ratio = duennste Haut / Infill-Linienabstand: je kleiner, desto eher zeichnet sich das Muster ab
+function flankRisk(o, inp) {
+  const fl = o && o.flank;
+  if (!fl || inp.spiral || !(inp.density > 0)) return null;
+  const t = meanThickness(o.volumeMm3, o.areaMm2);
+  if (t === null || t < FLANK.MIN_THICKNESS) return null;            // fast massiv aus Waenden: kein Infill zum Durchscheinen
+  if (fl.share < FLANK.MIN_SHARE) return null;                       // kaum gerundete Flaechen (z. B. Quader)
+  const w = inp.outerLw + Math.max(0, inp.wallLoops - 1) * inp.innerLw;
+  const nTop = Math.max(inp.topLayers, Math.ceil(inp.topThickness / inp.layerH - 1e-6));
+  const nBot = Math.max(inp.botLayers, Math.ceil(inp.botThickness / inp.layerH - 1e-6));
+  const spacing = (SINGLE_DIR_INFILL.includes(inp.pattern) ? 1 : 2) * inp.infillLw / Math.min(1, inp.density / 100);
+  const sTop = fl.up >= FLANK.MIN_SIDE ? _skinMin(w, nTop * inp.layerH) : Infinity;
+  const sBot = fl.down >= FLANK.MIN_SIDE ? _skinMin(w, nBot * inp.layerH) : Infinity;
+  const skin = Math.min(sTop, sBot);
+  if (!isFinite(skin)) return null;
+  const ratio = skin / spacing;
+  return { risky: ratio < FLANK.TARGET, ratio, spacing, skin, share: fl.share, wallWidth: w, nTop, nBot,
+    weakest: sTop <= sBot ? 'top' : 'bottom' };
+}
+
+// Kleinste sinnvolle Aenderung (nur erhoehen), bis das Risiko weg ist: Waende/Schichten zuerst, dann Infill-Dichte.
+// -> { wall_loops, top_shell_layers, bottom_shell_layers, sparse_infill_density, ok } (Zahlen)
+function planFlankFix(o, inp, opts) {
+  const o2 = opts || {};
+  const ladder = [
+    { w: 3 }, { w: 3, top: 1.0, bot: 0.8 }, { w: 3, top: 1.0, bot: 0.8, d: 20 },
+    { w: 4, top: 1.2, bot: 1.0, d: 20 }, { w: 4, top: 1.2, bot: 1.0, d: 25 }, { w: 4, top: 1.2, bot: 1.0, d: 30 }
+  ];
+  const mk = (st) => {
+    const c = Object.assign({}, inp);
+    if (st.w) c.wallLoops = Math.max(inp.wallLoops, st.w);
+    if (st.top) c.topLayers = Math.max(inp.topLayers, Math.ceil(st.top / inp.layerH - 1e-6));
+    if (st.bot) c.botLayers = Math.max(inp.botLayers, Math.ceil(st.bot / inp.layerH - 1e-6));
+    if (st.d && !o2.keepDensity) c.density = Math.max(inp.density, st.d);
+    return c;
+  };
+  let best = inp, ok = false;
+  for (const st of ladder) {
+    best = mk(st);
+    const r = flankRisk(o, best);
+    if (!r || !r.risky) { ok = true; break; }
+  }
+  return { wall_loops: best.wallLoops, top_shell_layers: best.topLayers, bottom_shell_layers: best.botLayers,
+    sparse_infill_density: best.density, ok };
+}
+
+// =========================================================================
 // BUILD-ABSCHNITT der Haupt-Modelldatei ohne DOM (die Datei kann 80 MB gross sein, weil Bambu das Mesh
 // manchmal direkt darin ablegt – ein DOMParser braucht dafuer Sekunden und ~1 GB Speicher)
 // =========================================================================
@@ -709,7 +817,7 @@ if (typeof module !== 'undefined' && module.exports) {
     parseMatrix, formatMatrix, applyTransform,
     computeConvexHull, pointToSegmentDist, segmentsIntersect, pointInPolygon, hullDistance,
     ViewerGeometry2D, evaluatePlateLayout, detectMaterialCategory, computeAuditScore,
-    crc32, patchZip, locateBuild, parseBuildItems, patchBuildItems, meanThickness, isFiligree,
+    crc32, patchZip, locateBuild, parseBuildItems, patchBuildItems, meanThickness, isFiligree, FLANK, transformNormals, flankStats, flankInputs, flankRisk, planFlankFix,
     MATERIAL_PROPS, estimatePrint, fitClearance, shrinkPercent, transformDet,
     scaledObjectCopy, maxFitScalePercent, computeScaledWalls, computeScaledShell, estimateScaleEffort,
     PURPOSES, computeVerdict, findingKey, annotateFindings, suggestPurpose, shortValue, friendlyParamName, paramRank
