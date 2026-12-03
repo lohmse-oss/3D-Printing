@@ -1,5 +1,25 @@
 [
   {
+    "version": "5.6.1",
+    "date": "2026-12-03",
+    "title": "Ziel-Wirkung sichtbar",
+    "items": [
+      "Neu unter „Wofür druckst du?“: Regler-Ansicht „So verändert dein Ziel die Einstellungen“ – Schichthöhe, Wände, Infill, Deckschichten und Außenwand-Tempo als Original → Vorschlag, dazu Änderung von Druckzeit und Filament",
+      "„Das würde ich ändern“ zeigt jetzt zuerst die vom Ziel bestimmten Werte (Wände, Infill, Schichthöhe, Tempo) statt immer denselben Temperatur-/Kühlwerten – ein Zielwechsel ist damit direkt in der Liste sichtbar"
+    ]
+  },
+  {
+    "version": "5.6.0",
+    "date": "2026-12-03",
+    "title": "Flanken-Check",
+    "items": [
+      "Neuer Befund „Flanken können durchbrochen wirken“: erkennt gerundete/geneigte Flächen (15–75°), auf denen nur eine dünne Haut über grobem Infill liegt – das Füllmuster zeichnet sich ab und die Flanken sehen löchrig aus (z. B. 2 Wände + 15 % Grid + 5/3 Deck-/Bodenschichten)",
+      "Optimierer behebt es mit der kleinsten nötigen Änderung: mehr Wände, Deck-/Bodenschichten und – falls nötig – engeres Infill (im Ziel „Schnell & sparsam“ bleibt die Infill-Dichte unangetastet)",
+      "Mesh-Scan wertet jetzt die Flächenrichtungen aus (Neigung gegen die Horizontale, inkl. Drehung des Bauteils im Projekt)",
+      "Problem-Doktor: neues Symptom „Flanken wirken durchbrochen (Infill scheint durch)“"
+    ]
+  },
+  {
     "version": "5.5.1",
     "date": "2026-12-01",
     "title": "Mesh-Prüfung",

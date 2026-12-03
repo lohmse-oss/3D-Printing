@@ -10,6 +10,8 @@
  * Ausgabe : { objects: { [id]: { pts: Float64Array([x,y,z,...]), total: Anzahl Vertices,
  *             volume: Volumen mm³, area: Oberflaeche mm²,
  *             meshCheck: { triangles, openEdges, nonManifoldEdges } (null bei > 4 Mio. Dreiecken),
+ *             normals: Float32Array([nx,ny,nz,flaeche, ...]) – Oberflaechenflaeche nach Richtung (Würfel-Raster
+ *               6x24x24 Zellen, mittlere Normale je Zelle, nach aussen gerichtet) fuer die Flanken-Analyse,
  *             comps: [{ objectid, path, transform }] } } }
  * pts enthaelt eine gleichmaessige Stichprobe (<= maxPts) PLUS die 6 Extrempunkte
  * (min/max X, Y, Z) – dadurch ist die Bounding-Box exakt, auch bei Stichprobe.
@@ -85,6 +87,8 @@ function scanMeshXml(input, maxPts) {
     var volume = 0, area = 0;
     var triIdx = [];   // Dreiecksindizes fuer die Mesh-Pruefung
     var meshCheck = null;
+    var NG = 24, cellN = NG * NG * 6, orient = 1;
+    var cA = new Float64Array(cellN), cX = new Float64Array(cellN), cY = new Float64Array(cellN), cZ = new Float64Array(cellN);
     var tStart = body.indexOf('<triangles');
     if (tStart >= 0 && total > 0) {
       var tRe = /<triangle\s+v1="(\d+)"\s+v2="(\d+)"\s+v3="(\d+)"/g, tm;
@@ -100,8 +104,19 @@ function scanMeshXml(input, maxPts) {
         volume += ax * cxp + ay * cyp + az * czp;
         var ux = bx - ax, uy = by - ay, uz = bz - az, vx = cx - ax, vy = cy - ay, vz = cz - az;
         var nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
-        area += Math.sqrt(nx * nx + ny * ny + nz * nz);
+        var nl = Math.sqrt(nx * nx + ny * ny + nz * nz);
+        area += nl;
+        if (nl > 0) { // Fläche nach Normalenrichtung einsortieren (Würfel-Raster: dominante Achse + 2 Koordinaten)
+          var anx = Math.abs(nx), any = Math.abs(ny), anz = Math.abs(nz), face, su, sv, dd;
+          if (anx >= any && anx >= anz) { face = nx > 0 ? 0 : 1; su = ny; sv = nz; dd = anx; }
+          else if (any >= anz) { face = ny > 0 ? 2 : 3; su = nx; sv = nz; dd = any; }
+          else { face = nz > 0 ? 4 : 5; su = nx; sv = ny; dd = anz; }
+          var iu = Math.min(NG - 1, Math.floor((su / dd * 0.5 + 0.5) * NG)), iv = Math.min(NG - 1, Math.floor((sv / dd * 0.5 + 0.5) * NG));
+          var ci = (face * NG + iu) * NG + iv, wa = nl / 2;
+          cA[ci] += wa; cX[ci] += nx / nl * wa; cY[ci] += ny / nl * wa; cZ[ci] += nz / nl * wa;
+        }
       }
+      orient = volume < 0 ? -1 : 1; // umgekehrte Dreiecksreihenfolge -> Normalen nach aussen drehen
       volume = Math.abs(volume) / 6;
       area = area / 2;
 
@@ -156,7 +171,13 @@ function scanMeshXml(input, maxPts) {
         transform: attr(cm[1], 'transform')
       });
     }
-    objects[id] = { pts: new Float64Array(pts), total: total, volume: volume, area: area, meshCheck: meshCheck, comps: comps };
+    var nrm = [];
+    for (var ni = 0; ni < cellN; ni++) {
+      if (cA[ni] <= 0) continue;
+      var ml = Math.sqrt(cX[ni] * cX[ni] + cY[ni] * cY[ni] + cZ[ni] * cZ[ni]);
+      if (ml > 0) nrm.push(orient * cX[ni] / ml, orient * cY[ni] / ml, orient * cZ[ni] / ml, cA[ni]);
+    }
+    objects[id] = { pts: new Float64Array(pts), total: total, volume: volume, area: area, meshCheck: meshCheck, normals: new Float32Array(nrm), comps: comps };
   }
   return { objects: objects };
 }

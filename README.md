@@ -39,7 +39,7 @@ zugeklappten *Experten-Bereich* bzw. hinter dem Button im Kopf.
 - **Kosten & Material:** Filament (g/m), Kosten und Druckzeit vorher/nachher – aus dem echten Mesh-Volumen, kalibriert auf Slicer-Werte
   der Datei (falls vorhanden); Spulenpreis/Restmenge werden lokal im Browser gemerkt
 - **Varianten vergleichen:** alle fünf Einsatzziele nebeneinander (Zeit, Filament, Kosten, Qualität) – per Klick übernehmen
-- **Problem-Doktor:** 13 typische Symptome (Fäden, Teil bricht ab, Warping, Elefantenfuß, Überhänge, Z-Naht, Schichttrennung, Ringing, Deckflächen-Lücken,
+- **Problem-Doktor:** 14 typische Symptome (Fäden, Teil bricht ab, Warping, Elefantenfuß, Überhänge, Z-Naht, Schichttrennung, Ringing, Deckflächen-Lücken, durchbrochene Flanken,
   raue Oberfläche, Haftung, Brücken, Unterextrusion) → materialabhängige Korrekturen plus Ursache und Praxistipps
 - **Passung & Toleranz:** Steck-/Deckelpassung, Gewinde, Presspassung – empfohlenes CAD-Spiel je Material/Düse, Ausgleich für Bohrungen,
   Elefantenfuß und Außenwand, optionaler Schwindungsausgleich per Skalierung
@@ -48,6 +48,7 @@ zugeklappten *Experten-Bereich* bzw. hinter dem Button im Kopf.
 
 - Layout-Prüfung: Cutter-/Purge-/Aux-Lüfter-Zonen, Kollisionen, Kippgefahr, Überstand; 2D-Bin-Packing mit Hüllenprüfung
 - Mesh-Prüfung: nicht-mannigfaltige und offene Kanten (wie Slicer sie melden) mit Erklärung
+- Flanken-Check: Anteil gerundeter/geneigter Flächen (15–75°) aus der Mesh-Geometrie + Haut-Dicke (Wände, Deck-/Bodenschichten) im Verhältnis zum Infill-Linienabstand → warnt, wenn sich das Füllmuster abzeichnet („durchbrochene“ Flanken), und hebt Wände/Schichten/Infill minimal an
 - Slicer-Prüfung: Schichthöhe vs. Düse, Volumenstrom, Temperaturen je Material, Infill-Muster, Brim, Stützen u. a.
 - Zielvorschlag aus Namen, Material-Regeln, automatischer Brim bei schlanken/hohen Teilen, Anti-Warping bei ABS/ASA/PA/PC
 - Bewertung **vor und nach** der Optimierung – inklusive Aussage, welche Befunde die Optimierung tatsächlich löst
