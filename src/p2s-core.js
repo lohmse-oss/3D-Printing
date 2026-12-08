@@ -310,14 +310,44 @@ function computeAuditScore(checks) {
 // COACH-LOGIK: Urteil, Zielvorschlag, Priorisierung, Anzeige-Helfer (ohne DOM)
 // =========================================================================
 
-// Einsatzziele fuer die Heimanwendung (Schluessel = interne Optimierer-Profile)
+// Einsatzziele: zwei Fragen – „Wie schön?“ (look) × „Wie fest?“ (strength) – ergeben 9 Ziele.
+// Die Achsen steuern getrennte Stellschrauben: Optik = Schichthöhe, Außenwand-Tempo/-Beschleunigung, Naht, Bügeln;
+// Festigkeit = Wände, Infill, Deck-/Bodenschichten, Temperatur. „Passgenau“ ist ein eigener Schalter.
+const GOAL_LOOKS = [
+  { id: 'rough',  label: 'egal',       hint: 'dicke Schichten, volles Tempo' },
+  { id: 'normal', label: 'ordentlich', hint: 'Standard-Schichthöhe' },
+  { id: 'fine',   label: 'schön',      hint: 'feine Schichten, ruhige Außenwand' }
+];
+const GOAL_STRENGTHS = [
+  { id: 'light',  label: 'leicht', hint: '2 Wände, wenig Infill' },
+  { id: 'normal', label: 'normal', hint: '3 Wände, 15–20 % Infill' },
+  { id: 'strong', label: 'fest',   hint: '5 Wände, 25 % Infill' }
+];
 const PURPOSES = {
-  balanced:  { label: 'Alltag & Deko',      desc: 'Solide Allround-Einstellung für die meisten Drucke.' },
-  strength:  { label: 'Hält was aus',        desc: 'Halter, Klammern, Werkzeug – mechanisch belastbar.' },
-  stiffness: { label: 'Passgenau',           desc: 'Gewinde, Bohrungen, Steckverbindungen und Gehäuse.' },
-  quality:   { label: 'Schönste Optik',      desc: 'Glatte Oberflächen für Sichtteile, Figuren und Geschenke.' },
-  speed:     { label: 'Schnell & sparsam',   desc: 'Prototypen und Testdrucke mit wenig Zeit und Material.' }
+  quick:    { look: 'rough',  strength: 'light',  label: 'Quick & Dirty', desc: 'Testdrucke, Kalibrierung, Entwürfe.' },
+  saver:    { look: 'normal', strength: 'light',  label: 'Sparsam',       desc: 'Organizer, Ablagen, Kleinkram.' },
+  deco:     { look: 'fine',   strength: 'light',  label: 'Deko & Figur',  desc: 'Vasen, Figuren, Geschenke.' },
+  proto:    { look: 'rough',  strength: 'normal', label: 'Prototyp',      desc: 'Passform testen, Funktionsmuster.' },
+  balanced: { look: 'normal', strength: 'normal', label: 'Alltag',        desc: 'Die meisten Drucke.' },
+  quality:  { look: 'fine',   strength: 'normal', label: 'Sichtteil',     desc: 'Gehäuse, sichtbare Gebrauchsteile.' },
+  workshop: { look: 'rough',  strength: 'strong', label: 'Werkstatt',     desc: 'Halter, Lehren, Vorrichtungen – robust statt schön.' },
+  strength: { look: 'normal', strength: 'strong', label: 'Robust',        desc: 'Haken, Klammern, Werkzeug.' },
+  premium:  { look: 'fine',   strength: 'strong', label: 'Fest & schön',  desc: 'Sichtbare Funktionsteile – dauert am längsten.' }
 };
+// Fruehere Ziele (bis 5.8) weiter verstehen
+const LEGACY_PROFILES = { speed: { profile: 'quick' }, stiffness: { profile: 'balanced', precise: true } };
+function normalizeProfile(id) {
+  if (PURPOSES[id]) return { profile: id, precise: false };
+  const l = LEGACY_PROFILES[id];
+  return l ? { profile: l.profile, precise: !!l.precise } : { profile: 'balanced', precise: false };
+}
+function goalAxes(id) {
+  const p = PURPOSES[normalizeProfile(id).profile];
+  return { look: p.look, strength: p.strength };
+}
+function profileFromAxes(look, strength) {
+  return Object.keys(PURPOSES).find(k => PURPOSES[k].look === look && PURPOSES[k].strength === strength) || 'balanced';
+}
 
 // Gesamturteil aus einem Audit-Score ({score, crit, warn, info})
 function computeVerdict(scoreInfo) {
@@ -350,16 +380,18 @@ function annotateFindings(before, after) {
 function suggestPurpose(fileName, objectNames, materialCode) {
   const text = [fileName].concat(objectNames || []).join(' ').toLowerCase();
   const rules = [
-    ['strength',  /halter|klammer|clip|hook|haken|bracket|mount|gear|zahnrad|hinge|scharnier|handle|griff|tool|werkzeug|spanner|lever|hebel/, 'Name deutet auf ein belastetes Funktionsteil hin'],
-    ['stiffness', /gewinde|thread|schraube|screw|bolt|mutter|nut|deckel|lid|gehäuse|gehaeuse|case|enclosure|box|adapter|connector|stecker|socket|fit|passung/, 'Name deutet auf Passungen oder ein Gehäuse hin'],
-    ['quality',   /vase|bowl|schale|figur|figure|statue|deko|decor|lamp|lampe|miniatur|mini|dragon|drache|tree|baum|art|sculpt|skulptur|logo|schild|sign|geschenk|gift/, 'Name deutet auf ein Sicht- oder Dekoteil hin'],
-    ['speed',     /test|calib|kalib|proto|benchy|sample|probe|draft|entwurf/, 'Name deutet auf einen Test- oder Prototypdruck hin']
+    ['workshop', false, /lehre|jig|vorrichtung|fixture|spannvorrichtung|bohrschablone|schablone|werkbank/, 'Name deutet auf ein Werkstatt-Hilfsmittel hin – robust statt schön'],
+    ['strength', false, /halter|klammer|clip|hook|haken|bracket|mount|gear|zahnrad|hinge|scharnier|handle|griff|tool|werkzeug|spanner|lever|hebel/, 'Name deutet auf ein belastetes Funktionsteil hin'],
+    ['balanced', true,  /gewinde|thread|schraube|screw|bolt|mutter|nut|deckel|lid|gehäuse|gehaeuse|case|enclosure|box|adapter|connector|stecker|socket|fit|passung/, 'Name deutet auf Passungen oder ein Gehäuse hin – „Passgenau“ ist eingeschaltet'],
+    ['deco',     false, /vase|bowl|schale|figur|figure|statue|deko|decor|lamp|lampe|miniatur|mini|dragon|drache|tree|baum|art|sculpt|skulptur|logo|schild|sign|geschenk|gift/, 'Name deutet auf ein Deko- oder Sichtteil hin'],
+    ['proto',    false, /proto|entwurf|muster|mockup/, 'Name deutet auf einen Prototyp hin'],
+    ['quick',    false, /test|calib|kalib|benchy|sample|probe|draft/, 'Name deutet auf einen Testdruck hin']
   ];
-  for (const [profile, re, why] of rules) {
-    if (re.test(text)) return { profile, reason: why };
+  for (const [profile, precise, re, why] of rules) {
+    if (re.test(text)) return { profile, precise, reason: why };
   }
-  if (materialCode === 'tpu') return { profile: 'balanced', reason: 'TPU wird mit schonenden Standardwerten gedruckt' };
-  return { profile: 'balanced', reason: null };
+  if (materialCode === 'tpu') return { profile: 'balanced', precise: false, reason: 'TPU wird mit schonenden Standardwerten gedruckt' };
+  return { profile: 'balanced', precise: false, reason: null };
 }
 
 // Kurzanzeige fuer Slicer-Werte: ["0.2","0.2"] -> 0.2, lange Werte kuerzen
@@ -903,6 +935,6 @@ if (typeof module !== 'undefined' && module.exports) {
     crc32, patchZip, locateBuild, parseBuildItems, patchBuildItems, meanThickness, isFiligree, FLANK, transformNormals, flankStats, flankInputs, flankRisk, planFlankFix,
     MATERIAL_PROPS, estimatePrint, bedTempKey, BED_TEMP_KEYS, goalRatings, fitClearance, shrinkPercent, transformDet,
     scaledObjectCopy, maxFitScalePercent, computeScaledWalls, computeScaledShell, estimateScaleEffort,
-    PURPOSES, computeVerdict, findingKey, annotateFindings, suggestPurpose, shortValue, friendlyParamName, paramRank
+    PURPOSES, GOAL_LOOKS, GOAL_STRENGTHS, normalizeProfile, goalAxes, profileFromAxes, computeVerdict, findingKey, annotateFindings, suggestPurpose, shortValue, friendlyParamName, paramRank
   };
 }

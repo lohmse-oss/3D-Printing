@@ -1,5 +1,19 @@
 [
   {
+    "version": "5.9.0",
+    "date": "2026-12-08",
+    "title": "Ziel-Matrix: Wie schön? × Wie fest?",
+    "items": [
+      "Neue Vorauswahl in zwei Fragen statt fünf fester Ziele: Optik (egal · ordentlich · schön) × Festigkeit (leicht · normal · fest) = 9 Ziele von „Quick & Dirty“ über „Werkstatt“ (dirty & fest) bis „Fest & schön“",
+      "Jedes Feld zeigt die geschätzte Druckzeit für die geladene Datei – farbig von schnell bis langsam",
+      "Getrennte Stellschrauben je Achse (nach Recherche der wirksamsten Hebel): Optik = Schichthöhe 0,28/0,20/0,16 mm, Außenwand-Tempo und -Beschleunigung, Naht, Bügeln; Festigkeit = Wände 2/3/5, Infill 10/15/25 %, Deck-/Bodenschichten, Temperatur",
+      "„Passgenau“ ist jetzt ein Schalter und mit jedem Ziel kombinierbar (präzise Außenwand, Bohrungs- und Elefantenfuß-Ausgleich)",
+      "Bei „fest“: Hinweis zur Druckausrichtung – Teile brechen zwischen den Schichten",
+      "Erklärt, wenn dicke Schichten kaum Zeit sparen, weil das Filament-Profil den Volumenstrom begrenzt (z. B. Generic PLA 12 mm³/s)",
+      "Varianten-Vergleich mit allen neun Zielen; Zielvorschlag aus dem Dateinamen wählt ein Feld (z. B. „Lehre“ → Werkstatt, „Gewinde“ → Alltag + Passgenau)"
+    ]
+  },
+  {
     "version": "5.8.0",
     "date": "2026-12-08",
     "title": "Ziele wirken wirklich – Qualität vs. Tempo sichtbar",

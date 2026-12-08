@@ -143,9 +143,14 @@ console.log('Coach: Urteil / Vorschlag / Anzeige');
 ok(C.computeVerdict({ score: 100, crit: 0, warn: 0, info: 0 }).level === 'ok', 'Urteil ok');
 ok(C.computeVerdict({ score: 86, crit: 0, warn: 2, info: 1 }).level === 'warn', 'Urteil warn');
 ok(C.computeVerdict({ score: 60, crit: 1, warn: 0, info: 0 }).level === 'crit', 'Urteil crit');
-ok(C.suggestPurpose('TreeBowl12.3mf', ['TreeBowl1.stl']).profile === 'quality', 'Vorschlag: Bowl -> Optik');
-ok(C.suggestPurpose('Wandhalter.3mf', []).profile === 'strength', 'Vorschlag: Halter -> Festigkeit');
-ok(C.suggestPurpose('Gewinde-Deckel.3mf', []).profile === 'stiffness', 'Vorschlag: Gewinde -> Passgenau');
+ok(C.suggestPurpose('TreeBowl12.3mf', ['TreeBowl1.stl']).profile === 'deco', 'Vorschlag: Bowl -> Deko & Figur');
+ok(C.suggestPurpose('Wandhalter.3mf', []).profile === 'strength', 'Vorschlag: Halter -> Robust');
+ok(C.suggestPurpose('Gewinde-Deckel.3mf', []).profile === 'balanced' && C.suggestPurpose('Gewinde-Deckel.3mf', []).precise === true, 'Vorschlag: Gewinde -> Alltag + Passgenau');
+ok(C.suggestPurpose('Bohrlehre.3mf', []).profile === 'workshop' && C.suggestPurpose('calibration-cube.3mf', []).profile === 'quick', 'Vorschlag: Lehre -> Werkstatt, Kalibrierung -> Quick & Dirty');
+// Ziel-Matrix: 9 Felder aus Optik × Festigkeit, alte Ziele weiter verstanden
+ok(Object.keys(C.PURPOSES).length === 9 && C.GOAL_LOOKS.length === 3 && C.GOAL_STRENGTHS.length === 3, 'Ziel-Matrix 3 × 3');
+ok(C.GOAL_LOOKS.every(l => C.GOAL_STRENGTHS.every(st => { const id = C.profileFromAxes(l.id, st.id); const a = C.goalAxes(id); return a.look === l.id && a.strength === st.id; })), 'jedes Feld eindeutig: Achsen <-> Ziel');
+ok(C.normalizeProfile('speed').profile === 'quick' && C.normalizeProfile('stiffness').precise === true && C.normalizeProfile('unbekannt').profile === 'balanced', 'alte Ziele (speed, stiffness) werden umgedeutet');
 ok(C.suggestPurpose('xyz.3mf', ['Teil1']).profile === 'balanced' && C.suggestPurpose('xyz.3mf', ['Teil1']).reason === null, 'Vorschlag: neutral ohne Begruendung');
 ok(C.shortValue('["0.2","0.2","0.2"]') === '0.2' && C.shortValue('"abc"') === '"abc"', 'shortValue Arrays zusammengefasst');
 ok(C.shortValue('x'.repeat(60)).length === 28, 'shortValue kuerzt');
@@ -157,7 +162,7 @@ const bf = [{ level: 'warn', badge: 'Infill', title: 'Kreuzendes Muster (grid)',
 const af = [{ level: 'crit', badge: 'Layout-Fehler', title: 'Teil', desc: 'Kollision 3.1 mm' }];
 const an = C.annotateFindings(bf, af);
 ok(an[0].resolved === true && an[1].resolved === false && an[2].resolved === false, 'annotateFindings: behoben/offen (Zahlen normalisiert)');
-ok(Object.keys(C.PURPOSES).length === 5, '5 Einsatzziele');
+ok(Object.keys(C.PURPOSES).every(k => C.PURPOSES[k].label && C.PURPOSES[k].desc), 'alle Ziele mit Name und Beschreibung');
 
 // --- Mesh: Volumen & Flaeche (Wuerfel 10x20x30) ---
 const cubeXml = '<model><resources><object id="1"><mesh><vertices>' +

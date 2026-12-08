@@ -68,8 +68,10 @@ function ok(cond, name, extra) {
   const verdict = (await page.locator('.verdict-title').innerText()).trim();
   console.log(`       Urteil: ${verdict}`);
   ok(await page.locator('.score-ring').count() >= 1, 'Score-Ring vorhanden');
-  ok((await page.locator('.purpose-card').count()) === 5, 'genau 5 Einsatzziele');
-  ok(await page.locator('.purpose-card.selected[data-profile="quality"]').count() === 1, 'Zielvorschlag fuer "TreeBowl" = Schoenste Optik');
+  ok((await page.locator('.goal-matrix .purpose-card').count()) === 9, 'Ziel-Matrix: 3 × 3 Felder (Optik × Festigkeit)');
+  ok(await page.locator('.purpose-card.selected[data-profile="deco"]').count() === 1, 'Zielvorschlag fuer "TreeBowl" = Deko & Figur');
+  ok((await page.locator('.purpose-card .cell-time').allInnerTexts()).filter(t => /Min|Std/.test(t)).length === 9, 'jedes Feld zeigt die geschaetzte Druckzeit');
+  ok(await page.locator('.gm-col.active[data-look="fine"]').count() === 1 && await page.locator('.gm-row.active[data-strength="light"]').count() === 1, 'Achsen-Kopf markiert Optik/Festigkeit des Feldes');
   ok(await page.locator('.purpose-card .tag').count() === 1, 'Vorschlag-Markierung sichtbar');
   ok((await page.locator('#materialPills .chip').count()) <= 6, 'Material: max. 6 Auswahlchips');
   ok((await page.locator('#detectedMatTag').innerText()).trim() === 'PLA', 'Material-Label ohne Duplikate');
@@ -164,9 +166,9 @@ function ok(cond, name, extra) {
   ok(/40,00 €\/kg/.test(await page.locator('#costTable').innerText()), 'Spulenpreis wirkt auf Kosten');
 
   await openTool('#toolVariants'); await page.waitForTimeout(500);
-  ok((await page.locator('#variantsBody tbody tr').count()) === 5, 'Varianten-Vergleich: 5 Zeilen');
-  await page.click('#variantsBody [data-act="pick-profile"][data-profile="speed"]'); await page.waitForTimeout(500);
-  ok(await page.locator('.purpose-card.selected[data-profile="speed"]').count() === 1, 'Variante uebernehmen setzt das Ziel');
+  ok((await page.locator('#variantsBody tbody tr').count()) === 9, 'Varianten-Vergleich: 9 Zeilen');
+  await page.click('#variantsBody [data-act="pick-profile"][data-profile="quick"]'); await page.waitForTimeout(500);
+  ok(await page.locator('.purpose-card.selected[data-profile="quick"]').count() === 1, 'Variante uebernehmen setzt das Ziel');
 
   await openTool('#toolFit');
   await page.click('#fitSeg button[data-value="thread"]'); await page.waitForTimeout(500);
@@ -293,6 +295,8 @@ function ok(cond, name, extra) {
     const zp = await browser.newPage({ viewport: { width: 1400, height: 900 } });
     zp.on('pageerror', e => errors.push(e.message));
     await zp.goto(HTML);
+    const GOALS = ['quick', 'saver', 'deco', 'proto', 'balanced', 'quality', 'workshop', 'strength', 'premium'];
+    const GRID = { light: ['quick', 'saver', 'deco'], normal: ['proto', 'balanced', 'quality'], strong: ['workshop', 'strength', 'premium'] }; // Zeile = Festigkeit, Spalte = Optik egal/ordentlich/schoen
     const measure = async (file, mats) => {
       await zp.setInputFiles('#fileInput', file);
       await zp.waitForFunction(() => document.querySelectorAll('#findingsList > *').length > 0, null, { timeout: 120000 });
@@ -300,7 +304,7 @@ function ok(cond, name, extra) {
       const out = {};
       for (const mat of mats) {
         await zp.click(`#materialPills .chip[data-mat="${mat}"]`); await zp.waitForTimeout(250);
-        for (const pr of ['balanced', 'strength', 'stiffness', 'quality', 'speed']) {
+        for (const pr of GOALS) {
           await zp.click(`.purpose-card[data-profile="${pr}"]`); await zp.waitForTimeout(250);
           out[mat + '/' + pr] = await zp.evaluate(() => {
             const eff = buildEffectiveSettings(), mat = currentMaterialCode(appState.settings);
@@ -317,17 +321,24 @@ function ok(cond, name, extra) {
     const B = await measure(BOX, ['auto']);
     const b = (p) => B['auto/' + p];
     const pct = (x, y) => ((y / x - 1) * 100).toFixed(0) + ' %';
-    console.log('       Halter-Box: ' + ['speed', 'balanced', 'strength', 'stiffness', 'quality'].map(p => `${p} ${pct(b(p).tO, b(p).t)} Zeit / ${pct(b(p).gO, b(p).g)} Material / Oberfl. ${b(p).r.surface} / Fest. ${b(p).r.strength}`).join(' | '));
-    ok(b('speed').t < b('speed').tO && b('speed').g < b('speed').gO, `Schnell & sparsam: Standardteil wird schneller und leichter (${pct(b('speed').tO, b('speed').t)} Zeit, ${pct(b('speed').gO, b('speed').g)} Material)`);
-    ok(b('speed').t < b('balanced').t && b('balanced').t < b('quality').t, 'Zeit: Schnell < Alltag < Schönste Optik');
-    ok(b('speed').g < b('balanced').g && b('balanced').g < b('strength').g, 'Material: Schnell < Alltag < Hält was aus');
-    ok(['balanced', 'strength', 'stiffness', 'speed'].every(p => b('quality').r.surface > b(p).r.surface), 'Oberfläche: Schönste Optik bewertet am höchsten');
-    ok(['balanced', 'quality', 'speed'].every(p => b('strength').r.strength > b(p).r.strength), 'Festigkeit: Hält was aus bewertet höher als Alltag/Optik/Schnell');
-    ok(b('speed').r.surface <= b('balanced').r.surface && b('quality').r.surface > b('quality').r0.surface, 'Tausch sichtbar: Schnell kostet Oberfläche, Optik gewinnt sie');
+    console.log('       Halter-Box: ' + GOALS.map(p => `${p} ${pct(b(p).tO, b(p).t)} Zeit / ${pct(b(p).gO, b(p).g)} Mat. / O ${b(p).r.surface} / F ${b(p).r.strength}`).join(' | '));
+    ok(b('quick').t < b('quick').tO && b('quick').g < b('quick').gO, `Quick & Dirty: Standardteil wird schneller und leichter (${pct(b('quick').tO, b('quick').t)} Zeit, ${pct(b('quick').gO, b('quick').g)} Material)`);
+    const rows = Object.values(GRID), cols = [0, 1, 2].map(i => rows.map(r => r[i]));
+    ok(rows.every(([r, n, f]) => b(r).t <= b(n).t * 1.02 && b(n).t < b(f).t), 'Zeit je Zeile: Optik egal ≤ ordentlich < schön');
+    ok(rows.every(([r, n, f]) => b(r).r.surface <= b(n).r.surface && b(n).r.surface < b(f).r.surface), 'Oberfläche je Zeile: egal ≤ ordentlich < schön');
+    ok(cols.every(([l, n, st]) => b(l).g < b(n).g && b(n).g < b(st).g), 'Material je Spalte: leicht < normal < fest');
+    ok(cols.every(([l, n, st]) => b(l).r.strength < b(n).r.strength && b(n).r.strength < b(st).r.strength), 'Festigkeit je Spalte: leicht < normal < fest');
+    ok(b('quick').t === Math.min(...GOALS.map(p => b(p).t)) && b('premium').t === Math.max(...GOALS.map(p => b(p).t)), 'Quick & Dirty am schnellsten, Fest & schön am langsamsten');
+    // Passgenau-Schalter: kombinierbar, setzt Mass-Ausgleich
+    await zp.click('.purpose-card[data-profile="workshop"]'); await zp.check('#preciseToggle'); await zp.waitForTimeout(300);
+    const pk = await zp.evaluate(() => appState.paramDiffs.map(d => d.key));
+    ok(pk.includes('precise_outer_wall') && pk.includes('xy_hole_compensation') && pk.includes('wall_loops'), 'Passgenau + Werkstatt: präzise Außenwand und Bohrungs-Ausgleich zusätzlich');
+    await zp.uncheck('#preciseToggle'); await zp.waitForTimeout(300);
+    ok(!(await zp.evaluate(() => appState.paramDiffs.some(d => d.key === 'precise_outer_wall'))), 'Passgenau aus nimmt die Mass-Korrekturen zurueck');
 
     const T = await measure(SAMPLE, ['auto', 'petg']);
     const tw = (p) => T['auto/' + p];
-    ok(tw('speed').t < tw('balanced').t && tw('balanced').t < tw('quality').t, 'TreeBowl (filigran): Schnell < Alltag < Schönste Optik');
+    ok(tw('quick').t < tw('balanced').t && tw('balanced').t < tw('quality').t && tw('quality').t < tw('premium').t, 'TreeBowl (filigran): Quick < Alltag < Sichtteil < Fest & schön');
     const unknown = [...new Set(Object.values(B).concat(Object.values(T)).flatMap(v => v.unknown))];
     ok(unknown.length === 0, 'alle geschriebenen Parameter existieren in Bambu Studio (Projektdatei)', unknown.join(', '));
     await zp.close();

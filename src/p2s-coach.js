@@ -78,6 +78,29 @@ function applyPurposeSuggestion() {
   const sug = suggestPurpose(appState.fileName, names, detectMaterialCategory(appState.settings).code);
   appState.purposeSuggestion = sug;
   appState.selectedProfile = sug.profile;
+  appState.precise = !!sug.precise;
+}
+
+// Geschaetzte Druckzeit je Ziel-Feld (ohne Platten-Packen – das aendert die Zeit nicht)
+function goalCellEstimates() {
+  const mat = currentMaterialCode(appState.settings);
+  const snap = { profile: appState.selectedProfile, diffs: appState.paramDiffs, adv: appState.materialAdvisories,
+    opt: appState.optimizedPlates, work: appState.workPlates, si: appState.scaleInfo };
+  const out = {};
+  try {
+    const cal = slicerCalibration(estimateState(appState.settings, appState.originalPlates, 'balanced', mat));
+    for (const id of Object.keys(PURPOSES)) {
+      appState.selectedProfile = id;
+      runOptimization(true, { skipLayout: true });
+      const est = estimateState(buildEffectiveSettings(), appState.optimizedPlates, id, mat);
+      if (!est.any) return null;
+      out[id] = { seconds: est.total.seconds * cal.t, grams: est.total.grams * cal.g };
+    }
+  } finally {
+    appState.selectedProfile = snap.profile; appState.paramDiffs = snap.diffs; appState.materialAdvisories = snap.adv;
+    appState.optimizedPlates = snap.opt; appState.workPlates = snap.work; appState.scaleInfo = snap.si;
+  }
+  return out;
 }
 
 // --- Rendering ---
@@ -160,18 +183,43 @@ function renderVerdict(annotated, sBefore, sAfter) {
 
 function renderPurposeAndChoices() {
   const sug = appState.purposeSuggestion;
+  const selAx = goalAxes(appState.selectedProfile);
+  profileCards.querySelectorAll('.gm-col').forEach(h => h.classList.toggle('active', h.dataset.look === selAx.look));
+  profileCards.querySelectorAll('.gm-row').forEach(h => h.classList.toggle('active', h.dataset.strength === selAx.strength));
+  const preciseEl = document.getElementById('preciseToggle');
+  if (preciseEl) preciseEl.checked = !!appState.precise;
+  let cells = null;
+  try { cells = appState.fileName ? goalCellEstimates() : null; } catch (_) { cells = null; }
+  const times = cells ? Object.values(cells).map(c => c.seconds) : [];
+  const tMin = times.length ? Math.min(...times) : 0, tMax = times.length ? Math.max(...times) : 0;
   profileCards.querySelectorAll('.purpose-card').forEach(card => {
     const prof = card.dataset.profile;
-    card.classList.toggle('selected', prof === appState.selectedProfile);
+    card.classList.toggle('selected', prof === normalizeProfile(appState.selectedProfile).profile);
+    const tEl = card.querySelector('.cell-time');
+    if (tEl) {
+      const c = cells && cells[prof];
+      tEl.textContent = c ? `≈ ${formatDuration(c.seconds)}` : '';
+      // 0 = schnellstes, 1 = langsamstes Feld (Farbverlauf)
+      const rel = c && tMax > tMin ? (c.seconds - tMin) / (tMax - tMin) : 0;
+      tEl.style.setProperty('--t', rel.toFixed(2));
+      tEl.title = c ? `Geschätzte Druckzeit mit diesem Ziel, ca. ${Math.round(c.grams)} g Filament` : '';
+    }
     const old = card.querySelector('.tag');
     if (old) old.remove();
     if (sug && sug.reason && sug.profile === prof) {
       card.insertAdjacentHTML('afterbegin', '<span class="tag">Vorschlag</span>');
     }
   });
-  purposeHint.innerHTML = sug && sug.reason
-    ? `<strong>Vorschlag:</strong> ${esc(PURPOSES[sug.profile].label)} – ${esc(sug.reason)}. Du kannst jederzeit ein anderes Ziel wählen.`
+  let hint = sug && sug.reason
+    ? `<strong>Vorschlag:</strong> ${esc(PURPOSES[sug.profile].label)}${sug.precise ? ' + Passgenau' : ''} – ${esc(sug.reason)}. Du kannst jederzeit ein anderes Feld wählen.`
     : '';
+  // Volumenstrom-Engpass: dickere Schichten sparen kaum Zeit, wenn das Filament-Profil den Durchfluss begrenzt
+  if (cells && cells.quick && cells.saver && cells.saver.seconds > 0 && (cells.saver.seconds - cells.quick.seconds) / cells.saver.seconds < 0.08) {
+    const mvs = toNum(asArray(getVal(appState.settings, 'filament_max_volumetric_speed'))[0], 0);
+    const prof = String(asArray(getVal(appState.settings, 'filament_settings_id'))[0] || '');
+    hint += `${hint ? '<br>' : ''}<strong>Warum „egal“ hier kaum schneller ist:</strong> dein Filament-Profil${prof ? ` (${esc(prof)})` : ''} begrenzt den Durchfluss auf ${mvs ? String(mvs).replace('.', ',') + ' mm³/s' : 'einen niedrigen Wert'} – die Düse schmilzt nicht schneller, egal wie dick die Schicht ist. Mit einem schnelleren Profil (z. B. Bambu PLA Basic, ca. 21 mm³/s) bringen dicke Schichten deutlich mehr.`;
+  }
+  purposeHint.innerHTML = hint;
 
   materialPills.querySelectorAll('.chip').forEach(c => c.classList.toggle('selected', c.dataset.mat === appState.selectedMaterial));
   optMaterialExpert.value = appState.selectedMaterial;
@@ -572,7 +620,7 @@ function renderCostTool() {
 }
 
 // --- Varianten-Vergleich ---
-const VARIANT_ORDER = ['balanced', 'strength', 'stiffness', 'quality', 'speed'];
+const VARIANT_ORDER = ['quick', 'proto', 'saver', 'balanced', 'workshop', 'deco', 'quality', 'strength', 'premium'];
 function evaluateVariant(profile) {
   const snap = { profile: appState.selectedProfile, diffs: appState.paramDiffs, adv: appState.materialAdvisories,
     opt: appState.optimizedPlates, work: appState.workPlates, si: appState.scaleInfo };

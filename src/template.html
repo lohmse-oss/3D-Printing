@@ -106,13 +106,9 @@
           <section data-pane="optimize" class="hidden">
             <section class="panel choice-panel">
               <h2 class="step-title"><span class="step-no">1</span> Wofür druckst du?</h2>
-              <div class="purpose-grid" id="profileCards">
-                <button class="purpose-card selected" data-profile="balanced"><b>Alltag &amp; Deko</b><span>Solide Allround-Einstellung für die meisten Drucke.</span></button>
-                <button class="purpose-card" data-profile="strength"><b>Hält was aus</b><span>Halter, Klammern, Werkzeug – mechanisch belastbar.</span></button>
-                <button class="purpose-card" data-profile="stiffness"><b>Passgenau</b><span>Gewinde, Bohrungen, Steckverbindungen und Gehäuse.</span></button>
-                <button class="purpose-card" data-profile="quality"><b>Schönste Optik</b><span>Glatte Oberflächen für Sichtteile, Figuren und Geschenke.</span></button>
-                <button class="purpose-card" data-profile="speed"><b>Schnell &amp; sparsam</b><span>Prototypen und Testdrucke mit wenig Zeit und Material.</span></button>
-              </div>
+              <p class="hint goal-q">Zwei Fragen: <b>Wie schön</b> muss es werden – und <b>wie fest</b>? Jedes Feld zeigt die geschätzte Druckzeit für deine Datei.</p>
+              <div class="goal-matrix" id="profileCards" role="group" aria-label="Ziel wählen: Optik und Festigkeit"></div>
+              <label class="precise-toggle"><input type="checkbox" id="preciseToggle"> <span><b>Passgenau</b> – Gewinde, Bohrungen, Steck- und Deckelverbindungen. Mit jedem Ziel kombinierbar.</span></label>
               <p class="hint" id="purposeHint"></p>
               <div class="goal-gauges" id="goalGauges" aria-label="Wirkung des gewählten Ziels"></div>
 
@@ -212,7 +208,7 @@
                 </div>
               </details>
               <details class="tool" id="toolVariants">
-                <summary><b>Varianten vergleichen</b><span class="tool-sum">alle 5 Ziele nebeneinander – Zeit, Material, Oberfläche, Festigkeit</span></summary>
+                <summary><b>Varianten vergleichen</b><span class="tool-sum">alle 9 Ziele nebeneinander – Zeit, Material, Oberfläche, Festigkeit</span></summary>
                 <div class="tool-body" id="variantsBody"></div>
               </details>
               <details class="tool" id="toolFit">
