@@ -212,6 +212,12 @@ function renderGoalGauges() {
   }).join('');
 
   let eff = '';
+  const ra = ratingsOf(a), rb = ratingsOf(b);
+  const rChip = (label, x, y, hint) => {
+    const d = y - x, cls = Math.abs(d) < 0.15 ? '' : (d > 0 ? 'good' : 'bad');
+    return `<span class="metric-chip ${cls}" title="${esc(hint)}">${label}: ${ratingDots(y)} <strong>${x.toFixed(1).replace('.', ',')} → ${y.toFixed(1).replace('.', ',')}</strong></span>`;
+  };
+  const ratingsHtml = `<div class="gauge-eff">${rChip('Oberfläche', ra.surface, rb.surface, 'Aus Schichthöhe, Außenwand-Tempo und -Beschleunigung, Bügeln und Naht (1–5)')}${rChip('Festigkeit', ra.strength, rb.strength, 'Aus Wandstärke, Infill und Deck-/Bodenschichten (1–5)')}</div>`;
   try {
     const mat = currentMaterialCode(a);
     const eo = estimateState(a, appState.originalPlates, 'balanced', mat);
@@ -226,7 +232,7 @@ function renderGoalGauges() {
     }
   } catch (_) { /* Schaetzung optional */ }
 
-  box.innerHTML = `<h3><span>So verändert dein Ziel die Einstellungen</span><span>○ Original &nbsp;● Vorschlag</span></h3>${rows}${eff}`;
+  box.innerHTML = `<h3><span>So verändert dein Ziel die Einstellungen</span><span>○ Original &nbsp;● Vorschlag</span></h3>${rows}${ratingsHtml}${eff}`;
 }
 
 function findingHtml(f) {
@@ -439,6 +445,30 @@ function currentMaterialCode(cfgOriginal) {
   return appState.selectedMaterial === 'auto' ? detectMaterialCategory(cfgOriginal).code : appState.selectedMaterial;
 }
 
+// Oberflaeche/Festigkeit (1–5) aus den effektiven Parametern – macht den Tausch Qualitaet ↔ Zeit sichtbar
+function ratingsOf(cfg) {
+  const first = (k, fb) => toNum(asArray(getVal(cfg, k))[0], fb);
+  const nozzle = first('nozzle_diameter', 0.4);
+  const lw = (k) => { const v = first(k, 0); return v > 0 ? v : first('line_width', nozzle * 1.05); };
+  const lh = first('layer_height', 0.2);
+  const loops = toNum(getVal(cfg, 'wall_loops'), 2);
+  return goalRatings({
+    layerHeight: lh, nozzle,
+    outerSpeed: first('outer_wall_speed', 200), outerAccel: first('outer_wall_acceleration', 0),
+    ironing: String(asArray(getVal(cfg, 'ironing_type'))[0] || 'no ironing') !== 'no ironing',
+    scarf: !['', 'none'].includes(String(asArray(getVal(cfg, 'seam_slope_type'))[0] || 'none')),
+    wallMm: lw('outer_wall_line_width') + Math.max(0, loops - 1) * lw('inner_wall_line_width'),
+    topMm: Math.max(toNum(getVal(cfg, 'top_shell_layers'), 5) * lh, first('top_shell_thickness', 0)),
+    bottomMm: Math.max(toNum(getVal(cfg, 'bottom_shell_layers'), 3) * lh, first('bottom_shell_thickness', 0)),
+    infill: toNum(getVal(cfg, 'sparse_infill_density'), 15),
+    pattern: asArray(getVal(cfg, 'sparse_infill_pattern'))[0]
+  });
+}
+function ratingDots(v) {
+  const full = Math.round(v);
+  return `<span class="rating-dots" aria-label="${v.toFixed(1).replace('.', ',')} von 5">${'●'.repeat(full)}${'○'.repeat(5 - full)}</span>`;
+}
+
 // Verbrauch/Zeit fuer einen Plattensatz aus Mesh-Volumen und Slicer-Parametern
 function estimateState(cfg, plates, profile, matCode) {
   const nozzle = toNum(asArray(getVal(cfg, 'nozzle_diameter'))[0], 0.4);
@@ -448,19 +478,40 @@ function estimateState(cfg, plates, profile, matCode) {
   const bot = toNum(getVal(cfg, 'bottom_shell_layers'), 4);
   const lh = toNum(asArray(getVal(cfg, 'layer_height'))[0], 0.2);
   const dens = toNum(getVal(cfg, 'sparse_infill_density'), 15) / 100;
-  const speedFactor = { quality: 0.75, speed: 1.35, strength: 0.9, stiffness: 0.9, balanced: 1 }[profile] || 1;
+  // Zeit aus den echten Parametern (Tempo je Linienart, Volumenstrom, Beschleunigung, Bügeln, Mindest-Schichtzeit) –
+  // kein pauschaler Ziel-Faktor mehr: Schnell/Optik zeigen genau das, was ihre Einstellungen bewirken.
+  const first = (k, fb) => toNum(asArray(getVal(cfg, k))[0], fb);
+  const lwOf = (k) => {
+    const raw = asArray(getVal(cfg, k))[0];
+    const v = String(raw).endsWith('%') ? nozzle * toNum(raw, 0) / 100 : toNum(raw, 0);
+    return v > 0 ? v : lw;
+  };
+  const ironing = String(asArray(getVal(cfg, 'ironing_type'))[0] || 'no ironing') !== 'no ironing';
+  const common = {
+    wallLoops, lineWidth: lw, topLayers: top, bottomLayers: bot, layerHeight: lh, infillDensity: dens, materialCode: matCode,
+    speeds: { outer: first('outer_wall_speed', 200), inner: first('inner_wall_speed', 300), infill: first('sparse_infill_speed', 270),
+      top: first('top_surface_speed', 200), solid: first('internal_solid_infill_speed', 250) },
+    lineWidths: { outer: lwOf('outer_wall_line_width'), inner: lwOf('inner_wall_line_width'), infill: lwOf('sparse_infill_line_width'),
+      top: lwOf('top_surface_line_width'), solid: lwOf('internal_solid_infill_line_width') },
+    mvs: first('filament_max_volumetric_speed', 0),
+    accel: { def: first('default_acceleration', 10000), outer: first('outer_wall_acceleration', 0), top: first('top_surface_acceleration', 0) },
+    topThickness: first('top_shell_thickness', 0), bottomThickness: first('bottom_shell_thickness', 0),
+    ironing: ironing ? { speed: first('ironing_speed', 30), spacing: first('ironing_spacing', 0.15) } : null
+  };
+  const minLayerTime = first('slow_down_layer_time', 0);
   let any = false;
   const per = plates.map(pl => {
     let grams = 0, meters = 0, sec = 0, maxLayers = 0;
     pl.objects.forEach(o => {
       if (!o.volumeMm3) return;
       any = true;
-      const e = estimatePrint({ volume: o.volumeMm3, area: o.areaMm2 || o.volumeMm3 / 5, height: o.size.z, wallLoops, lineWidth: lw,
-        topLayers: top, bottomLayers: bot, layerHeight: lh, infillDensity: dens, materialCode: matCode, speedFactor });
+      const e = estimatePrint(Object.assign({ volume: o.volumeMm3, area: o.areaMm2 || o.volumeMm3 / 5, height: o.size.z }, common));
       const layers = o.size.z / lh;
       grams += e.grams; meters += e.meters; sec += e.seconds - layers * 2.5; maxLayers = Math.max(maxLayers, layers);
     });
-    return { grams, meters, seconds: sec + maxLayers * 2.5 };
+    // Mindest-Schichtzeit: kleine Querschnitte werden gebremst, bis jede Schicht so lange dauert
+    const seconds = Math.max(sec + maxLayers * 2.5, maxLayers * minLayerTime * 0.6);
+    return { grams, meters, seconds };
   });
   const total = per.reduce((a, p) => ({ grams: a.grams + p.grams, meters: a.meters + p.meters, seconds: a.seconds + p.seconds }), { grams: 0, meters: 0, seconds: 0 });
   return { any, per, total };
@@ -547,13 +598,13 @@ function renderVariants() {
   const hasEst = vars[0].est.any;
   const minT = Math.min(...vars.map(v => v.est.total.seconds));
   const minG = Math.min(...vars.map(v => v.est.total.grams));
-  const maxS = Math.max(...vars.map(v => v.score.score));
-  const scoreTie = vars.every(v => v.score.score === maxS);
+  vars.forEach(v => { v.rating = ratingsOf(v.cfg); });
+  const maxSurf = Math.max(...vars.map(v => v.rating.surface)), maxStr = Math.max(...vars.map(v => v.rating.strength));
   const tTie = vars.every(v => v.est.total.seconds === minT);
   const gTie = vars.every(v => v.est.total.grams === minG);
   const price = appState.costPrefs.pricePerKg;
   variantsBody.innerHTML = `<div class="tbl-scroll"><table class="tbl">
-    <thead><tr><th>Ziel</th><th>Wände / Infill / Schicht</th>${hasEst ? '<th>Zeit</th><th>Filament</th><th>Kosten</th>' : ''}<th>Qualität</th><th></th></tr></thead><tbody>
+    <thead><tr><th>Ziel</th><th>Wände / Infill / Schicht</th>${hasEst ? '<th>Zeit</th><th>Filament</th><th>Kosten</th>' : ''}<th>Oberfläche</th><th>Festigkeit</th><th></th></tr></thead><tbody>
     ${vars.map(v => {
       const c = v.cfg;
       const feat = `${toNum(getVal(c, 'wall_loops'), 2)} / ${toNum(getVal(c, 'sparse_infill_density'), 15)} % / ${asArray(getVal(c, 'layer_height'))[0] || '?'} mm`;
@@ -562,10 +613,11 @@ function renderVariants() {
       return `<tr class="${sel ? 'sel' : ''}"><td><b>${esc(PURPOSES[v.profile].label)}</b></td><td>${esc(feat)}</td>
         ${hasEst ? `<td>${formatDuration(t)}${!tTie && v.est.total.seconds === minT ? '<span class="mini-tag">schnellste</span>' : ''}</td>
         <td>${fmtG(g)}${!gTie && v.est.total.grams === minG ? '<span class="mini-tag">sparsamste</span>' : ''}</td><td>${fmtEuro(g / 1000 * price)}</td>` : ''}
-        <td>${v.score.score}/100${!scoreTie && v.score.score === maxS ? '<span class="mini-tag">beste</span>' : ''}</td>
+        <td>${ratingDots(v.rating.surface)} ${v.rating.surface.toFixed(1).replace('.', ',')}${v.rating.surface === maxSurf ? '<span class="mini-tag">beste</span>' : ''}</td>
+        <td>${ratingDots(v.rating.strength)} ${v.rating.strength.toFixed(1).replace('.', ',')}${v.rating.strength === maxStr ? '<span class="mini-tag">stärkste</span>' : ''}</td>
         <td>${sel ? '✓ gewählt' : `<button class="btn btn-secondary btn-sm" data-act="pick-profile" data-profile="${v.profile}">Wählen</button>`}</td></tr>`;
     }).join('')}</tbody></table></div>
-    <p class="tool-note">Gleiche Datei, gleiches Material – nur das Ziel wechselt. Zeit und Filament sind ${cal.real ? 'auf deine Slicer-Werte kalibriert' : 'Schätzwerte aus dem Bauteilvolumen'}; „Qualität“ ist der Prüf-Score nach der Optimierung.</p>`;
+    <p class="tool-note">Gleiche Datei, gleiches Material – nur das Ziel wechselt. Zeit und Filament sind ${cal.real ? 'auf deine Slicer-Werte kalibriert' : 'Schätzwerte aus dem Bauteilvolumen'}; „Oberfläche“ und „Festigkeit“ (1–5) folgen aus Schichthöhe, Tempo, Wänden und Infill; die Prüfung (gefundene Probleme) steht im Schritt „Prüfung“.</p>`;
 }
 
 // --- Problem-Doktor ---

@@ -494,22 +494,93 @@ const FILAMENT_AREA_MM2 = Math.PI * 1.75 * 1.75 / 4; // 1,75-mm-Filament
 
 // Grobe Verbrauchs-/Zeitschaetzung aus Mesh-Volumen und Slicer-Parametern.
 // p: { volume, area (mm³/mm²), height (mm), wallLoops, lineWidth, topLayers, bottomLayers, layerHeight,
-//      infillDensity (0..1), materialCode, speedFactor }
+//      infillDensity (0..1), materialCode, speedFactor,
+//      speeds?: { outer, inner, infill, top, solid } (mm/s aus der Datei), mvs? (mm³/s aus der Datei),
+//      lineWidths?: { outer, inner, infill, top, solid }, accel?: { outer, def } (mm/s²),
+//      topThickness?, bottomThickness? (mm), ironing?: { speed, spacing } }
+// Mit `speeds` rechnet die Zeit je Linienart aus dem echten Tempo, gedeckelt durch den Volumenstrom
+// (v_eff = min(v, MVS / (Schichthoehe × Linienbreite))) – Schnell/Optik-Ziele wirken so ueber ihre Parameter,
+// nicht ueber einen pauschalen Faktor.
 function estimatePrint(p) {
   const props = MATERIAL_PROPS[p.materialCode] || MATERIAL_PROPS.pla;
-  const mvs = (MATERIAL_THERMAL[p.materialCode] || MATERIAL_THERMAL.pla).mvs;
-  const wallT = p.wallLoops * p.lineWidth;
-  const tbT = ((p.topLayers + p.bottomLayers) / 2) * p.layerHeight;
-  const shell = Math.min(p.volume, p.area * 0.65 * wallT + p.area * 0.35 * tbT);
-  const infill = Math.max(0, p.volume - shell) * Math.max(0, Math.min(1, p.infillDensity));
-  const mm3 = shell + infill;
-  const seconds = mm3 / (0.5 * mvs * (p.speedFactor || 1)) + (p.height / p.layerHeight) * 2.5;
-  return {
-    mm3,
-    grams: (mm3 / 1000) * props.density,
-    meters: mm3 / FILAMENT_AREA_MM2 / 1000,
-    seconds
+  const mvsMat = (MATERIAL_THERMAL[p.materialCode] || MATERIAL_THERMAL.pla).mvs;
+  const lh = p.layerHeight;
+  if (!p.speeds) {
+    const wallT = p.wallLoops * p.lineWidth;
+    const tbT = ((p.topLayers + p.bottomLayers) / 2) * lh;
+    const shell = Math.min(p.volume, p.area * 0.65 * wallT + p.area * 0.35 * tbT);
+    const infill = Math.max(0, p.volume - shell) * Math.max(0, Math.min(1, p.infillDensity));
+    const mm3 = shell + infill;
+    const seconds = mm3 / (0.5 * mvsMat * (p.speedFactor || 1)) + (p.height / lh) * 2.5;
+    return { mm3, grams: (mm3 / 1000) * props.density, meters: mm3 / FILAMENT_AREA_MM2 / 1000, seconds };
+  }
+  const lw = Object.assign({ outer: p.lineWidth, inner: p.lineWidth, infill: p.lineWidth, top: p.lineWidth, solid: p.lineWidth }, p.lineWidths || {});
+  const side = p.area * 0.65, hor = p.area * 0.175; // Flanken/Seiten vs. obere bzw. untere Flaechen
+  const topT = Math.max(p.topLayers * lh, p.topThickness || 0);
+  const botT = Math.max(p.bottomLayers * lh, p.bottomThickness || 0);
+  const vol = {
+    outer: side * lw.outer,
+    inner: side * Math.max(0, p.wallLoops - 1) * lw.inner,
+    top: hor * topT,
+    solid: hor * botT
   };
+  let shell = vol.outer + vol.inner + vol.top + vol.solid;
+  if (shell > p.volume) { const k = p.volume / shell; for (const f in vol) vol[f] *= k; shell = p.volume; }
+  vol.infill = Math.max(0, p.volume - shell) * Math.max(0, Math.min(1, p.infillDensity));
+  const mvs = p.mvs > 0 ? p.mvs : mvsMat;
+  // Beschleunigung: kurze Segmente (~15 mm) erreichen bei a das Tempo sqrt(a*L) nicht – grob beruecksichtigt
+  const acc = p.accel || {};
+  const accCap = (a) => (a > 0 ? Math.sqrt(a * 15) : Infinity);
+  const capFor = { outer: accCap(acc.outer || acc.def), inner: accCap(acc.def), infill: accCap(acc.def), top: accCap(acc.top || acc.def), solid: accCap(acc.def) };
+  let seconds = 0;
+  const eff = {};
+  for (const f of Object.keys(vol)) {
+    const v = p.speeds[f] > 0 ? p.speeds[f] : 150;
+    eff[f] = Math.min(v, mvs / (lh * lw[f]), capFor[f]);
+    seconds += vol[f] / (eff[f] * lh * lw[f]);
+  }
+  if (p.ironing) seconds += hor / (Math.max(0.05, p.ironing.spacing || 0.15) * Math.max(5, p.ironing.speed || 30));
+  seconds += (p.height / lh) * 2.5;
+  const mm3 = vol.outer + vol.inner + vol.top + vol.solid + vol.infill;
+  return { mm3, grams: (mm3 / 1000) * props.density, meters: mm3 / FILAMENT_AREA_MM2 / 1000, seconds, effSpeeds: eff };
+}
+
+// Bett-Temperatur: Bambu Studio speichert sie je Plattentyp (textured_plate_temp, hot_plate_temp, …),
+// einen Schluessel "bed_temperature" gibt es dort nicht. Liefert den Schluessel fuer die aktive Platte.
+const BED_TEMP_KEYS = {
+  'Textured PEI Plate': 'textured_plate_temp',
+  'High Temp Plate': 'hot_plate_temp',
+  'Engineering Plate': 'eng_plate_temp',
+  'Cool Plate': 'cool_plate_temp',
+  'Textured Cool Plate': 'textured_cool_plate_temp',
+  'Supertack Plate': 'supertack_plate_temp',
+  'Cool Plate SuperTack': 'supertack_plate_temp'
+};
+function bedTempKey(cfg, bedType, initial) {
+  const sfx = initial ? '_initial_layer' : '';
+  const has = (k) => cfg && Object.prototype.hasOwnProperty.call(cfg, k);
+  const type = String(bedType || getVal(cfg || {}, 'curr_bed_type', '') || '');
+  const k = BED_TEMP_KEYS[type];
+  if (k && (has(k + sfx) || !has('bed_temperature' + sfx))) return k + sfx;
+  if (has('bed_temperature' + sfx)) return 'bed_temperature' + sfx; // z. B. reine .json-Einstellungen anderer Slicer
+  return (k || 'textured_plate_temp') + sfx;
+}
+
+// Was ein Ziel bewirkt, in zwei Kennzahlen von 1 (schwach) bis 5 (stark) – rein aus den effektiven Parametern.
+// p: { layerHeight, nozzle, outerSpeed, outerAccel, ironing (bool), scarf (bool),
+//      wallMm, topMm, bottomMm, infill (0..100), pattern }
+function goalRatings(p) {
+  const clamp = (v) => Math.round(Math.max(1, Math.min(5, v)) * 10) / 10;
+  const rel = p.layerHeight / Math.max(0.1, p.nozzle || 0.4); // 0,2/0,4 = 0,5
+  let surf = 5 - (rel - 0.25) * 8;                           // 0,1 mm -> 5, 0,16 -> 4,3, 0,2 -> 3, 0,24 -> 2,2, 0,28 -> 1,4
+  if (p.outerSpeed > 0) surf -= Math.max(0, Math.min(1, (p.outerSpeed - 100) / 150)); // schnelle Aussenwand: Ringing/VFA
+  if (p.outerAccel > 0 && p.outerAccel <= 3000) surf += 0.3;
+  if (p.ironing) surf += 0.3;
+  if (p.scarf) surf += 0.2;
+  const oneDir = SINGLE_DIR_INFILL.includes(String(p.pattern || '').toLowerCase()); // Linien nur in einer Richtung je Schicht
+  const str = 1 + Math.min(2, (p.wallMm || 0) / 1.1) + Math.min(1.2, (p.infill || 0) / 25 * 1.2)
+    + Math.min(0.5, Math.max(0, ((p.topMm || 0) + (p.bottomMm || 0)) / 2 - 0.6) / 0.8) - (oneDir ? 0.3 : 0);
+  return { surface: clamp(surf), strength: clamp(str) };
 }
 
 // Empfohlenes Spiel (mm pro Seite) fuer die Konstruktion/CAD je Passungsart, Material und Duese
@@ -830,7 +901,7 @@ if (typeof module !== 'undefined' && module.exports) {
     computeConvexHull, pointToSegmentDist, segmentsIntersect, pointInPolygon, hullDistance,
     ViewerGeometry2D, evaluatePlateLayout, detectMaterialCategory, computeAuditScore,
     crc32, patchZip, locateBuild, parseBuildItems, patchBuildItems, meanThickness, isFiligree, FLANK, transformNormals, flankStats, flankInputs, flankRisk, planFlankFix,
-    MATERIAL_PROPS, estimatePrint, fitClearance, shrinkPercent, transformDet,
+    MATERIAL_PROPS, estimatePrint, bedTempKey, BED_TEMP_KEYS, goalRatings, fitClearance, shrinkPercent, transformDet,
     scaledObjectCopy, maxFitScalePercent, computeScaledWalls, computeScaledShell, estimateScaleEffort,
     PURPOSES, computeVerdict, findingKey, annotateFindings, suggestPurpose, shortValue, friendlyParamName, paramRank
   };

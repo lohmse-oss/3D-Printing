@@ -53,6 +53,7 @@ zugeklappten *Experten-Bereich* bzw. hinter dem Button im Kopf.
 
 - Layout-Prüfung: Cutter-/Purge-/Aux-Lüfter-Zonen, Kollisionen, Kippgefahr, Überstand; 2D-Bin-Packing mit Convex-Hull-Nesting (Best-of-3-Sortierung, Brim-Breite und Druckkopf-Abstand 48 mm bei „Nach Objekt“ eingerechnet, Bauteile aufsteigend nach Höhe)
 - Volumenstrom-Deckel: Infill-/Wandtempo werden über V_max / (Schichthöhe × Linienbreite) begrenzt, Schichthöhe nur im Düsenfenster 25–75 %
+- Ziel-Wirkung: Zeit/Filament aus den echten Parametern (Tempo je Linienart, Volumenstrom, Beschleunigung, Bügeln) plus Kennzahlen **Oberfläche** und **Festigkeit** (1–5) – Sicherheits- und Materialgrenzen haben Vorrang vor dem Ziel
 - Mesh-Prüfung: nicht-mannigfaltige und offene Kanten (wie Slicer sie melden) mit Erklärung
 - Flanken-Check: Anteil gerundeter/geneigter Flächen (15–75°) aus der Mesh-Geometrie + Haut-Dicke (Wände, Deck-/Bodenschichten) im Verhältnis zum Infill-Linienabstand → warnt, wenn sich das Füllmuster abzeichnet („durchbrochene“ Flanken), und hebt Wände/Schichten/Infill minimal an
 - Slicer-Prüfung: Schichthöhe vs. Düse, Volumenstrom, Temperaturen je Material, Infill-Muster, Brim, Stützen u. a.
@@ -92,6 +93,8 @@ npm test                 # build-Check + Unit-Tests (nur Node)
 npm i && npx playwright install chromium
 npm run test:e2e         # baut neu und testet die Single-HTML im Browser
 ```
+
+Zusätzlich spielt der E2E-Test mit `testdata/Halter-Box.3mf` (Standardteil, 15 % Infill) alle fünf Ziele durch und prüft, dass Schnell < Alltag < Optik (Zeit), Schnell < Alltag < Festigkeit (Material), die Kennzahlen passen und alle geschriebenen Parameter in Bambu Studio existieren.
 
 Der E2E-Test kopiert die HTML **allein** in ein leeres Verzeichnis (Standalone-Beweis), lädt `testdata/TreeBowl12.3mf`
 (11 MB, 80 MB Mesh) und prüft Urteil, Zielvorschlag, Befunde/Empfehlungen, Bedienelemente, Lexikon, Footer/Release-Notes,

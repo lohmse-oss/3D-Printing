@@ -287,6 +287,52 @@ function ok(cond, name, extra) {
     await apk.close();
   }
 
+  console.log('Ziel-Wirkung (alle Einsatzziele, echte Parameter)');
+  {
+    const BOX = path.join(ROOT, 'testdata', 'Halter-Box.3mf');
+    const zp = await browser.newPage({ viewport: { width: 1400, height: 900 } });
+    zp.on('pageerror', e => errors.push(e.message));
+    await zp.goto(HTML);
+    const measure = async (file, mats) => {
+      await zp.setInputFiles('#fileInput', file);
+      await zp.waitForFunction(() => document.querySelectorAll('#findingsList > *').length > 0, null, { timeout: 120000 });
+      await zp.waitForTimeout(300);
+      const out = {};
+      for (const mat of mats) {
+        await zp.click(`#materialPills .chip[data-mat="${mat}"]`); await zp.waitForTimeout(250);
+        for (const pr of ['balanced', 'strength', 'stiffness', 'quality', 'speed']) {
+          await zp.click(`.purpose-card[data-profile="${pr}"]`); await zp.waitForTimeout(250);
+          out[mat + '/' + pr] = await zp.evaluate(() => {
+            const eff = buildEffectiveSettings(), mat = currentMaterialCode(appState.settings);
+            const eo = estimateState(appState.settings, appState.originalPlates, 'balanced', mat);
+            const en = estimateState(eff, appState.optimizedPlates, appState.selectedProfile, mat);
+            return { tO: eo.total.seconds, t: en.total.seconds, gO: eo.total.grams, g: en.total.grams, r: ratingsOf(eff), r0: ratingsOf(appState.settings),
+              unknown: appState.paramDiffs.map(d => d.key).filter(k => !(k in appState.settings)) };
+          });
+        }
+      }
+      await zp.click(`#materialPills .chip[data-mat="auto"]`);
+      return out;
+    };
+    const B = await measure(BOX, ['auto']);
+    const b = (p) => B['auto/' + p];
+    const pct = (x, y) => ((y / x - 1) * 100).toFixed(0) + ' %';
+    console.log('       Halter-Box: ' + ['speed', 'balanced', 'strength', 'stiffness', 'quality'].map(p => `${p} ${pct(b(p).tO, b(p).t)} Zeit / ${pct(b(p).gO, b(p).g)} Material / Oberfl. ${b(p).r.surface} / Fest. ${b(p).r.strength}`).join(' | '));
+    ok(b('speed').t < b('speed').tO && b('speed').g < b('speed').gO, `Schnell & sparsam: Standardteil wird schneller und leichter (${pct(b('speed').tO, b('speed').t)} Zeit, ${pct(b('speed').gO, b('speed').g)} Material)`);
+    ok(b('speed').t < b('balanced').t && b('balanced').t < b('quality').t, 'Zeit: Schnell < Alltag < Schönste Optik');
+    ok(b('speed').g < b('balanced').g && b('balanced').g < b('strength').g, 'Material: Schnell < Alltag < Hält was aus');
+    ok(['balanced', 'strength', 'stiffness', 'speed'].every(p => b('quality').r.surface > b(p).r.surface), 'Oberfläche: Schönste Optik bewertet am höchsten');
+    ok(['balanced', 'quality', 'speed'].every(p => b('strength').r.strength > b(p).r.strength), 'Festigkeit: Hält was aus bewertet höher als Alltag/Optik/Schnell');
+    ok(b('speed').r.surface <= b('balanced').r.surface && b('quality').r.surface > b('quality').r0.surface, 'Tausch sichtbar: Schnell kostet Oberfläche, Optik gewinnt sie');
+
+    const T = await measure(SAMPLE, ['auto', 'petg']);
+    const tw = (p) => T['auto/' + p];
+    ok(tw('speed').t < tw('balanced').t && tw('balanced').t < tw('quality').t, 'TreeBowl (filigran): Schnell < Alltag < Schönste Optik');
+    const unknown = [...new Set(Object.values(B).concat(Object.values(T)).flatMap(v => v.unknown))];
+    ok(unknown.length === 0, 'alle geschriebenen Parameter existieren in Bambu Studio (Projektdatei)', unknown.join(', '));
+    await zp.close();
+  }
+
   console.log('Mobil (390 px)');
   const mob = await browser.newPage({ viewport: { width: 390, height: 844 } });
   await mob.goto(HTML);

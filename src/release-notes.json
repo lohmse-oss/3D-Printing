@@ -1,5 +1,19 @@
 [
   {
+    "version": "5.8.0",
+    "date": "2026-12-08",
+    "title": "Ziele wirken wirklich – Qualität vs. Tempo sichtbar",
+    "items": [
+      "„Schnell & sparsam“ macht Standardteile jetzt tatsächlich schneller und leichter (Testteil: −16 % Zeit, −16 % Material): 4 Deck-/3 Bodenschichten, kein Bügeln, Infill-Kombination, langsam eingestellte Dateien werden auf P2S-Standardtempo angehoben; optische Flanken-Korrekturen werden hier nur noch als Hinweis gezeigt",
+      "„Schönste Optik“: zusätzlich sanfte Außenwand-Beschleunigung (3000 mm/s²) und Scarf-Naht; feinere Schichten behalten die Deck-/Bodendicke in mm",
+      "„Hält was aus“: +10 °C Düsentemperatur im Material-Fenster und stärkere Infill-Wand-Verzahnung",
+      "Druckzeit-Schätzung rechnet aus den echten Parametern (Tempo je Linienart, Volumenstrom, Beschleunigung, Bügeln, Mindest-Schichtzeit) statt mit einem pauschalen Ziel-Faktor",
+      "Neue Kennzahlen Oberfläche und Festigkeit (1–5) unter „Wofür druckst du?“ und im Varianten-Vergleich – der Tausch Qualität ↔ Zeit ist direkt ablesbar",
+      "Behoben: Bett-Temperaturen wurden in einen Schlüssel geschrieben, den Bambu Studio nicht kennt (jetzt textured_plate_temp, hot_plate_temp … je Platte); „avoid_crossing_wall“ → reduce_crossing_wall; TPU-Bügeln-Wert; SuperTack-Plattenname",
+      "Behoben: der Volumenstrom aus dem Filament-Profil der Datei wird nicht mehr pauschal gesenkt (z. B. 21 → 12 mm³/s bei PLA), sondern nur bei unrealistisch hohen Werten gedeckelt; der Volumenstrom-Deckel rechnet je Linienbreite"
+    ]
+  },
+  {
     "version": "5.7.0",
     "date": "2026-12-07",
     "title": "App-Shell, Multi-Start-Nesting & Volumenstrom-Deckel",

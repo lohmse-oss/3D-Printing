@@ -1041,6 +1041,7 @@ https://github.com/nodeca/pako/blob/main/LICENSE
     .gauge-val b { color: var(--text, #e8edf5); }
     .gauge-eff { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 8px; }
     .gauge-eff .metric-chip.good { color: var(--ok); } .gauge-eff .metric-chip.bad { color: var(--warn); }
+    .rating-dots { letter-spacing: 1px; font-size: 0.85em; color: var(--accent, currentColor); white-space: nowrap; }
     @media (max-width: 560px) { .gauge-row { grid-template-columns: 1fr 6rem; } .gauge-row .gauge-track { grid-column: 1 / -1; order: 3; } }
     .purpose-card:hover { border-color: #3b475d; }
     .purpose-card.selected { border-color: var(--accent); background: var(--accent-soft); }
@@ -1605,7 +1606,7 @@ body.has-shell {
                 </div>
               </details>
               <details class="tool" id="toolVariants">
-                <summary><b>Varianten vergleichen</b><span class="tool-sum">alle 5 Ziele nebeneinander – Zeit, Material, Qualität</span></summary>
+                <summary><b>Varianten vergleichen</b><span class="tool-sum">alle 5 Ziele nebeneinander – Zeit, Material, Oberfläche, Festigkeit</span></summary>
                 <div class="tool-body" id="variantsBody"></div>
               </details>
               <details class="tool" id="toolFit">
@@ -1686,7 +1687,7 @@ body.has-shell {
                     <option value="auto" selected="selected">Automatisch (aus Datei)</option>
                     <option value="Textured PEI Plate">Textured PEI Plate</option>
                     <option value="High Temp Plate">Smooth PEI / High Temp Plate</option>
-                    <option value="Cool Plate SuperTack">Cool Plate SuperTack</option>
+                    <option value="Supertack Plate">Cool Plate SuperTack</option>
                   </select>
                 </div>
                 <div class="field-group">
@@ -1825,7 +1826,7 @@ body.has-shell {
   </div>
 
   <script>
-const P2S_BUILD = {"version":"5.7.0","date":"2026-12-07","notes":[{"version":"5.7.0","date":"2026-12-07","title":"App-Shell, Multi-Start-Nesting & Volumenstrom-Deckel","items":["Neue App-Shell mit linker Menübar (Arbeitsschritte + Live-Badges + dauerhafter Export) und rechts fixierter Live-Druckplatte (Tipp: Taste V wechselt Vorher/Nachher)","2D-Bin-Packing runderneuert: berücksichtigt Brim-Breite (2× Brim + 1,5 mm) und sequenziellen Druckkopf-Abstand (48 mm) bereits beim Platzieren, nutzt echtes Convex-Hull-Nesting ohne Überlappungs-Fallback, vergleicht 3 Sortier-Heuristiken (Best-of-3) und zentriert Bauteilgruppen in der Bettmitte","Sequenzieller Druck („Nach Objekt“) sortiert Bauteile jetzt nach aufsteigender Höhe Z, um Kollisionen der X-Achse zu vermeiden","Parameter-Optimierer: begrenzt Infill- und Wandgeschwindigkeiten automatisch über das Volumenstrom-Limit (V_max / (Schichthöhe × Linienbreite)), setzt harte Düsen-Schranken (25–75 % Düsendurchmesser), ergänzt Stütz-Z-Abstand und Schichtzeit-Schutz für schlanke Bauteile"]},{"version":"5.6.1","date":"2026-12-03","title":"Ziel-Wirkung sichtbar","items":["Neu unter „Wofür druckst du?“: Regler-Ansicht „So verändert dein Ziel die Einstellungen“ – Schichthöhe, Wände, Infill, Deckschichten und Außenwand-Tempo als Original → Vorschlag, dazu Änderung von Druckzeit und Filament","„Das würde ich ändern“ zeigt jetzt zuerst die vom Ziel bestimmten Werte (Wände, Infill, Schichthöhe, Tempo) statt immer denselben Temperatur-/Kühlwerten – ein Zielwechsel ist damit direkt in der Liste sichtbar"]},{"version":"5.6.0","date":"2026-12-03","title":"Flanken-Check","items":["Neuer Befund „Flanken können durchbrochen wirken“: erkennt gerundete/geneigte Flächen (15–75°), auf denen nur eine dünne Haut über grobem Infill liegt – das Füllmuster zeichnet sich ab und die Flanken sehen löchrig aus (z. B. 2 Wände + 15 % Grid + 5/3 Deck-/Bodenschichten)","Optimierer behebt es mit der kleinsten nötigen Änderung: mehr Wände, Deck-/Bodenschichten und – falls nötig – engeres Infill (im Ziel „Schnell & sparsam“ bleibt die Infill-Dichte unangetastet)","Mesh-Scan wertet jetzt die Flächenrichtungen aus (Neigung gegen die Horizontale, inkl. Drehung des Bauteils im Projekt)","Problem-Doktor: neues Symptom „Flanken wirken durchbrochen (Infill scheint durch)“"]},{"version":"5.5.1","date":"2026-12-01","title":"Mesh-Prüfung","items":["Neue Mesh-Prüfung: meldet nicht-mannigfaltige und offene Kanten des 3D-Modells und erklärt, dass sie aus dem Modell stammen (Mesh bleibt beim Speichern unverändert)"]},{"version":"5.5.0","date":"2026-12-01","title":"Ladeanzeige, schnelles Speichern & Filigran-Schutz","items":["Ladeanzeige mit Arbeitsschritt und laufenden Sekunden – man sieht jetzt, dass die App arbeitet","Speichern in Millisekunden: Änderungen werden direkt ins Projekt geschrieben, ohne das Mesh neu zu komprimieren (vorher Minuten auf dem Handy, Datei jetzt so klein wie das Original)","Sichtbare Erfolgs- bzw. Fehlermeldung nach dem Speichern, auch in der Android-App","Laden großer Dateien mit Mesh im Hauptmodell ca. 6× schneller (9 s → 1,5 s) und deutlich weniger Speicher","Filigrane Strukturen (dünn + hoch, z. B. Spiralen, Bäume) werden erkannt: sanftere Beschleunigung, langsamere Außenwand, mehr Wände, volle PLA-Kühlung, größerer Z-Hub, längere Schichtzeit","Problem-Doktor: neues Symptom „Teil bricht ab / Filamentknäuel“","Einzelne Bauteile werden auf der Platte zentriert"]},{"version":"5.4.1","date":"2026-12-01","title":"Fix: Android-App startet","items":["Behoben: Die Android-App zeigte „Webseite nicht verfügbar (ERR_INVALID_RESPONSE)“, weil die eingebettete Seite unter dem falschen Pfad ausgeliefert wurde"]},{"version":"5.4.0","date":"2026-12-01","title":"Android-App","items":["Als Android-App (APK, ab Android 10) installierbar – dieselbe Oberfläche, komplett offline, ohne Internet-Berechtigung","Dateien über die Android-Dateiauswahl laden; Ergebnisse landen im Ordner „Downloads/P2S-Druck-Coach“","Zurück-Taste schließt Lexikon und Dialoge, bevor die App beendet wird"]},{"version":"5.3.0","date":"2026-12-01","title":"Problem-Doktor","items":["Neues Werkzeug „Problem-Doktor“: Symptom wählen (Fäden, Warping, Elefantenfuß, Überhänge, Z-Naht, Schichttrennung, Ringing, Lücken in Deckflächen, raue Oberfläche, Haftung, Brücken, Unterextrusion)","Der Coach übersetzt jedes Symptom in passende, materialabhängige Einstellungs-Korrekturen und nennt Ursache und Praxistipps (z. B. Filament trocknen, Platte reinigen)","Funktioniert zusammen mit Ziel, Größe, Passung und Varianten-Vergleich"]},{"version":"5.2.0","date":"2026-12-01","title":"Kosten, Varianten & Passung","items":["Kosten & Material: Filament (g/m), Kosten und Druckzeit vorher/nachher aus dem echten Mesh-Volumen, kalibriert auf Slicer-Werte der Datei, wenn vorhanden; Spulenpreis und Restmenge mit „reicht die Spule?“","Varianten vergleichen: alle fünf Einsatzziele nebeneinander mit Zeit, Filament, Kosten und Qualitäts-Score – per Klick übernehmen","Passung & Toleranz: Steck-/Deckelpassung, Gewinde, Presspassung – empfohlenes CAD-Spiel je Material und Düse, Ausgleich für Bohrungen, Elefantenfuß und Außenwand, optionaler Schwindungsausgleich per Skalierung","Skalierung jetzt auf 0,1 % genau","Mesh-Auswertung liefert zusätzlich Volumen und Oberfläche (weiterhin im Web Worker)"]},{"version":"5.1.0","date":"2026-12-01","title":"Skalieren mit Neuberechnung","items":["Größe anpassen (10–500 %, Schnellwahl, „Aufs Bett einpassen“): Bauteile werden um ihre Mitte skaliert, die Z-Unterkante bleibt auf dem Bett","Wandlinien, Deck-/Bodenschichten, Schichthöhe und Infill werden passend zur neuen Größe berechnet (Wandstärke wächst nur ~s^0,6, nie mehr als 25 % der kleinsten Kante)","Hinweise zu Aufwand (Zeit/Material), zu kleinen Details und zu Bauteilen, die nicht mehr aufs P2S-Bett passen","Neue Probleme durch die Größenänderung werden als „neu durch Größe“ markiert","Fix: Kleine Bauteile wurden vom Layout teils in die Filament-Cutter-Zone gesetzt"]},{"version":"5.0.0","date":"2026-12-01","title":"P2S Druck-Coach","items":["Neuer Name und neue, ruhige Oberfläche: ein Urteil, ein Ziel auswählen, fertig","Fünf Einsatzziele für die Heimanwendung statt Parameter-Tabellen (Alltag & Deko, Hält was aus, Passgenau, Schönste Optik, Schnell & sparsam)","Smarter Zielvorschlag aus Dateiname und Bauteilnamen","Befunde mit Vorher/Nachher-Bewertung: der Coach zeigt, was die Optimierung behebt und was offen bleibt","Empfehlungen in Klartext, nach Wichtigkeit sortiert, einzeln an- und abschaltbar","Alle Detail-Einstellungen, die vollständige Parametertabelle und das Parameter-Lexikon liegen im Experten-Bereich","Eigenständige Einzeldatei mit Versions- und Release-Info in der Fußleiste"]},{"version":"4.2.0","date":"2026-12-01","title":"Modularer Aufbau & schnelleres Laden","items":["Mesh-Auswertung im Web Worker: Laden einer 80-MB-Datei von 9 s auf unter 1 s","Exakte Bounding-Box aus allen Vertices statt Stichprobe","Quellcode in Module aufgeteilt, Single-File-Build, Unit- und E2E-Tests"]},{"version":"4.0.0","date":"2026-12-01","title":"Setup-Checker v4","items":["Audit mit Score, Optimierungs-Modus mit Zielprofilen, 2D-Bin-Packing und Parameter-Guide mit 50 Einträgen"]}]};
+const P2S_BUILD = {"version":"5.8.0","date":"2026-12-08","notes":[{"version":"5.8.0","date":"2026-12-08","title":"Ziele wirken wirklich – Qualität vs. Tempo sichtbar","items":["„Schnell & sparsam“ macht Standardteile jetzt tatsächlich schneller und leichter (Testteil: −16 % Zeit, −16 % Material): 4 Deck-/3 Bodenschichten, kein Bügeln, Infill-Kombination, langsam eingestellte Dateien werden auf P2S-Standardtempo angehoben; optische Flanken-Korrekturen werden hier nur noch als Hinweis gezeigt","„Schönste Optik“: zusätzlich sanfte Außenwand-Beschleunigung (3000 mm/s²) und Scarf-Naht; feinere Schichten behalten die Deck-/Bodendicke in mm","„Hält was aus“: +10 °C Düsentemperatur im Material-Fenster und stärkere Infill-Wand-Verzahnung","Druckzeit-Schätzung rechnet aus den echten Parametern (Tempo je Linienart, Volumenstrom, Beschleunigung, Bügeln, Mindest-Schichtzeit) statt mit einem pauschalen Ziel-Faktor","Neue Kennzahlen Oberfläche und Festigkeit (1–5) unter „Wofür druckst du?“ und im Varianten-Vergleich – der Tausch Qualität ↔ Zeit ist direkt ablesbar","Behoben: Bett-Temperaturen wurden in einen Schlüssel geschrieben, den Bambu Studio nicht kennt (jetzt textured_plate_temp, hot_plate_temp … je Platte); „avoid_crossing_wall“ → reduce_crossing_wall; TPU-Bügeln-Wert; SuperTack-Plattenname","Behoben: der Volumenstrom aus dem Filament-Profil der Datei wird nicht mehr pauschal gesenkt (z. B. 21 → 12 mm³/s bei PLA), sondern nur bei unrealistisch hohen Werten gedeckelt; der Volumenstrom-Deckel rechnet je Linienbreite"]},{"version":"5.7.0","date":"2026-12-07","title":"App-Shell, Multi-Start-Nesting & Volumenstrom-Deckel","items":["Neue App-Shell mit linker Menübar (Arbeitsschritte + Live-Badges + dauerhafter Export) und rechts fixierter Live-Druckplatte (Tipp: Taste V wechselt Vorher/Nachher)","2D-Bin-Packing runderneuert: berücksichtigt Brim-Breite (2× Brim + 1,5 mm) und sequenziellen Druckkopf-Abstand (48 mm) bereits beim Platzieren, nutzt echtes Convex-Hull-Nesting ohne Überlappungs-Fallback, vergleicht 3 Sortier-Heuristiken (Best-of-3) und zentriert Bauteilgruppen in der Bettmitte","Sequenzieller Druck („Nach Objekt“) sortiert Bauteile jetzt nach aufsteigender Höhe Z, um Kollisionen der X-Achse zu vermeiden","Parameter-Optimierer: begrenzt Infill- und Wandgeschwindigkeiten automatisch über das Volumenstrom-Limit (V_max / (Schichthöhe × Linienbreite)), setzt harte Düsen-Schranken (25–75 % Düsendurchmesser), ergänzt Stütz-Z-Abstand und Schichtzeit-Schutz für schlanke Bauteile"]},{"version":"5.6.1","date":"2026-12-03","title":"Ziel-Wirkung sichtbar","items":["Neu unter „Wofür druckst du?“: Regler-Ansicht „So verändert dein Ziel die Einstellungen“ – Schichthöhe, Wände, Infill, Deckschichten und Außenwand-Tempo als Original → Vorschlag, dazu Änderung von Druckzeit und Filament","„Das würde ich ändern“ zeigt jetzt zuerst die vom Ziel bestimmten Werte (Wände, Infill, Schichthöhe, Tempo) statt immer denselben Temperatur-/Kühlwerten – ein Zielwechsel ist damit direkt in der Liste sichtbar"]},{"version":"5.6.0","date":"2026-12-03","title":"Flanken-Check","items":["Neuer Befund „Flanken können durchbrochen wirken“: erkennt gerundete/geneigte Flächen (15–75°), auf denen nur eine dünne Haut über grobem Infill liegt – das Füllmuster zeichnet sich ab und die Flanken sehen löchrig aus (z. B. 2 Wände + 15 % Grid + 5/3 Deck-/Bodenschichten)","Optimierer behebt es mit der kleinsten nötigen Änderung: mehr Wände, Deck-/Bodenschichten und – falls nötig – engeres Infill (im Ziel „Schnell & sparsam“ bleibt die Infill-Dichte unangetastet)","Mesh-Scan wertet jetzt die Flächenrichtungen aus (Neigung gegen die Horizontale, inkl. Drehung des Bauteils im Projekt)","Problem-Doktor: neues Symptom „Flanken wirken durchbrochen (Infill scheint durch)“"]},{"version":"5.5.1","date":"2026-12-01","title":"Mesh-Prüfung","items":["Neue Mesh-Prüfung: meldet nicht-mannigfaltige und offene Kanten des 3D-Modells und erklärt, dass sie aus dem Modell stammen (Mesh bleibt beim Speichern unverändert)"]},{"version":"5.5.0","date":"2026-12-01","title":"Ladeanzeige, schnelles Speichern & Filigran-Schutz","items":["Ladeanzeige mit Arbeitsschritt und laufenden Sekunden – man sieht jetzt, dass die App arbeitet","Speichern in Millisekunden: Änderungen werden direkt ins Projekt geschrieben, ohne das Mesh neu zu komprimieren (vorher Minuten auf dem Handy, Datei jetzt so klein wie das Original)","Sichtbare Erfolgs- bzw. Fehlermeldung nach dem Speichern, auch in der Android-App","Laden großer Dateien mit Mesh im Hauptmodell ca. 6× schneller (9 s → 1,5 s) und deutlich weniger Speicher","Filigrane Strukturen (dünn + hoch, z. B. Spiralen, Bäume) werden erkannt: sanftere Beschleunigung, langsamere Außenwand, mehr Wände, volle PLA-Kühlung, größerer Z-Hub, längere Schichtzeit","Problem-Doktor: neues Symptom „Teil bricht ab / Filamentknäuel“","Einzelne Bauteile werden auf der Platte zentriert"]},{"version":"5.4.1","date":"2026-12-01","title":"Fix: Android-App startet","items":["Behoben: Die Android-App zeigte „Webseite nicht verfügbar (ERR_INVALID_RESPONSE)“, weil die eingebettete Seite unter dem falschen Pfad ausgeliefert wurde"]},{"version":"5.4.0","date":"2026-12-01","title":"Android-App","items":["Als Android-App (APK, ab Android 10) installierbar – dieselbe Oberfläche, komplett offline, ohne Internet-Berechtigung","Dateien über die Android-Dateiauswahl laden; Ergebnisse landen im Ordner „Downloads/P2S-Druck-Coach“","Zurück-Taste schließt Lexikon und Dialoge, bevor die App beendet wird"]},{"version":"5.3.0","date":"2026-12-01","title":"Problem-Doktor","items":["Neues Werkzeug „Problem-Doktor“: Symptom wählen (Fäden, Warping, Elefantenfuß, Überhänge, Z-Naht, Schichttrennung, Ringing, Lücken in Deckflächen, raue Oberfläche, Haftung, Brücken, Unterextrusion)","Der Coach übersetzt jedes Symptom in passende, materialabhängige Einstellungs-Korrekturen und nennt Ursache und Praxistipps (z. B. Filament trocknen, Platte reinigen)","Funktioniert zusammen mit Ziel, Größe, Passung und Varianten-Vergleich"]},{"version":"5.2.0","date":"2026-12-01","title":"Kosten, Varianten & Passung","items":["Kosten & Material: Filament (g/m), Kosten und Druckzeit vorher/nachher aus dem echten Mesh-Volumen, kalibriert auf Slicer-Werte der Datei, wenn vorhanden; Spulenpreis und Restmenge mit „reicht die Spule?“","Varianten vergleichen: alle fünf Einsatzziele nebeneinander mit Zeit, Filament, Kosten und Qualitäts-Score – per Klick übernehmen","Passung & Toleranz: Steck-/Deckelpassung, Gewinde, Presspassung – empfohlenes CAD-Spiel je Material und Düse, Ausgleich für Bohrungen, Elefantenfuß und Außenwand, optionaler Schwindungsausgleich per Skalierung","Skalierung jetzt auf 0,1 % genau","Mesh-Auswertung liefert zusätzlich Volumen und Oberfläche (weiterhin im Web Worker)"]},{"version":"5.1.0","date":"2026-12-01","title":"Skalieren mit Neuberechnung","items":["Größe anpassen (10–500 %, Schnellwahl, „Aufs Bett einpassen“): Bauteile werden um ihre Mitte skaliert, die Z-Unterkante bleibt auf dem Bett","Wandlinien, Deck-/Bodenschichten, Schichthöhe und Infill werden passend zur neuen Größe berechnet (Wandstärke wächst nur ~s^0,6, nie mehr als 25 % der kleinsten Kante)","Hinweise zu Aufwand (Zeit/Material), zu kleinen Details und zu Bauteilen, die nicht mehr aufs P2S-Bett passen","Neue Probleme durch die Größenänderung werden als „neu durch Größe“ markiert","Fix: Kleine Bauteile wurden vom Layout teils in die Filament-Cutter-Zone gesetzt"]},{"version":"5.0.0","date":"2026-12-01","title":"P2S Druck-Coach","items":["Neuer Name und neue, ruhige Oberfläche: ein Urteil, ein Ziel auswählen, fertig","Fünf Einsatzziele für die Heimanwendung statt Parameter-Tabellen (Alltag & Deko, Hält was aus, Passgenau, Schönste Optik, Schnell & sparsam)","Smarter Zielvorschlag aus Dateiname und Bauteilnamen","Befunde mit Vorher/Nachher-Bewertung: der Coach zeigt, was die Optimierung behebt und was offen bleibt","Empfehlungen in Klartext, nach Wichtigkeit sortiert, einzeln an- und abschaltbar","Alle Detail-Einstellungen, die vollständige Parametertabelle und das Parameter-Lexikon liegen im Experten-Bereich","Eigenständige Einzeldatei mit Versions- und Release-Info in der Fußleiste"]},{"version":"4.2.0","date":"2026-12-01","title":"Modularer Aufbau & schnelleres Laden","items":["Mesh-Auswertung im Web Worker: Laden einer 80-MB-Datei von 9 s auf unter 1 s","Exakte Bounding-Box aus allen Vertices statt Stichprobe","Quellcode in Module aufgeteilt, Single-File-Build, Unit- und E2E-Tests"]},{"version":"4.0.0","date":"2026-12-01","title":"Setup-Checker v4","items":["Audit mit Score, Optimierungs-Modus mit Zielprofilen, 2D-Bin-Packing und Parameter-Guide mit 50 Einträgen"]}]};
   </script>
   <script>
 /*
@@ -2324,22 +2325,93 @@ const FILAMENT_AREA_MM2 = Math.PI * 1.75 * 1.75 / 4; // 1,75-mm-Filament
 
 // Grobe Verbrauchs-/Zeitschaetzung aus Mesh-Volumen und Slicer-Parametern.
 // p: { volume, area (mm³/mm²), height (mm), wallLoops, lineWidth, topLayers, bottomLayers, layerHeight,
-//      infillDensity (0..1), materialCode, speedFactor }
+//      infillDensity (0..1), materialCode, speedFactor,
+//      speeds?: { outer, inner, infill, top, solid } (mm/s aus der Datei), mvs? (mm³/s aus der Datei),
+//      lineWidths?: { outer, inner, infill, top, solid }, accel?: { outer, def } (mm/s²),
+//      topThickness?, bottomThickness? (mm), ironing?: { speed, spacing } }
+// Mit `speeds` rechnet die Zeit je Linienart aus dem echten Tempo, gedeckelt durch den Volumenstrom
+// (v_eff = min(v, MVS / (Schichthoehe × Linienbreite))) – Schnell/Optik-Ziele wirken so ueber ihre Parameter,
+// nicht ueber einen pauschalen Faktor.
 function estimatePrint(p) {
   const props = MATERIAL_PROPS[p.materialCode] || MATERIAL_PROPS.pla;
-  const mvs = (MATERIAL_THERMAL[p.materialCode] || MATERIAL_THERMAL.pla).mvs;
-  const wallT = p.wallLoops * p.lineWidth;
-  const tbT = ((p.topLayers + p.bottomLayers) / 2) * p.layerHeight;
-  const shell = Math.min(p.volume, p.area * 0.65 * wallT + p.area * 0.35 * tbT);
-  const infill = Math.max(0, p.volume - shell) * Math.max(0, Math.min(1, p.infillDensity));
-  const mm3 = shell + infill;
-  const seconds = mm3 / (0.5 * mvs * (p.speedFactor || 1)) + (p.height / p.layerHeight) * 2.5;
-  return {
-    mm3,
-    grams: (mm3 / 1000) * props.density,
-    meters: mm3 / FILAMENT_AREA_MM2 / 1000,
-    seconds
+  const mvsMat = (MATERIAL_THERMAL[p.materialCode] || MATERIAL_THERMAL.pla).mvs;
+  const lh = p.layerHeight;
+  if (!p.speeds) {
+    const wallT = p.wallLoops * p.lineWidth;
+    const tbT = ((p.topLayers + p.bottomLayers) / 2) * lh;
+    const shell = Math.min(p.volume, p.area * 0.65 * wallT + p.area * 0.35 * tbT);
+    const infill = Math.max(0, p.volume - shell) * Math.max(0, Math.min(1, p.infillDensity));
+    const mm3 = shell + infill;
+    const seconds = mm3 / (0.5 * mvsMat * (p.speedFactor || 1)) + (p.height / lh) * 2.5;
+    return { mm3, grams: (mm3 / 1000) * props.density, meters: mm3 / FILAMENT_AREA_MM2 / 1000, seconds };
+  }
+  const lw = Object.assign({ outer: p.lineWidth, inner: p.lineWidth, infill: p.lineWidth, top: p.lineWidth, solid: p.lineWidth }, p.lineWidths || {});
+  const side = p.area * 0.65, hor = p.area * 0.175; // Flanken/Seiten vs. obere bzw. untere Flaechen
+  const topT = Math.max(p.topLayers * lh, p.topThickness || 0);
+  const botT = Math.max(p.bottomLayers * lh, p.bottomThickness || 0);
+  const vol = {
+    outer: side * lw.outer,
+    inner: side * Math.max(0, p.wallLoops - 1) * lw.inner,
+    top: hor * topT,
+    solid: hor * botT
   };
+  let shell = vol.outer + vol.inner + vol.top + vol.solid;
+  if (shell > p.volume) { const k = p.volume / shell; for (const f in vol) vol[f] *= k; shell = p.volume; }
+  vol.infill = Math.max(0, p.volume - shell) * Math.max(0, Math.min(1, p.infillDensity));
+  const mvs = p.mvs > 0 ? p.mvs : mvsMat;
+  // Beschleunigung: kurze Segmente (~15 mm) erreichen bei a das Tempo sqrt(a*L) nicht – grob beruecksichtigt
+  const acc = p.accel || {};
+  const accCap = (a) => (a > 0 ? Math.sqrt(a * 15) : Infinity);
+  const capFor = { outer: accCap(acc.outer || acc.def), inner: accCap(acc.def), infill: accCap(acc.def), top: accCap(acc.top || acc.def), solid: accCap(acc.def) };
+  let seconds = 0;
+  const eff = {};
+  for (const f of Object.keys(vol)) {
+    const v = p.speeds[f] > 0 ? p.speeds[f] : 150;
+    eff[f] = Math.min(v, mvs / (lh * lw[f]), capFor[f]);
+    seconds += vol[f] / (eff[f] * lh * lw[f]);
+  }
+  if (p.ironing) seconds += hor / (Math.max(0.05, p.ironing.spacing || 0.15) * Math.max(5, p.ironing.speed || 30));
+  seconds += (p.height / lh) * 2.5;
+  const mm3 = vol.outer + vol.inner + vol.top + vol.solid + vol.infill;
+  return { mm3, grams: (mm3 / 1000) * props.density, meters: mm3 / FILAMENT_AREA_MM2 / 1000, seconds, effSpeeds: eff };
+}
+
+// Bett-Temperatur: Bambu Studio speichert sie je Plattentyp (textured_plate_temp, hot_plate_temp, …),
+// einen Schluessel "bed_temperature" gibt es dort nicht. Liefert den Schluessel fuer die aktive Platte.
+const BED_TEMP_KEYS = {
+  'Textured PEI Plate': 'textured_plate_temp',
+  'High Temp Plate': 'hot_plate_temp',
+  'Engineering Plate': 'eng_plate_temp',
+  'Cool Plate': 'cool_plate_temp',
+  'Textured Cool Plate': 'textured_cool_plate_temp',
+  'Supertack Plate': 'supertack_plate_temp',
+  'Cool Plate SuperTack': 'supertack_plate_temp'
+};
+function bedTempKey(cfg, bedType, initial) {
+  const sfx = initial ? '_initial_layer' : '';
+  const has = (k) => cfg && Object.prototype.hasOwnProperty.call(cfg, k);
+  const type = String(bedType || getVal(cfg || {}, 'curr_bed_type', '') || '');
+  const k = BED_TEMP_KEYS[type];
+  if (k && (has(k + sfx) || !has('bed_temperature' + sfx))) return k + sfx;
+  if (has('bed_temperature' + sfx)) return 'bed_temperature' + sfx; // z. B. reine .json-Einstellungen anderer Slicer
+  return (k || 'textured_plate_temp') + sfx;
+}
+
+// Was ein Ziel bewirkt, in zwei Kennzahlen von 1 (schwach) bis 5 (stark) – rein aus den effektiven Parametern.
+// p: { layerHeight, nozzle, outerSpeed, outerAccel, ironing (bool), scarf (bool),
+//      wallMm, topMm, bottomMm, infill (0..100), pattern }
+function goalRatings(p) {
+  const clamp = (v) => Math.round(Math.max(1, Math.min(5, v)) * 10) / 10;
+  const rel = p.layerHeight / Math.max(0.1, p.nozzle || 0.4); // 0,2/0,4 = 0,5
+  let surf = 5 - (rel - 0.25) * 8;                           // 0,1 mm -> 5, 0,16 -> 4,3, 0,2 -> 3, 0,24 -> 2,2, 0,28 -> 1,4
+  if (p.outerSpeed > 0) surf -= Math.max(0, Math.min(1, (p.outerSpeed - 100) / 150)); // schnelle Aussenwand: Ringing/VFA
+  if (p.outerAccel > 0 && p.outerAccel <= 3000) surf += 0.3;
+  if (p.ironing) surf += 0.3;
+  if (p.scarf) surf += 0.2;
+  const oneDir = SINGLE_DIR_INFILL.includes(String(p.pattern || '').toLowerCase()); // Linien nur in einer Richtung je Schicht
+  const str = 1 + Math.min(2, (p.wallMm || 0) / 1.1) + Math.min(1.2, (p.infill || 0) / 25 * 1.2)
+    + Math.min(0.5, Math.max(0, ((p.topMm || 0) + (p.bottomMm || 0)) / 2 - 0.6) / 0.8) - (oneDir ? 0.3 : 0);
+  return { surface: clamp(surf), strength: clamp(str) };
 }
 
 // Empfohlenes Spiel (mm pro Seite) fuer die Konstruktion/CAD je Passungsart, Material und Duese
@@ -2660,7 +2732,7 @@ if (typeof module !== 'undefined' && module.exports) {
     computeConvexHull, pointToSegmentDist, segmentsIntersect, pointInPolygon, hullDistance,
     ViewerGeometry2D, evaluatePlateLayout, detectMaterialCategory, computeAuditScore,
     crc32, patchZip, locateBuild, parseBuildItems, patchBuildItems, meanThickness, isFiligree, FLANK, transformNormals, flankStats, flankInputs, flankRisk, planFlankFix,
-    MATERIAL_PROPS, estimatePrint, fitClearance, shrinkPercent, transformDet,
+    MATERIAL_PROPS, estimatePrint, bedTempKey, BED_TEMP_KEYS, goalRatings, fitClearance, shrinkPercent, transformDet,
     scaledObjectCopy, maxFitScalePercent, computeScaledWalls, computeScaledShell, estimateScaleEffort,
     PURPOSES, computeVerdict, findingKey, annotateFindings, suggestPurpose, shortValue, friendlyParamName, paramRank
   };
@@ -3685,6 +3757,12 @@ function resolveKbEntry(kbKey) {
     nozzle_temperature_initial_layer: 'nozzle_temperature',
     bed_temperature: 'bed_temperature',
     bed_temperature_initial_layer: 'bed_temperature',
+    textured_plate_temp: 'bed_temperature', textured_plate_temp_initial_layer: 'bed_temperature',
+    hot_plate_temp: 'bed_temperature', hot_plate_temp_initial_layer: 'bed_temperature',
+    eng_plate_temp: 'bed_temperature', eng_plate_temp_initial_layer: 'bed_temperature',
+    cool_plate_temp: 'bed_temperature', cool_plate_temp_initial_layer: 'bed_temperature',
+    supertack_plate_temp: 'bed_temperature', supertack_plate_temp_initial_layer: 'bed_temperature',
+    reduce_crossing_wall: 'avoid_crossing_wall',
     chamber_temperature: 'chamber_enclosure',
     scarf_joint_speed: 'scarf_seam',
     scarf_seam: 'scarf_seam',
@@ -4469,9 +4547,22 @@ function runOptimization(dry) {
     return strVal;
   };
 
-  const applyRule = (key, targetVal, reason, mode = 'set') => {
+  // Bambu Studio kennt "bed_temperature" und "avoid_crossing_wall" nicht – Regeln schreiben in die echten Schluessel
+  const bedTypeEff = plateChoice !== 'auto' ? plateChoice : null;
+  const KEY_ALIAS = {
+    bed_temperature: bedTempKey(orig, bedTypeEff, false),
+    bed_temperature_initial_layer: bedTempKey(orig, bedTypeEff, true),
+    avoid_crossing_wall: 'reduce_crossing_wall'
+  };
+  const realKey = (k) => KEY_ALIAS[k] || k;
+  // Obergrenzen aus Material-, Sicherheits- und Physik-Regeln: ein Ziel darf sie beim Anheben nie ueberschreiten
+  const caps = {};
+
+  const applyRule = (key0, targetVal, reason, mode = 'set') => {
+    const key = realKey(key0);
     const curNum = toNum(plan[key] ? plan[key].scalar : getScalarOrig(key, targetVal), NaN);
     const tgtNum = toNum(targetVal, NaN);
+    if (mode === 'max' && !isNaN(tgtNum)) caps[key] = Math.min(caps[key] === undefined ? Infinity : caps[key], tgtNum);
 
     let finalVal = targetVal;
     if (mode === 'min' && !isNaN(curNum) && !isNaN(tgtNum)) {
@@ -4522,15 +4613,28 @@ function runOptimization(dry) {
     applyRule('layer_height', '0.16', 'Feinere Schichthöhe reduziert Treppenstufen sichtbar.', 'max');
     applyRule('wall_loops', '3', 'Verhindert Durchscheinen des Infills auf Außenflächen.', 'min');
     applyRule('outer_wall_speed', '90', 'Minimiert Ringing und Vertical Fine Artifacts (VFA) auf dem P2S.', 'max');
+    applyRule('outer_wall_acceleration', '3000', 'Sanfte Außenwand-Beschleunigung: weniger Ringing/Ghosting an Kanten.', 'max');
     applyRule('top_surface_speed', '100', 'Gleichmäßiger Glanz und glatte Deckflächen.', 'max');
     applyRule('top_surface_pattern', 'monotonicline', 'Einheitliche Extrusionsrichtung ohne Streifenbildung.');
     applyRule('ironing_type', 'top', 'Glättet oberste Deckflächen mit heißer Düse.');
     applyRule('seam_position', 'aligned', 'Versteckt die Z-Naht an Bauteilkanten.');
+    if (String(getScalarOrig('seam_slope_type', '')) === 'none') {
+      applyRule('seam_slope_type', 'external', 'Scarf-Naht: Anfang und Ende der Außenwand überlappen schräg – die Z-Naht ist kaum noch sichtbar.');
+    }
   } else if (profile === 'speed') {
-    applyRule('layer_height', '0.24', 'Schnelles Prototyping (~20–30 % Zeitersparnis).', 'min');
+    applyRule('layer_height', '0.24', 'Dickere Schichten: rund 20 % weniger Schichten und damit weniger Zeit.', 'min');
     applyRule('wall_loops', '2', 'Ausreichend für Passform- und Konzept-Prototypen.', 'max');
     applyRule('sparse_infill_density', '10%', 'Spart Material und Druckzeit.', 'max');
     applyRule('sparse_infill_pattern', 'crosshatch', 'Schnelles, kreuzungsfreies Füllmuster.');
+    applyRule('top_shell_layers', '4', 'Schnell: 4 Deckschichten genügen bei dickeren Schichten für eine geschlossene Oberseite.', 'max');
+    applyRule('top_shell_thickness', '0.8', 'Schnell: Mindest-Deckschichtdicke 0,8 mm statt mehr Schichten.', 'max');
+    applyRule('bottom_shell_layers', '3', 'Schnell: 3 Bodenschichten.', 'max');
+    if (String(getScalarOrig('ironing_type', 'no ironing')) !== 'no ironing') {
+      applyRule('ironing_type', 'no ironing', 'Schnell: Bügeln kostet viel Zeit und ist bei Prototypen unnötig.');
+    }
+    if (getScalarOrig('infill_combination', undefined) !== undefined) {
+      applyRule('infill_combination', '1', 'Schnell: Infill wird nur jede zweite Schicht (doppelt hoch) gedruckt – Wände und Oberflächen bleiben unverändert.');
+    }
   }
 
   // Kreuzende Füllmuster rattern bei CoreXY-Speed – profilunabhängig entschärfen
@@ -4553,6 +4657,20 @@ function runOptimization(dry) {
 
   let forceAuxFanProtection = false;
 
+  // Volumenstrom: der Wert stammt aus dem Filament-Profil der Datei (von Bambu je Filament kalibriert) und wird nur
+  // gesetzt, wenn er fehlt oder das Material gewechselt wurde – sonst nur gedeckelt, wenn er unrealistisch hoch ist.
+  const MVS_CEIL = { pla: 24, pla_cf: 16, petg: 18, petg_cf: 12, abs_asa: 24, tpu: 3.6, pa_cf: 10, pc: 16 };
+  const fileMatCode = detectMaterialCategory(orig).code;
+  const limitMvs = (generic, label) => {
+    const cur = toNum(getScalarOrig('filament_max_volumetric_speed', NaN), NaN);
+    if (isNaN(cur) || cur <= 0 || matChoice !== fileMatCode) {
+      applyRule('filament_max_volumetric_speed', String(generic), `${label}: Volumenstrom-Limit ${generic} mm³/s (Richtwert für das Material).`);
+    } else {
+      const ceil = MVS_CEIL[matChoice] || generic;
+      applyRule('filament_max_volumetric_speed', String(ceil), `${label}: ${cur} mm³/s liegt über dem sicheren Maximum – auf ${ceil} mm³/s gedeckelt gegen Unterextrusion.`, 'max');
+    }
+  };
+
   if (matChoice === 'pla') {
     applyRule('fan_max_speed', '100', 'PLA benötigt maximale Bauteilkühlung für saubere Überhänge & Kanten.', 'min');
     applyRule('fan_min_speed', '80', 'Hohe Dauerkühlung für scharfe Details.', 'min');
@@ -4564,7 +4682,7 @@ function runOptimization(dry) {
     applyRule('bed_temperature', '60', 'PLA: Bett 60 °C.');
     applyRule('bed_temperature_initial_layer', '65', 'PLA: erste Schicht Bett 65 °C.');
     applyRule('initial_layer_speed', '40', 'Solide erste Schicht.');
-    applyRule('filament_max_volumetric_speed', '12', 'Volumenstrom-Limit 12 mm³/s (PLA am P2S-Hotend).');
+    limitMvs(12, 'PLA');
   } else if (matChoice === 'pla_cf') {
     applyRule('fan_max_speed', '90', 'Starke Kühlung für PLA-CF bei gleichzeitig sauberer Layerbindung.');
     applyRule('outer_wall_speed', '110', 'Gleichmäßige Außenwand-Speed erzeugt eine homogene, matte Faser-Optik.', 'max');
@@ -4573,7 +4691,7 @@ function runOptimization(dry) {
     applyRule('nozzle_temperature_initial_layer', '235', 'PLA-CF: erste Schicht 235 °C.');
     applyRule('bed_temperature', '65', 'PLA-CF: Bett 65 °C.');
     applyRule('bed_temperature_initial_layer', '70', 'PLA-CF: erste Schicht Bett 70 °C.');
-    applyRule('filament_max_volumetric_speed', '10', 'Volumenstrom-Limit 10 mm³/s (PLA-CF ist zäher).');
+    limitMvs(10, 'PLA-CF');
     advisories.push({
       level: 'warn',
       badge: 'Düse & Material',
@@ -4592,7 +4710,7 @@ function runOptimization(dry) {
     applyRule('bed_temperature', '80', 'PETG: Bett 80 °C.');
     applyRule('bed_temperature_initial_layer', '85', 'PETG: erste Schicht Bett 85 °C.');
     applyRule('initial_layer_speed', '30', 'Langsame PETG-Erstschicht gegen Ablösen.');
-    applyRule('filament_max_volumetric_speed', '10', 'Volumenstrom-Limit 10 mm³/s (PETG).');
+    limitMvs(10, 'PETG');
     forceAuxFanProtection = true;
     advisories.push({
       level: 'info',
@@ -4609,7 +4727,7 @@ function runOptimization(dry) {
     applyRule('nozzle_temperature_initial_layer', '260', 'PETG-CF: erste Schicht 260 °C.');
     applyRule('bed_temperature', '85', 'PETG-CF: Bett 85 °C.');
     applyRule('bed_temperature_initial_layer', '90', 'PETG-CF: erste Schicht Bett 90 °C.');
-    applyRule('filament_max_volumetric_speed', '8', 'Volumenstrom-Limit 8 mm³/s (PETG-CF ist dickflüssig).');
+    limitMvs(8, 'PETG-CF');
     forceAuxFanProtection = true;
     advisories.push({
       level: 'warn',
@@ -4627,7 +4745,7 @@ function runOptimization(dry) {
     applyRule('nozzle_temperature_initial_layer', '255', 'ABS/ASA: erste Schicht 255 °C.');
     applyRule('bed_temperature', '100', 'ABS/ASA: Bett 100 °C (P2S-Bett vorheizen!).');
     applyRule('bed_temperature_initial_layer', '105', 'ABS/ASA: erste Schicht Bett 105 °C.');
-    applyRule('filament_max_volumetric_speed', '12', 'Volumenstrom-Limit 12 mm³/s (ABS/ASA).');
+    limitMvs(12, 'ABS/ASA');
     if (adhesionMode === 'auto') {
       applyRule('brim_type', 'outer_only', 'ABS/ASA neigt zu starkem Eck-Warping – Außen-Brim schützt die Ecken.');
       applyRule('brim_width', '8', '8 mm Brim-Breite für zuverlässige Bodenhaftung.', 'min');
@@ -4649,9 +4767,9 @@ function runOptimization(dry) {
     applyRule('nozzle_temperature_initial_layer', '235', 'TPU: erste Schicht 235 °C.');
     applyRule('bed_temperature', '50', 'TPU: Bett 50 °C.');
     applyRule('bed_temperature_initial_layer', '55', 'TPU: erste Schicht Bett 55 °C.');
-    applyRule('filament_max_volumetric_speed', '3.5', 'TPU: hartes Limit 3,5 mm³/s gegen Staus/Unterextrusion.');
+    limitMvs(3.5, 'TPU');
     applyRule('avoid_crossing_wall', '1', 'Pflicht für TPU: Vermeidet Leerfahrten über Außenkonturen gegen starkes Stringing.');
-    applyRule('ironing_type', 'no_ironing', 'Ironing für TPU deaktiviert (würde die elastische Oberfläche verkleben).');
+    applyRule('ironing_type', 'no ironing', 'Ironing für TPU deaktiviert (würde die elastische Oberfläche verkleben).');
     if (adhesionMode === 'auto') {
       applyRule('brim_type', 'no_brim', 'TPU haftet extrem stark auf PEI – kein Brim nötig (lässt sich schwer abschneiden).');
     }
@@ -4672,7 +4790,7 @@ function runOptimization(dry) {
     applyRule('nozzle_temperature_initial_layer', '305', 'PA-CF: erste Schicht 305 °C.');
     applyRule('bed_temperature', '100', 'PA-CF: Bett 100 °C.');
     applyRule('bed_temperature_initial_layer', '105', 'PA-CF: erste Schicht Bett 105 °C.');
-    applyRule('filament_max_volumetric_speed', '6', 'PA-CF: Limit 6 mm³/s (dickflüssig, abrasiv).');
+    limitMvs(6, 'PA-CF');
     if (adhesionMode === 'auto') {
       applyRule('brim_type', 'outer_only', 'PA/PA-CF hat hohe Schwindung – breiter Brim verhindert Ablösen.');
       applyRule('brim_width', '10', '10 mm Brim-Breite für Nylon-Bauteile.', 'min');
@@ -4692,12 +4810,21 @@ function runOptimization(dry) {
     applyRule('nozzle_temperature_initial_layer', '285', 'PC: erste Schicht 285 °C.');
     applyRule('bed_temperature', '110', 'PC: Bett 110 °C (starkes Warping-Risiko ohne Hitze!).');
     applyRule('bed_temperature_initial_layer', '115', 'PC: erste Schicht Bett 115 °C.');
-    applyRule('filament_max_volumetric_speed', '8', 'PC: Limit 8 mm³/s.');
+    limitMvs(8, 'PC');
     if (adhesionMode === 'auto') {
       applyRule('brim_type', 'outer_only', 'PC erfordert einen breiten Brim gegen starkes Warping.');
       applyRule('brim_width', '10', '10 mm Brim-Breite.', 'min');
     }
     forceAuxFanProtection = true;
+  }
+
+  // 2b. Festigkeit: heißer drucken verbessert die Schichthaftung (innerhalb des Material-Fensters)
+  if (profile === 'strength') {
+    const th = MATERIAL_THERMAL[matChoice] || MATERIAL_THERMAL.pla;
+    const curT = toNum(plan.nozzle_temperature ? plan.nozzle_temperature.scalar : getScalarOrig('nozzle_temperature', th.nozzleInit), th.nozzleInit);
+    const tgtT = Math.min(th.nozzle[1], curT + 10);
+    if (tgtT > curT) applyRule('nozzle_temperature', String(tgtT), `Festigkeit: +${tgtT - curT} °C – die Schichten verschmelzen besser (höhere Layerhaftung).`, 'min');
+    applyRule('infill_wall_overlap', '25%', 'Festigkeit: Infill greift tiefer in die Wände und verzahnt beides.', 'min');
   }
 
   // 3. Düsendurchmesser & physikalische Schichthöhen-Schranken
@@ -4740,6 +4867,19 @@ function runOptimization(dry) {
       applyRule('layer_height', String(minNozzleLh), `Mindest-Schichthöhe für ${activeNozzle}-mm-Düse (≥ 25 % Düsendurchmesser).`, 'min');
     } else if (curLh > maxNozzleLh) {
       applyRule('layer_height', String(maxNozzleLh), `Max. Schichthöhe für ${activeNozzle}-mm-Düse (≤ 75 % Düsendurchmesser für sichere Layerhaftung).`, 'max');
+    }
+  }
+
+  // 3b. Feinere Schichten: Deck-/Bodenschichten mitziehen, damit die Schalendicke in mm erhalten bleibt
+  {
+    const lhOrig = toNum(getScalarOrig('layer_height', 0.2), 0.2);
+    const lhNew = toNum(plan.layer_height ? plan.layer_height.scalar : lhOrig, lhOrig);
+    if (lhNew < lhOrig - 1e-6) {
+      [['top_shell_layers', 5, 'Deck'], ['bottom_shell_layers', 3, 'Boden']].forEach(([k, fb, name]) => {
+        const nOrig = toNum(getScalarOrig(k, fb), fb);
+        const need = Math.ceil(nOrig * lhOrig / lhNew - 1e-6);
+        applyRule(k, String(need), `Feinere Schichten (${lhNew} mm): ${need} ${name}schichten halten die bisherige ${name}dicke von ${(nOrig * lhOrig).toFixed(2).replace('.', ',')} mm.`, 'min');
+      });
     }
   }
 
@@ -4888,7 +5028,7 @@ function runOptimization(dry) {
     const therm = MATERIAL_THERMAL[matChoice] || MATERIAL_THERMAL.pla;
     const dctx = {
       mat: matChoice, nozzle: activeNozzle, therm,
-      get: (key, fb) => toNum(plan[key] ? plan[key].scalar : getScalarOrig(key, fb), fb),
+      get: (key0, fb) => { const key = realKey(key0); return toNum(plan[key] ? plan[key].scalar : getScalarOrig(key, fb), fb); },
       temp: (delta) => {
         const cur = toNum(plan.nozzle_temperature ? plan.nozzle_temperature.scalar : getScalarOrig('nozzle_temperature', therm.nozzleInit), therm.nozzleInit);
         return Math.round(Math.max(therm.nozzle[0], Math.min(therm.nozzle[1] + 5, cur + delta)));
@@ -4935,8 +5075,17 @@ function runOptimization(dry) {
       const inp = flankInputs(cur);
       const risk = flankRisk(o, inp);
       if (!risk || !risk.risky) return;
-      const fix = planFlankFix(o, inp, { keepDensity: profile === 'speed' });
       const tag = `Flanken (${Math.round(risk.share * 100)} % der Oberfläche gerundet/geneigt)`;
+      if (profile === 'speed') {
+        // Rein optisch – das Schnell-Ziel tauscht Optik gegen Zeit, also nur hinweisen statt Waende/Schichten aufzustocken
+        if (!advisories.some(a => a.badge === 'Flanken')) advisories.push({
+          level: 'info', badge: 'Flanken',
+          title: 'Schnell-Ziel: Infill kann an gerundeten Flanken durchscheinen',
+          desc: `${tag}. Für Prototypen meist egal. Für Sichtteile „Alltag & Deko“ oder „Schönste Optik“ wählen – dann werden Wände und Deckschichten passend erhöht.`
+        });
+        return;
+      }
+      const fix = planFlankFix(o, inp, { keepDensity: false });
       applyRule('wall_loops', String(fix.wall_loops), `${tag}: mehr Wände machen die Haut über dem Infill dicker – das Füllmuster scheint nicht mehr durch.`, 'min');
       applyRule('top_shell_layers', String(fix.top_shell_layers), `${tag}: mehr Deckschichten schließen geneigte Flächen nach oben.`, 'min');
       applyRule('bottom_shell_layers', String(fix.bottom_shell_layers), `${tag}: mehr Bodenschichten schließen geneigte Flächen nach unten (Unterseite der Rundungen).`, 'min');
@@ -4990,6 +5139,17 @@ function runOptimization(dry) {
     applyRule('print_sequence', 'by object', 'Sequenzieller Druck Objekt-für-Objekt (weniger Leerfahrten & Stringing; Teile nach Höhe sortiert).');
   }
 
+  // 7b. Schnell-Ziel: zu langsam eingestellte Dateien auf P2S-Standardtempo anheben – nie über eine Obergrenze
+  //     (Material, Filigran-Schutz, Passung …); den Rest begrenzt danach der Volumenstrom-Deckel.
+  if (profile === 'speed') {
+    const P2S_STD = { outer_wall_speed: 200, inner_wall_speed: 300, sparse_infill_speed: 270, internal_solid_infill_speed: 250, top_surface_speed: 200 };
+    Object.entries(P2S_STD).forEach(([k, v]) => {
+      const tgt = Math.min(v, caps[k] === undefined ? Infinity : caps[k]);
+      const cur = toNum(plan[k] ? plan[k].scalar : getScalarOrig(k, v), v);
+      if (cur < tgt) applyRule(k, String(tgt), `Schnell: Tempo von ${cur} auf ${tgt} mm/s (P2S-Standard) – die Datei war langsamer eingestellt.`, 'min');
+    });
+  }
+
   // 8. Physikalische Kopplung: Stütz-Z-Abstand & Volumenstrom-Speed-Deckel
   {
     const effLh = toNum(plan.layer_height ? plan.layer_height.scalar : getScalarOrig('layer_height', 0.2), 0.2);
@@ -5009,10 +5169,18 @@ function runOptimization(dry) {
       (MATERIAL_THERMAL[matChoice] || MATERIAL_THERMAL.pla).mvs
     );
     if (activeMvs > 0 && effLh > 0 && effLw > 0) {
-      const vCap = Math.max(25, Math.floor(activeMvs / (effLh * effLw)));
-      applyRule('sparse_infill_speed', String(vCap), `Volumenstrom-Deckel (${activeMvs} mm³/s bei ${effLh}×${effLw} mm): begrenzt Infill-Speed auf ${vCap} mm/s gegen Unterextrusion.`, 'max');
-      applyRule('inner_wall_speed', String(vCap), `Volumenstrom-Deckel (${activeMvs} mm³/s): begrenzt Innenwand-Speed auf ${vCap} mm/s.`, 'max');
-      applyRule('outer_wall_speed', String(vCap), `Volumenstrom-Deckel (${activeMvs} mm³/s): begrenzt Außenwand-Speed auf ${vCap} mm/s.`, 'max');
+      // Jede Linienart mit ihrer eigenen Breite (Infill/Innenwand sind meist breiter als die Außenwand)
+      const lwOf = (k) => {
+        const raw = plan[k] ? plan[k].scalar : getScalarOrig(k, 0);
+        const v = String(raw).endsWith('%') ? activeNozzle * toNum(raw, 0) / 100 : toNum(raw, 0);
+        return v > 0 ? v : effLw;
+      };
+      [['sparse_infill_speed', 'sparse_infill_line_width', 'Infill'], ['inner_wall_speed', 'inner_wall_line_width', 'Innenwand'],
+       ['outer_wall_speed', 'outer_wall_line_width', 'Außenwand']].forEach(([k, lk, name]) => {
+        const w = lwOf(lk);
+        const vCap = Math.max(25, Math.floor(activeMvs / (effLh * w)));
+        applyRule(k, String(vCap), `Volumenstrom-Deckel (${activeMvs} mm³/s bei ${effLh}×${w} mm): begrenzt ${name}-Tempo auf ${vCap} mm/s – schneller kann die Düse nicht schmelzen.`, 'max');
+      });
     }
   }
 
@@ -5998,7 +6166,8 @@ function buildSlicerChecks(cfg) {
   const th = MATERIAL_THERMAL[det.code];
   if (th) {
     const nt = toNum(asArray(getVal(cfg, 'nozzle_temperature'))[0], 0);
-    const bt = toNum(asArray(getVal(cfg, 'bed_temperature'))[0], 0);
+    const btKey = bedTempKey(cfg, null, false);
+    const bt = toNum(asArray(getVal(cfg, btKey))[0], 0);
     const matLabel = det.code.toUpperCase().replace('_', '-');
     if (nt > 0 && (nt < th.nozzle[0] || nt > th.nozzle[1])) {
       slicerChecks.push({
@@ -6017,7 +6186,7 @@ function buildSlicerChecks(cfg) {
         kbKey: 'bed_temperature',
         title: `Betttemperatur ${bt} °C außerhalb des ${matLabel}-Fensters (${th.bed[0]}–${th.bed[1]} °C)`,
         desc: 'Zu kalt: schlechte Haftung, Warping. Zu heiß: Elefantenfuß, Ablöseprobleme.',
-        meta: `bed_temperature = ${bt}, Material erkannt: ${det.label}`
+        meta: `${btKey} = ${bt}, Material erkannt: ${det.label}`
       });
     }
     if (th.enclosure) {
@@ -6265,6 +6434,12 @@ function renderGoalGauges() {
   }).join('');
 
   let eff = '';
+  const ra = ratingsOf(a), rb = ratingsOf(b);
+  const rChip = (label, x, y, hint) => {
+    const d = y - x, cls = Math.abs(d) < 0.15 ? '' : (d > 0 ? 'good' : 'bad');
+    return `<span class="metric-chip ${cls}" title="${esc(hint)}">${label}: ${ratingDots(y)} <strong>${x.toFixed(1).replace('.', ',')} → ${y.toFixed(1).replace('.', ',')}</strong></span>`;
+  };
+  const ratingsHtml = `<div class="gauge-eff">${rChip('Oberfläche', ra.surface, rb.surface, 'Aus Schichthöhe, Außenwand-Tempo und -Beschleunigung, Bügeln und Naht (1–5)')}${rChip('Festigkeit', ra.strength, rb.strength, 'Aus Wandstärke, Infill und Deck-/Bodenschichten (1–5)')}</div>`;
   try {
     const mat = currentMaterialCode(a);
     const eo = estimateState(a, appState.originalPlates, 'balanced', mat);
@@ -6279,7 +6454,7 @@ function renderGoalGauges() {
     }
   } catch (_) { /* Schaetzung optional */ }
 
-  box.innerHTML = `<h3><span>So verändert dein Ziel die Einstellungen</span><span>○ Original &nbsp;● Vorschlag</span></h3>${rows}${eff}`;
+  box.innerHTML = `<h3><span>So verändert dein Ziel die Einstellungen</span><span>○ Original &nbsp;● Vorschlag</span></h3>${rows}${ratingsHtml}${eff}`;
 }
 
 function findingHtml(f) {
@@ -6492,6 +6667,30 @@ function currentMaterialCode(cfgOriginal) {
   return appState.selectedMaterial === 'auto' ? detectMaterialCategory(cfgOriginal).code : appState.selectedMaterial;
 }
 
+// Oberflaeche/Festigkeit (1–5) aus den effektiven Parametern – macht den Tausch Qualitaet ↔ Zeit sichtbar
+function ratingsOf(cfg) {
+  const first = (k, fb) => toNum(asArray(getVal(cfg, k))[0], fb);
+  const nozzle = first('nozzle_diameter', 0.4);
+  const lw = (k) => { const v = first(k, 0); return v > 0 ? v : first('line_width', nozzle * 1.05); };
+  const lh = first('layer_height', 0.2);
+  const loops = toNum(getVal(cfg, 'wall_loops'), 2);
+  return goalRatings({
+    layerHeight: lh, nozzle,
+    outerSpeed: first('outer_wall_speed', 200), outerAccel: first('outer_wall_acceleration', 0),
+    ironing: String(asArray(getVal(cfg, 'ironing_type'))[0] || 'no ironing') !== 'no ironing',
+    scarf: !['', 'none'].includes(String(asArray(getVal(cfg, 'seam_slope_type'))[0] || 'none')),
+    wallMm: lw('outer_wall_line_width') + Math.max(0, loops - 1) * lw('inner_wall_line_width'),
+    topMm: Math.max(toNum(getVal(cfg, 'top_shell_layers'), 5) * lh, first('top_shell_thickness', 0)),
+    bottomMm: Math.max(toNum(getVal(cfg, 'bottom_shell_layers'), 3) * lh, first('bottom_shell_thickness', 0)),
+    infill: toNum(getVal(cfg, 'sparse_infill_density'), 15),
+    pattern: asArray(getVal(cfg, 'sparse_infill_pattern'))[0]
+  });
+}
+function ratingDots(v) {
+  const full = Math.round(v);
+  return `<span class="rating-dots" aria-label="${v.toFixed(1).replace('.', ',')} von 5">${'●'.repeat(full)}${'○'.repeat(5 - full)}</span>`;
+}
+
 // Verbrauch/Zeit fuer einen Plattensatz aus Mesh-Volumen und Slicer-Parametern
 function estimateState(cfg, plates, profile, matCode) {
   const nozzle = toNum(asArray(getVal(cfg, 'nozzle_diameter'))[0], 0.4);
@@ -6501,19 +6700,40 @@ function estimateState(cfg, plates, profile, matCode) {
   const bot = toNum(getVal(cfg, 'bottom_shell_layers'), 4);
   const lh = toNum(asArray(getVal(cfg, 'layer_height'))[0], 0.2);
   const dens = toNum(getVal(cfg, 'sparse_infill_density'), 15) / 100;
-  const speedFactor = { quality: 0.75, speed: 1.35, strength: 0.9, stiffness: 0.9, balanced: 1 }[profile] || 1;
+  // Zeit aus den echten Parametern (Tempo je Linienart, Volumenstrom, Beschleunigung, Bügeln, Mindest-Schichtzeit) –
+  // kein pauschaler Ziel-Faktor mehr: Schnell/Optik zeigen genau das, was ihre Einstellungen bewirken.
+  const first = (k, fb) => toNum(asArray(getVal(cfg, k))[0], fb);
+  const lwOf = (k) => {
+    const raw = asArray(getVal(cfg, k))[0];
+    const v = String(raw).endsWith('%') ? nozzle * toNum(raw, 0) / 100 : toNum(raw, 0);
+    return v > 0 ? v : lw;
+  };
+  const ironing = String(asArray(getVal(cfg, 'ironing_type'))[0] || 'no ironing') !== 'no ironing';
+  const common = {
+    wallLoops, lineWidth: lw, topLayers: top, bottomLayers: bot, layerHeight: lh, infillDensity: dens, materialCode: matCode,
+    speeds: { outer: first('outer_wall_speed', 200), inner: first('inner_wall_speed', 300), infill: first('sparse_infill_speed', 270),
+      top: first('top_surface_speed', 200), solid: first('internal_solid_infill_speed', 250) },
+    lineWidths: { outer: lwOf('outer_wall_line_width'), inner: lwOf('inner_wall_line_width'), infill: lwOf('sparse_infill_line_width'),
+      top: lwOf('top_surface_line_width'), solid: lwOf('internal_solid_infill_line_width') },
+    mvs: first('filament_max_volumetric_speed', 0),
+    accel: { def: first('default_acceleration', 10000), outer: first('outer_wall_acceleration', 0), top: first('top_surface_acceleration', 0) },
+    topThickness: first('top_shell_thickness', 0), bottomThickness: first('bottom_shell_thickness', 0),
+    ironing: ironing ? { speed: first('ironing_speed', 30), spacing: first('ironing_spacing', 0.15) } : null
+  };
+  const minLayerTime = first('slow_down_layer_time', 0);
   let any = false;
   const per = plates.map(pl => {
     let grams = 0, meters = 0, sec = 0, maxLayers = 0;
     pl.objects.forEach(o => {
       if (!o.volumeMm3) return;
       any = true;
-      const e = estimatePrint({ volume: o.volumeMm3, area: o.areaMm2 || o.volumeMm3 / 5, height: o.size.z, wallLoops, lineWidth: lw,
-        topLayers: top, bottomLayers: bot, layerHeight: lh, infillDensity: dens, materialCode: matCode, speedFactor });
+      const e = estimatePrint(Object.assign({ volume: o.volumeMm3, area: o.areaMm2 || o.volumeMm3 / 5, height: o.size.z }, common));
       const layers = o.size.z / lh;
       grams += e.grams; meters += e.meters; sec += e.seconds - layers * 2.5; maxLayers = Math.max(maxLayers, layers);
     });
-    return { grams, meters, seconds: sec + maxLayers * 2.5 };
+    // Mindest-Schichtzeit: kleine Querschnitte werden gebremst, bis jede Schicht so lange dauert
+    const seconds = Math.max(sec + maxLayers * 2.5, maxLayers * minLayerTime * 0.6);
+    return { grams, meters, seconds };
   });
   const total = per.reduce((a, p) => ({ grams: a.grams + p.grams, meters: a.meters + p.meters, seconds: a.seconds + p.seconds }), { grams: 0, meters: 0, seconds: 0 });
   return { any, per, total };
@@ -6600,13 +6820,13 @@ function renderVariants() {
   const hasEst = vars[0].est.any;
   const minT = Math.min(...vars.map(v => v.est.total.seconds));
   const minG = Math.min(...vars.map(v => v.est.total.grams));
-  const maxS = Math.max(...vars.map(v => v.score.score));
-  const scoreTie = vars.every(v => v.score.score === maxS);
+  vars.forEach(v => { v.rating = ratingsOf(v.cfg); });
+  const maxSurf = Math.max(...vars.map(v => v.rating.surface)), maxStr = Math.max(...vars.map(v => v.rating.strength));
   const tTie = vars.every(v => v.est.total.seconds === minT);
   const gTie = vars.every(v => v.est.total.grams === minG);
   const price = appState.costPrefs.pricePerKg;
   variantsBody.innerHTML = `<div class="tbl-scroll"><table class="tbl">
-    <thead><tr><th>Ziel</th><th>Wände / Infill / Schicht</th>${hasEst ? '<th>Zeit</th><th>Filament</th><th>Kosten</th>' : ''}<th>Qualität</th><th></th></tr></thead><tbody>
+    <thead><tr><th>Ziel</th><th>Wände / Infill / Schicht</th>${hasEst ? '<th>Zeit</th><th>Filament</th><th>Kosten</th>' : ''}<th>Oberfläche</th><th>Festigkeit</th><th></th></tr></thead><tbody>
     ${vars.map(v => {
       const c = v.cfg;
       const feat = `${toNum(getVal(c, 'wall_loops'), 2)} / ${toNum(getVal(c, 'sparse_infill_density'), 15)} % / ${asArray(getVal(c, 'layer_height'))[0] || '?'} mm`;
@@ -6615,10 +6835,11 @@ function renderVariants() {
       return `<tr class="${sel ? 'sel' : ''}"><td><b>${esc(PURPOSES[v.profile].label)}</b></td><td>${esc(feat)}</td>
         ${hasEst ? `<td>${formatDuration(t)}${!tTie && v.est.total.seconds === minT ? '<span class="mini-tag">schnellste</span>' : ''}</td>
         <td>${fmtG(g)}${!gTie && v.est.total.grams === minG ? '<span class="mini-tag">sparsamste</span>' : ''}</td><td>${fmtEuro(g / 1000 * price)}</td>` : ''}
-        <td>${v.score.score}/100${!scoreTie && v.score.score === maxS ? '<span class="mini-tag">beste</span>' : ''}</td>
+        <td>${ratingDots(v.rating.surface)} ${v.rating.surface.toFixed(1).replace('.', ',')}${v.rating.surface === maxSurf ? '<span class="mini-tag">beste</span>' : ''}</td>
+        <td>${ratingDots(v.rating.strength)} ${v.rating.strength.toFixed(1).replace('.', ',')}${v.rating.strength === maxStr ? '<span class="mini-tag">stärkste</span>' : ''}</td>
         <td>${sel ? '✓ gewählt' : `<button class="btn btn-secondary btn-sm" data-act="pick-profile" data-profile="${v.profile}">Wählen</button>`}</td></tr>`;
     }).join('')}</tbody></table></div>
-    <p class="tool-note">Gleiche Datei, gleiches Material – nur das Ziel wechselt. Zeit und Filament sind ${cal.real ? 'auf deine Slicer-Werte kalibriert' : 'Schätzwerte aus dem Bauteilvolumen'}; „Qualität“ ist der Prüf-Score nach der Optimierung.</p>`;
+    <p class="tool-note">Gleiche Datei, gleiches Material – nur das Ziel wechselt. Zeit und Filament sind ${cal.real ? 'auf deine Slicer-Werte kalibriert' : 'Schätzwerte aus dem Bauteilvolumen'}; „Oberfläche“ und „Festigkeit“ (1–5) folgen aus Schichthöhe, Tempo, Wänden und Infill; die Prüfung (gefundene Probleme) steht im Schritt „Prüfung“.</p>`;
 }
 
 // --- Problem-Doktor ---

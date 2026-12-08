@@ -280,7 +280,31 @@ ok(est2.grams > est.grams && est2.seconds > est.seconds, 'mehr Waende/Infill = m
 const est3 = C.estimatePrint({ volume: 125000, area: 15000, height: 50, wallLoops: 3, lineWidth: 0.42, topLayers: 5, bottomLayers: 4, layerHeight: 0.2, infillDensity: 0.15, materialCode: 'abs_asa' });
 ok(est3.grams < est.grams, 'ABS leichter als PLA bei gleichem Volumen');
 ok(C.estimatePrint({ volume: 10, area: 1000, height: 5, wallLoops: 3, lineWidth: 0.42, topLayers: 5, bottomLayers: 4, layerHeight: 0.2, infillDensity: 0.15, materialCode: 'pla' }).mm3 <= 10, 'Verbrauch nie groesser als das Bauteilvolumen');
-ok(C.fitClearance('snap', 'pla', 0.4) === 0.2 && C.fitClearance('thread', 'pla', 0.4) === 0.3 && C.fitClearance('press', 'pla', 0.4) === 0.05, 'Spiel PLA/0,4: 0,20 / 0,30 / 0,05');
+// Zeit aus echten Parametern (Tempo, Volumenstrom, Bügeln) statt pauschalem Ziel-Faktor
+const P0 = { volume: 125000, area: 15000, height: 50, wallLoops: 2, lineWidth: 0.42, topLayers: 5, bottomLayers: 3, layerHeight: 0.2, infillDensity: 0.15, materialCode: 'pla',
+  speeds: { outer: 200, inner: 300, infill: 270, top: 200, solid: 250 }, mvs: 21 };
+const eBase = C.estimatePrint(P0);
+ok(eBase.seconds > 0 && eBase.effSpeeds && eBase.effSpeeds.infill <= 21 / (0.2 * 0.42) + 1e-9, `Volumenstrom deckelt das Infill-Tempo (${eBase.effSpeeds.infill.toFixed(0)} mm/s)`);
+ok(C.estimatePrint(Object.assign({}, P0, { mvs: 12 })).seconds > eBase.seconds, 'kleinerer Volumenstrom = laengere Druckzeit');
+ok(C.estimatePrint(Object.assign({}, P0, { speeds: Object.assign({}, P0.speeds, { outer: 60 }) })).seconds > eBase.seconds, 'langsamere Aussenwand = laengere Druckzeit');
+ok(C.estimatePrint(Object.assign({}, P0, { ironing: { speed: 30, spacing: 0.15 } })).seconds > eBase.seconds, 'Bügeln kostet Zeit');
+const eFast = C.estimatePrint(Object.assign({}, P0, { layerHeight: 0.24, infillDensity: 0.10, topLayers: 4 }));
+const eFine = C.estimatePrint(Object.assign({}, P0, { layerHeight: 0.16, wallLoops: 3, speeds: Object.assign({}, P0.speeds, { outer: 90, top: 100 }), ironing: { speed: 30, spacing: 0.15 } }));
+ok(eFast.seconds < eBase.seconds && eBase.seconds < eFine.seconds, `Schnell < Standard < Optik (${(eFast.seconds / 60).toFixed(0)} / ${(eBase.seconds / 60).toFixed(0)} / ${(eFine.seconds / 60).toFixed(0)} min)`);
+ok(eFast.grams < eBase.grams, 'Schnell spart Material');
+// Bett-Temperatur-Schluessel je Platte (Bambu kennt kein "bed_temperature")
+ok(C.bedTempKey({ curr_bed_type: 'Textured PEI Plate', textured_plate_temp: ['55'] }) === 'textured_plate_temp', 'Bett-Temperatur: Textured PEI -> textured_plate_temp');
+ok(C.bedTempKey({ curr_bed_type: 'Textured PEI Plate' }, 'High Temp Plate', true) === 'hot_plate_temp_initial_layer', 'Bett-Temperatur: gewaehlte Platte + erste Schicht');
+ok(C.bedTempKey({ bed_temperature: '60' }) === 'bed_temperature', 'Bett-Temperatur: .json mit bed_temperature bleibt');
+// Kennzahlen Oberflaeche/Festigkeit
+const rStd = C.goalRatings({ layerHeight: 0.2, nozzle: 0.4, outerSpeed: 200, outerAccel: 5000, wallMm: 0.87, topMm: 1, bottomMm: 0.6, infill: 15, pattern: 'grid' });
+const rFine = C.goalRatings({ layerHeight: 0.16, nozzle: 0.4, outerSpeed: 90, outerAccel: 3000, ironing: true, scarf: true, wallMm: 1.32, topMm: 1.1, bottomMm: 0.64, infill: 15, pattern: 'gyroid' });
+const rFast = C.goalRatings({ layerHeight: 0.24, nozzle: 0.4, outerSpeed: 200, outerAccel: 5000, wallMm: 0.87, topMm: 0.96, bottomMm: 0.72, infill: 10, pattern: 'crosshatch' });
+const rStrong = C.goalRatings({ layerHeight: 0.2, nozzle: 0.4, outerSpeed: 120, outerAccel: 5000, wallMm: 2.22, topMm: 1, bottomMm: 0.8, infill: 25, pattern: 'gyroid' });
+ok(rFine.surface > rStd.surface && rStd.surface > rFast.surface, `Oberflaeche: Optik > Standard > Schnell (${rFine.surface} / ${rStd.surface} / ${rFast.surface})`);
+ok(rStrong.strength > rStd.strength && rStd.strength >= rFast.strength, `Festigkeit: stark > Standard >= Schnell (${rStrong.strength} / ${rStd.strength} / ${rFast.strength})`);
+ok([rStd, rFine, rFast, rStrong].every(r => r.surface >= 1 && r.surface <= 5 && r.strength >= 1 && r.strength <= 5), 'Kennzahlen im Bereich 1–5');
+ok(C.fitClearance('snap', 'pla', 0.4) === 0.2 &&C.fitClearance('thread', 'pla', 0.4) === 0.3 && C.fitClearance('press', 'pla', 0.4) === 0.05, 'Spiel PLA/0,4: 0,20 / 0,30 / 0,05');
 ok(C.fitClearance('snap', 'abs_asa', 0.4) > C.fitClearance('snap', 'pla', 0.4), 'ABS braucht mehr Spiel als PLA');
 ok(C.fitClearance('snap', 'pla', 0.6) > C.fitClearance('snap', 'pla', 0.4) && C.fitClearance('none', 'pla', 0.4) === null, 'groessere Duese = mehr Spiel; "none" = null');
 ok(C.shrinkPercent('abs_asa') > C.shrinkPercent('pla'), 'ABS schwindet staerker');

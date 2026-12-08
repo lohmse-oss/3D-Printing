@@ -142,6 +142,12 @@ function resolveKbEntry(kbKey) {
     nozzle_temperature_initial_layer: 'nozzle_temperature',
     bed_temperature: 'bed_temperature',
     bed_temperature_initial_layer: 'bed_temperature',
+    textured_plate_temp: 'bed_temperature', textured_plate_temp_initial_layer: 'bed_temperature',
+    hot_plate_temp: 'bed_temperature', hot_plate_temp_initial_layer: 'bed_temperature',
+    eng_plate_temp: 'bed_temperature', eng_plate_temp_initial_layer: 'bed_temperature',
+    cool_plate_temp: 'bed_temperature', cool_plate_temp_initial_layer: 'bed_temperature',
+    supertack_plate_temp: 'bed_temperature', supertack_plate_temp_initial_layer: 'bed_temperature',
+    reduce_crossing_wall: 'avoid_crossing_wall',
     chamber_temperature: 'chamber_enclosure',
     scarf_joint_speed: 'scarf_seam',
     scarf_seam: 'scarf_seam',
@@ -926,9 +932,22 @@ function runOptimization(dry) {
     return strVal;
   };
 
-  const applyRule = (key, targetVal, reason, mode = 'set') => {
+  // Bambu Studio kennt "bed_temperature" und "avoid_crossing_wall" nicht – Regeln schreiben in die echten Schluessel
+  const bedTypeEff = plateChoice !== 'auto' ? plateChoice : null;
+  const KEY_ALIAS = {
+    bed_temperature: bedTempKey(orig, bedTypeEff, false),
+    bed_temperature_initial_layer: bedTempKey(orig, bedTypeEff, true),
+    avoid_crossing_wall: 'reduce_crossing_wall'
+  };
+  const realKey = (k) => KEY_ALIAS[k] || k;
+  // Obergrenzen aus Material-, Sicherheits- und Physik-Regeln: ein Ziel darf sie beim Anheben nie ueberschreiten
+  const caps = {};
+
+  const applyRule = (key0, targetVal, reason, mode = 'set') => {
+    const key = realKey(key0);
     const curNum = toNum(plan[key] ? plan[key].scalar : getScalarOrig(key, targetVal), NaN);
     const tgtNum = toNum(targetVal, NaN);
+    if (mode === 'max' && !isNaN(tgtNum)) caps[key] = Math.min(caps[key] === undefined ? Infinity : caps[key], tgtNum);
 
     let finalVal = targetVal;
     if (mode === 'min' && !isNaN(curNum) && !isNaN(tgtNum)) {
@@ -979,15 +998,28 @@ function runOptimization(dry) {
     applyRule('layer_height', '0.16', 'Feinere Schichthöhe reduziert Treppenstufen sichtbar.', 'max');
     applyRule('wall_loops', '3', 'Verhindert Durchscheinen des Infills auf Außenflächen.', 'min');
     applyRule('outer_wall_speed', '90', 'Minimiert Ringing und Vertical Fine Artifacts (VFA) auf dem P2S.', 'max');
+    applyRule('outer_wall_acceleration', '3000', 'Sanfte Außenwand-Beschleunigung: weniger Ringing/Ghosting an Kanten.', 'max');
     applyRule('top_surface_speed', '100', 'Gleichmäßiger Glanz und glatte Deckflächen.', 'max');
     applyRule('top_surface_pattern', 'monotonicline', 'Einheitliche Extrusionsrichtung ohne Streifenbildung.');
     applyRule('ironing_type', 'top', 'Glättet oberste Deckflächen mit heißer Düse.');
     applyRule('seam_position', 'aligned', 'Versteckt die Z-Naht an Bauteilkanten.');
+    if (String(getScalarOrig('seam_slope_type', '')) === 'none') {
+      applyRule('seam_slope_type', 'external', 'Scarf-Naht: Anfang und Ende der Außenwand überlappen schräg – die Z-Naht ist kaum noch sichtbar.');
+    }
   } else if (profile === 'speed') {
-    applyRule('layer_height', '0.24', 'Schnelles Prototyping (~20–30 % Zeitersparnis).', 'min');
+    applyRule('layer_height', '0.24', 'Dickere Schichten: rund 20 % weniger Schichten und damit weniger Zeit.', 'min');
     applyRule('wall_loops', '2', 'Ausreichend für Passform- und Konzept-Prototypen.', 'max');
     applyRule('sparse_infill_density', '10%', 'Spart Material und Druckzeit.', 'max');
     applyRule('sparse_infill_pattern', 'crosshatch', 'Schnelles, kreuzungsfreies Füllmuster.');
+    applyRule('top_shell_layers', '4', 'Schnell: 4 Deckschichten genügen bei dickeren Schichten für eine geschlossene Oberseite.', 'max');
+    applyRule('top_shell_thickness', '0.8', 'Schnell: Mindest-Deckschichtdicke 0,8 mm statt mehr Schichten.', 'max');
+    applyRule('bottom_shell_layers', '3', 'Schnell: 3 Bodenschichten.', 'max');
+    if (String(getScalarOrig('ironing_type', 'no ironing')) !== 'no ironing') {
+      applyRule('ironing_type', 'no ironing', 'Schnell: Bügeln kostet viel Zeit und ist bei Prototypen unnötig.');
+    }
+    if (getScalarOrig('infill_combination', undefined) !== undefined) {
+      applyRule('infill_combination', '1', 'Schnell: Infill wird nur jede zweite Schicht (doppelt hoch) gedruckt – Wände und Oberflächen bleiben unverändert.');
+    }
   }
 
   // Kreuzende Füllmuster rattern bei CoreXY-Speed – profilunabhängig entschärfen
@@ -1010,6 +1042,20 @@ function runOptimization(dry) {
 
   let forceAuxFanProtection = false;
 
+  // Volumenstrom: der Wert stammt aus dem Filament-Profil der Datei (von Bambu je Filament kalibriert) und wird nur
+  // gesetzt, wenn er fehlt oder das Material gewechselt wurde – sonst nur gedeckelt, wenn er unrealistisch hoch ist.
+  const MVS_CEIL = { pla: 24, pla_cf: 16, petg: 18, petg_cf: 12, abs_asa: 24, tpu: 3.6, pa_cf: 10, pc: 16 };
+  const fileMatCode = detectMaterialCategory(orig).code;
+  const limitMvs = (generic, label) => {
+    const cur = toNum(getScalarOrig('filament_max_volumetric_speed', NaN), NaN);
+    if (isNaN(cur) || cur <= 0 || matChoice !== fileMatCode) {
+      applyRule('filament_max_volumetric_speed', String(generic), `${label}: Volumenstrom-Limit ${generic} mm³/s (Richtwert für das Material).`);
+    } else {
+      const ceil = MVS_CEIL[matChoice] || generic;
+      applyRule('filament_max_volumetric_speed', String(ceil), `${label}: ${cur} mm³/s liegt über dem sicheren Maximum – auf ${ceil} mm³/s gedeckelt gegen Unterextrusion.`, 'max');
+    }
+  };
+
   if (matChoice === 'pla') {
     applyRule('fan_max_speed', '100', 'PLA benötigt maximale Bauteilkühlung für saubere Überhänge & Kanten.', 'min');
     applyRule('fan_min_speed', '80', 'Hohe Dauerkühlung für scharfe Details.', 'min');
@@ -1021,7 +1067,7 @@ function runOptimization(dry) {
     applyRule('bed_temperature', '60', 'PLA: Bett 60 °C.');
     applyRule('bed_temperature_initial_layer', '65', 'PLA: erste Schicht Bett 65 °C.');
     applyRule('initial_layer_speed', '40', 'Solide erste Schicht.');
-    applyRule('filament_max_volumetric_speed', '12', 'Volumenstrom-Limit 12 mm³/s (PLA am P2S-Hotend).');
+    limitMvs(12, 'PLA');
   } else if (matChoice === 'pla_cf') {
     applyRule('fan_max_speed', '90', 'Starke Kühlung für PLA-CF bei gleichzeitig sauberer Layerbindung.');
     applyRule('outer_wall_speed', '110', 'Gleichmäßige Außenwand-Speed erzeugt eine homogene, matte Faser-Optik.', 'max');
@@ -1030,7 +1076,7 @@ function runOptimization(dry) {
     applyRule('nozzle_temperature_initial_layer', '235', 'PLA-CF: erste Schicht 235 °C.');
     applyRule('bed_temperature', '65', 'PLA-CF: Bett 65 °C.');
     applyRule('bed_temperature_initial_layer', '70', 'PLA-CF: erste Schicht Bett 70 °C.');
-    applyRule('filament_max_volumetric_speed', '10', 'Volumenstrom-Limit 10 mm³/s (PLA-CF ist zäher).');
+    limitMvs(10, 'PLA-CF');
     advisories.push({
       level: 'warn',
       badge: 'Düse & Material',
@@ -1049,7 +1095,7 @@ function runOptimization(dry) {
     applyRule('bed_temperature', '80', 'PETG: Bett 80 °C.');
     applyRule('bed_temperature_initial_layer', '85', 'PETG: erste Schicht Bett 85 °C.');
     applyRule('initial_layer_speed', '30', 'Langsame PETG-Erstschicht gegen Ablösen.');
-    applyRule('filament_max_volumetric_speed', '10', 'Volumenstrom-Limit 10 mm³/s (PETG).');
+    limitMvs(10, 'PETG');
     forceAuxFanProtection = true;
     advisories.push({
       level: 'info',
@@ -1066,7 +1112,7 @@ function runOptimization(dry) {
     applyRule('nozzle_temperature_initial_layer', '260', 'PETG-CF: erste Schicht 260 °C.');
     applyRule('bed_temperature', '85', 'PETG-CF: Bett 85 °C.');
     applyRule('bed_temperature_initial_layer', '90', 'PETG-CF: erste Schicht Bett 90 °C.');
-    applyRule('filament_max_volumetric_speed', '8', 'Volumenstrom-Limit 8 mm³/s (PETG-CF ist dickflüssig).');
+    limitMvs(8, 'PETG-CF');
     forceAuxFanProtection = true;
     advisories.push({
       level: 'warn',
@@ -1084,7 +1130,7 @@ function runOptimization(dry) {
     applyRule('nozzle_temperature_initial_layer', '255', 'ABS/ASA: erste Schicht 255 °C.');
     applyRule('bed_temperature', '100', 'ABS/ASA: Bett 100 °C (P2S-Bett vorheizen!).');
     applyRule('bed_temperature_initial_layer', '105', 'ABS/ASA: erste Schicht Bett 105 °C.');
-    applyRule('filament_max_volumetric_speed', '12', 'Volumenstrom-Limit 12 mm³/s (ABS/ASA).');
+    limitMvs(12, 'ABS/ASA');
     if (adhesionMode === 'auto') {
       applyRule('brim_type', 'outer_only', 'ABS/ASA neigt zu starkem Eck-Warping – Außen-Brim schützt die Ecken.');
       applyRule('brim_width', '8', '8 mm Brim-Breite für zuverlässige Bodenhaftung.', 'min');
@@ -1106,9 +1152,9 @@ function runOptimization(dry) {
     applyRule('nozzle_temperature_initial_layer', '235', 'TPU: erste Schicht 235 °C.');
     applyRule('bed_temperature', '50', 'TPU: Bett 50 °C.');
     applyRule('bed_temperature_initial_layer', '55', 'TPU: erste Schicht Bett 55 °C.');
-    applyRule('filament_max_volumetric_speed', '3.5', 'TPU: hartes Limit 3,5 mm³/s gegen Staus/Unterextrusion.');
+    limitMvs(3.5, 'TPU');
     applyRule('avoid_crossing_wall', '1', 'Pflicht für TPU: Vermeidet Leerfahrten über Außenkonturen gegen starkes Stringing.');
-    applyRule('ironing_type', 'no_ironing', 'Ironing für TPU deaktiviert (würde die elastische Oberfläche verkleben).');
+    applyRule('ironing_type', 'no ironing', 'Ironing für TPU deaktiviert (würde die elastische Oberfläche verkleben).');
     if (adhesionMode === 'auto') {
       applyRule('brim_type', 'no_brim', 'TPU haftet extrem stark auf PEI – kein Brim nötig (lässt sich schwer abschneiden).');
     }
@@ -1129,7 +1175,7 @@ function runOptimization(dry) {
     applyRule('nozzle_temperature_initial_layer', '305', 'PA-CF: erste Schicht 305 °C.');
     applyRule('bed_temperature', '100', 'PA-CF: Bett 100 °C.');
     applyRule('bed_temperature_initial_layer', '105', 'PA-CF: erste Schicht Bett 105 °C.');
-    applyRule('filament_max_volumetric_speed', '6', 'PA-CF: Limit 6 mm³/s (dickflüssig, abrasiv).');
+    limitMvs(6, 'PA-CF');
     if (adhesionMode === 'auto') {
       applyRule('brim_type', 'outer_only', 'PA/PA-CF hat hohe Schwindung – breiter Brim verhindert Ablösen.');
       applyRule('brim_width', '10', '10 mm Brim-Breite für Nylon-Bauteile.', 'min');
@@ -1149,12 +1195,21 @@ function runOptimization(dry) {
     applyRule('nozzle_temperature_initial_layer', '285', 'PC: erste Schicht 285 °C.');
     applyRule('bed_temperature', '110', 'PC: Bett 110 °C (starkes Warping-Risiko ohne Hitze!).');
     applyRule('bed_temperature_initial_layer', '115', 'PC: erste Schicht Bett 115 °C.');
-    applyRule('filament_max_volumetric_speed', '8', 'PC: Limit 8 mm³/s.');
+    limitMvs(8, 'PC');
     if (adhesionMode === 'auto') {
       applyRule('brim_type', 'outer_only', 'PC erfordert einen breiten Brim gegen starkes Warping.');
       applyRule('brim_width', '10', '10 mm Brim-Breite.', 'min');
     }
     forceAuxFanProtection = true;
+  }
+
+  // 2b. Festigkeit: heißer drucken verbessert die Schichthaftung (innerhalb des Material-Fensters)
+  if (profile === 'strength') {
+    const th = MATERIAL_THERMAL[matChoice] || MATERIAL_THERMAL.pla;
+    const curT = toNum(plan.nozzle_temperature ? plan.nozzle_temperature.scalar : getScalarOrig('nozzle_temperature', th.nozzleInit), th.nozzleInit);
+    const tgtT = Math.min(th.nozzle[1], curT + 10);
+    if (tgtT > curT) applyRule('nozzle_temperature', String(tgtT), `Festigkeit: +${tgtT - curT} °C – die Schichten verschmelzen besser (höhere Layerhaftung).`, 'min');
+    applyRule('infill_wall_overlap', '25%', 'Festigkeit: Infill greift tiefer in die Wände und verzahnt beides.', 'min');
   }
 
   // 3. Düsendurchmesser & physikalische Schichthöhen-Schranken
@@ -1197,6 +1252,19 @@ function runOptimization(dry) {
       applyRule('layer_height', String(minNozzleLh), `Mindest-Schichthöhe für ${activeNozzle}-mm-Düse (≥ 25 % Düsendurchmesser).`, 'min');
     } else if (curLh > maxNozzleLh) {
       applyRule('layer_height', String(maxNozzleLh), `Max. Schichthöhe für ${activeNozzle}-mm-Düse (≤ 75 % Düsendurchmesser für sichere Layerhaftung).`, 'max');
+    }
+  }
+
+  // 3b. Feinere Schichten: Deck-/Bodenschichten mitziehen, damit die Schalendicke in mm erhalten bleibt
+  {
+    const lhOrig = toNum(getScalarOrig('layer_height', 0.2), 0.2);
+    const lhNew = toNum(plan.layer_height ? plan.layer_height.scalar : lhOrig, lhOrig);
+    if (lhNew < lhOrig - 1e-6) {
+      [['top_shell_layers', 5, 'Deck'], ['bottom_shell_layers', 3, 'Boden']].forEach(([k, fb, name]) => {
+        const nOrig = toNum(getScalarOrig(k, fb), fb);
+        const need = Math.ceil(nOrig * lhOrig / lhNew - 1e-6);
+        applyRule(k, String(need), `Feinere Schichten (${lhNew} mm): ${need} ${name}schichten halten die bisherige ${name}dicke von ${(nOrig * lhOrig).toFixed(2).replace('.', ',')} mm.`, 'min');
+      });
     }
   }
 
@@ -1345,7 +1413,7 @@ function runOptimization(dry) {
     const therm = MATERIAL_THERMAL[matChoice] || MATERIAL_THERMAL.pla;
     const dctx = {
       mat: matChoice, nozzle: activeNozzle, therm,
-      get: (key, fb) => toNum(plan[key] ? plan[key].scalar : getScalarOrig(key, fb), fb),
+      get: (key0, fb) => { const key = realKey(key0); return toNum(plan[key] ? plan[key].scalar : getScalarOrig(key, fb), fb); },
       temp: (delta) => {
         const cur = toNum(plan.nozzle_temperature ? plan.nozzle_temperature.scalar : getScalarOrig('nozzle_temperature', therm.nozzleInit), therm.nozzleInit);
         return Math.round(Math.max(therm.nozzle[0], Math.min(therm.nozzle[1] + 5, cur + delta)));
@@ -1392,8 +1460,17 @@ function runOptimization(dry) {
       const inp = flankInputs(cur);
       const risk = flankRisk(o, inp);
       if (!risk || !risk.risky) return;
-      const fix = planFlankFix(o, inp, { keepDensity: profile === 'speed' });
       const tag = `Flanken (${Math.round(risk.share * 100)} % der Oberfläche gerundet/geneigt)`;
+      if (profile === 'speed') {
+        // Rein optisch – das Schnell-Ziel tauscht Optik gegen Zeit, also nur hinweisen statt Waende/Schichten aufzustocken
+        if (!advisories.some(a => a.badge === 'Flanken')) advisories.push({
+          level: 'info', badge: 'Flanken',
+          title: 'Schnell-Ziel: Infill kann an gerundeten Flanken durchscheinen',
+          desc: `${tag}. Für Prototypen meist egal. Für Sichtteile „Alltag & Deko“ oder „Schönste Optik“ wählen – dann werden Wände und Deckschichten passend erhöht.`
+        });
+        return;
+      }
+      const fix = planFlankFix(o, inp, { keepDensity: false });
       applyRule('wall_loops', String(fix.wall_loops), `${tag}: mehr Wände machen die Haut über dem Infill dicker – das Füllmuster scheint nicht mehr durch.`, 'min');
       applyRule('top_shell_layers', String(fix.top_shell_layers), `${tag}: mehr Deckschichten schließen geneigte Flächen nach oben.`, 'min');
       applyRule('bottom_shell_layers', String(fix.bottom_shell_layers), `${tag}: mehr Bodenschichten schließen geneigte Flächen nach unten (Unterseite der Rundungen).`, 'min');
@@ -1447,6 +1524,17 @@ function runOptimization(dry) {
     applyRule('print_sequence', 'by object', 'Sequenzieller Druck Objekt-für-Objekt (weniger Leerfahrten & Stringing; Teile nach Höhe sortiert).');
   }
 
+  // 7b. Schnell-Ziel: zu langsam eingestellte Dateien auf P2S-Standardtempo anheben – nie über eine Obergrenze
+  //     (Material, Filigran-Schutz, Passung …); den Rest begrenzt danach der Volumenstrom-Deckel.
+  if (profile === 'speed') {
+    const P2S_STD = { outer_wall_speed: 200, inner_wall_speed: 300, sparse_infill_speed: 270, internal_solid_infill_speed: 250, top_surface_speed: 200 };
+    Object.entries(P2S_STD).forEach(([k, v]) => {
+      const tgt = Math.min(v, caps[k] === undefined ? Infinity : caps[k]);
+      const cur = toNum(plan[k] ? plan[k].scalar : getScalarOrig(k, v), v);
+      if (cur < tgt) applyRule(k, String(tgt), `Schnell: Tempo von ${cur} auf ${tgt} mm/s (P2S-Standard) – die Datei war langsamer eingestellt.`, 'min');
+    });
+  }
+
   // 8. Physikalische Kopplung: Stütz-Z-Abstand & Volumenstrom-Speed-Deckel
   {
     const effLh = toNum(plan.layer_height ? plan.layer_height.scalar : getScalarOrig('layer_height', 0.2), 0.2);
@@ -1466,10 +1554,18 @@ function runOptimization(dry) {
       (MATERIAL_THERMAL[matChoice] || MATERIAL_THERMAL.pla).mvs
     );
     if (activeMvs > 0 && effLh > 0 && effLw > 0) {
-      const vCap = Math.max(25, Math.floor(activeMvs / (effLh * effLw)));
-      applyRule('sparse_infill_speed', String(vCap), `Volumenstrom-Deckel (${activeMvs} mm³/s bei ${effLh}×${effLw} mm): begrenzt Infill-Speed auf ${vCap} mm/s gegen Unterextrusion.`, 'max');
-      applyRule('inner_wall_speed', String(vCap), `Volumenstrom-Deckel (${activeMvs} mm³/s): begrenzt Innenwand-Speed auf ${vCap} mm/s.`, 'max');
-      applyRule('outer_wall_speed', String(vCap), `Volumenstrom-Deckel (${activeMvs} mm³/s): begrenzt Außenwand-Speed auf ${vCap} mm/s.`, 'max');
+      // Jede Linienart mit ihrer eigenen Breite (Infill/Innenwand sind meist breiter als die Außenwand)
+      const lwOf = (k) => {
+        const raw = plan[k] ? plan[k].scalar : getScalarOrig(k, 0);
+        const v = String(raw).endsWith('%') ? activeNozzle * toNum(raw, 0) / 100 : toNum(raw, 0);
+        return v > 0 ? v : effLw;
+      };
+      [['sparse_infill_speed', 'sparse_infill_line_width', 'Infill'], ['inner_wall_speed', 'inner_wall_line_width', 'Innenwand'],
+       ['outer_wall_speed', 'outer_wall_line_width', 'Außenwand']].forEach(([k, lk, name]) => {
+        const w = lwOf(lk);
+        const vCap = Math.max(25, Math.floor(activeMvs / (effLh * w)));
+        applyRule(k, String(vCap), `Volumenstrom-Deckel (${activeMvs} mm³/s bei ${effLh}×${w} mm): begrenzt ${name}-Tempo auf ${vCap} mm/s – schneller kann die Düse nicht schmelzen.`, 'max');
+      });
     }
   }
 
@@ -2455,7 +2551,8 @@ function buildSlicerChecks(cfg) {
   const th = MATERIAL_THERMAL[det.code];
   if (th) {
     const nt = toNum(asArray(getVal(cfg, 'nozzle_temperature'))[0], 0);
-    const bt = toNum(asArray(getVal(cfg, 'bed_temperature'))[0], 0);
+    const btKey = bedTempKey(cfg, null, false);
+    const bt = toNum(asArray(getVal(cfg, btKey))[0], 0);
     const matLabel = det.code.toUpperCase().replace('_', '-');
     if (nt > 0 && (nt < th.nozzle[0] || nt > th.nozzle[1])) {
       slicerChecks.push({
@@ -2474,7 +2571,7 @@ function buildSlicerChecks(cfg) {
         kbKey: 'bed_temperature',
         title: `Betttemperatur ${bt} °C außerhalb des ${matLabel}-Fensters (${th.bed[0]}–${th.bed[1]} °C)`,
         desc: 'Zu kalt: schlechte Haftung, Warping. Zu heiß: Elefantenfuß, Ablöseprobleme.',
-        meta: `bed_temperature = ${bt}, Material erkannt: ${det.label}`
+        meta: `${btKey} = ${bt}, Material erkannt: ${det.label}`
       });
     }
     if (th.enclosure) {

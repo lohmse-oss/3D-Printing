@@ -1017,6 +1017,7 @@
     .gauge-val b { color: var(--text, #e8edf5); }
     .gauge-eff { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 8px; }
     .gauge-eff .metric-chip.good { color: var(--ok); } .gauge-eff .metric-chip.bad { color: var(--warn); }
+    .rating-dots { letter-spacing: 1px; font-size: 0.85em; color: var(--accent, currentColor); white-space: nowrap; }
     @media (max-width: 560px) { .gauge-row { grid-template-columns: 1fr 6rem; } .gauge-row .gauge-track { grid-column: 1 / -1; order: 3; } }
     .purpose-card:hover { border-color: #3b475d; }
     .purpose-card.selected { border-color: var(--accent); background: var(--accent-soft); }
