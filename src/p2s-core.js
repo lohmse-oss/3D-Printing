@@ -248,7 +248,11 @@ function evaluatePlateLayout(objects, cfg) {
     }
   });
 
-  const minRecommendedGap = hasExplicitBrim ? (brimWidth * 2 + 1.5) : 2.5;
+  const isSequential = String(cfg.print_sequence || 'by layer') === 'by object';
+  const minRecommendedGap = Math.max(
+    hasExplicitBrim ? (brimWidth * 2 + 1.5) : 2.5,
+    isSequential ? 45 : 0
+  );
   for (let i = 0; i < objects.length; i++) {
     for (let j = i + 1; j < objects.length; j++) {
       const a = objects[i], b = objects[j];
@@ -261,8 +265,14 @@ function evaluatePlateLayout(objects, cfg) {
         raiseSeverity(a, 'crit', `Kollision / Überlappung mit "${b.name}"!`);
         raiseSeverity(b, 'crit', `Kollision / Überlappung mit "${a.name}"!`);
       } else if (dist < minRecommendedGap) {
-        raiseSeverity(a, 'warn', `Sehr geringer Abstand (${dist.toFixed(1)} mm) zu "${b.name}".`);
-        raiseSeverity(b, 'warn', `Sehr geringer Abstand (${dist.toFixed(1)} mm) zu "${a.name}".`);
+        const reasonTag = isSequential
+          ? `Sequenzieller Druck („Nach Objekt“): Abstand (${dist.toFixed(1)} mm) zu "${b.name}" zu gering für den Druckkopf (≥ 45 mm nötig).`
+          : `Sehr geringer Abstand (${dist.toFixed(1)} mm) zu "${b.name}"${hasExplicitBrim ? ` (Brim-Überlappung bei ${brimWidth} mm Brim)` : ''}.`;
+        const reasonTagB = isSequential
+          ? `Sequenzieller Druck („Nach Objekt“): Abstand (${dist.toFixed(1)} mm) zu "${a.name}" zu gering für den Druckkopf (≥ 45 mm nötig).`
+          : `Sehr geringer Abstand (${dist.toFixed(1)} mm) zu "${a.name}"${hasExplicitBrim ? ` (Brim-Überlappung bei ${brimWidth} mm Brim)` : ''}.`;
+        raiseSeverity(a, 'warn', reasonTag);
+        raiseSeverity(b, 'warn', reasonTagB);
       }
     }
   }

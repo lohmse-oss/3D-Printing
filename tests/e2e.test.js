@@ -38,6 +38,10 @@ function ok(cond, name, extra) {
   ok((await page.title()).includes('Druck-Coach'), 'Titel: P2S Druck-Coach');
   ok(await page.locator('#appFooter').isVisible(), 'Footer auch ohne Datei sichtbar');
 
+  // App-Shell (ab 5.7.0): Arbeitsschritte liegen in getrennten Panes, Navigation ueber die Menueleiste
+  // Werkzeug-Panels: Kosten und Doktor sind seit 5.7.0 standardmaessig offen -> nur oeffnen, nie zuklappen
+  const openTool = async (sel) => { if (!(await page.locator(sel).evaluate(e => e.open))) await page.click(sel + ' > summary'); };
+  const go = async (step) => { await page.click(`.nav-item[data-step="${step}"]`); await page.waitForTimeout(150); };
   console.log('Datei laden (TreeBowl12.3mf, ~11 MB / 80 MB Mesh)');
   // Main-Thread-Responsiveness: laengste Luecke zwischen zwei Animation-Frames waehrend des Ladens
   await page.evaluate(() => {
@@ -69,7 +73,7 @@ function ok(cond, name, extra) {
   ok(await page.locator('.purpose-card .tag').count() === 1, 'Vorschlag-Markierung sichtbar');
   ok((await page.locator('#materialPills .chip').count()) <= 6, 'Material: max. 6 Auswahlchips');
   ok((await page.locator('#detectedMatTag').innerText()).trim() === 'PLA', 'Material-Label ohne Duplikate');
-  ok(!(await page.locator('#expertPanel').evaluate(e => e.open)), 'Experten-Bereich standardmaessig zugeklappt');
+  ok(await page.locator('[data-pane="expert"]').evaluate(e => e.classList.contains('hidden')), 'Experten-Bereich ist ein eigener Schritt und standardmaessig nicht im Blick');
 
   // Ueberladung: sichtbare Befunde + Empfehlungen im Standard begrenzt
   const visibleItems = await page.locator('#findingsList .finding, #recoList .finding').count();
@@ -93,6 +97,7 @@ function ok(cond, name, extra) {
   ok(/Wandlinien/.test(await page.locator('#recoList').innerText()) || (await page.locator('#more-reco, [data-act="recos-more"]').count()) > 0, 'Festigkeit: Wandlinien-Empfehlung vorhanden/erreichbar');
 
   // Empfehlung abschalten
+  await go('audit');
   const cntBefore = (await page.locator('#recoCount').innerText());
   await page.locator('.switch').first().click();
   ok((await page.locator('#recoCount').innerText()) !== cntBefore, 'Empfehlung abschaltbar (Zaehler aktualisiert)');
@@ -104,13 +109,15 @@ function ok(cond, name, extra) {
     ok((await page.locator('#recoList .finding').count()) > n0, 'weitere Empfehlungen aufklappbar');
   }
 
-  // Segmente: Anordnung nicht veraendern
+  // Segmente: Anordnung nicht veraendern (Feinabstimmung im Pane "Optimieren")
+  await go('optimize');
   await page.click('.seg[data-target="layoutStrategy"] button[data-value="keep_original"]');
   await page.waitForTimeout(300);
   ok(!/Anordnung auf der Platte/.test(await page.locator('#recoList').innerText()), 'Anordnung "nicht veraendern" blendet Layout-Empfehlung aus');
   await page.click('.seg[data-target="layoutStrategy"] button[data-value="consolidate"]');
 
-  // Material per Chip
+  // Material per Chip (Pane "Optimieren")
+  await go('optimize');
   await page.click('#materialPills .chip[data-mat="petg"]');
   await page.waitForTimeout(300);
   ok(/PETG/.test(await page.locator('.verdict-card').innerText()), 'Materialwechsel (PETG) im Urteil sichtbar');
@@ -142,8 +149,9 @@ function ok(cond, name, extra) {
 
   // Werkzeuge: Kosten, Varianten, Passung
   console.log('Werkzeuge');
+  await go('tools');
   ok(/g/.test(await page.locator('#costSummary').innerText()) && /€/.test(await page.locator('#costSummary').innerText()), 'Kosten-Kurzinfo (g, €) im Kopf des Werkzeugs');
-  await page.click('#toolCost > summary');
+  await openTool('#toolCost');
   const costTxt = await page.locator('#costTable').innerText();
   ok(/Filament/.test(costTxt) && /Druckzeit/.test(costTxt) && /Kosten/.test(costTxt), 'Kostentabelle: Filament, Kosten, Druckzeit');
   const vol = await page.evaluate(() => appState.originalPlates[0].objects[0].volumeMm3);
@@ -155,27 +163,31 @@ function ok(cond, name, extra) {
   await page.fill('#costPrice', '40'); await page.press('#costPrice', 'Enter'); await page.waitForTimeout(200);
   ok(/40,00 €\/kg/.test(await page.locator('#costTable').innerText()), 'Spulenpreis wirkt auf Kosten');
 
-  await page.click('#toolVariants > summary'); await page.waitForTimeout(500);
+  await openTool('#toolVariants'); await page.waitForTimeout(500);
   ok((await page.locator('#variantsBody tbody tr').count()) === 5, 'Varianten-Vergleich: 5 Zeilen');
   await page.click('#variantsBody [data-act="pick-profile"][data-profile="speed"]'); await page.waitForTimeout(500);
   ok(await page.locator('.purpose-card.selected[data-profile="speed"]').count() === 1, 'Variante uebernehmen setzt das Ziel');
 
-  await page.click('#toolFit > summary');
+  await openTool('#toolFit');
   await page.click('#fitSeg button[data-value="thread"]'); await page.waitForTimeout(500);
   ok(/0,30 mm/.test(await page.locator('#fitHint').innerText()), 'Passung Gewinde: Spiel 0,30 mm (PLA, 0,4 mm)');
   const fitKeys = await page.evaluate(() => appState.paramDiffs.map(d => d.key).join(' '));
   ok(/precise_outer_wall/.test(fitKeys) && /xy_hole_compensation/.test(fitKeys), 'Passung: Bohrungs-Ausgleich und praezise Aussenwand');
+  await go('optimize');
   await page.click('#materialPills .chip[data-mat="abs_asa"]'); await page.waitForTimeout(500);
   ok(/schwindet/.test(await page.locator('#recoList').innerText()) && (await page.locator('[data-act="apply-scale"]').count()) === 1, 'ABS + Passung: Schwindungs-Hinweis mit Skalieren-Button');
+  await go('audit');
   await page.click('[data-act="apply-scale"]'); await page.waitForTimeout(500);
+  await go('optimize');
   ok(Number(await page.inputValue('#scalePercent')) === 100.7, 'Schwindungsausgleich setzt 100,7 %');
   await page.click('#scaleChips .chip[data-scale="100"]');
   await page.click('#materialPills .chip[data-mat="auto"]');
+  await go('tools');
   await page.click('#fitSeg button[data-value="none"]'); await page.waitForTimeout(300);
 
   // Problem-Doktor
   console.log('Problem-Doktor');
-  await page.click('#toolDoctor > summary');
+  await openTool('#toolDoctor');
   ok((await page.locator('#doctorChips .chip').count()) === 14, 'Doktor: 14 Symptome');
   await page.click('#doctorChips .chip[data-symptom="stringing"]'); await page.waitForTimeout(500);
   const docKeys = await page.evaluate(() => appState.paramDiffs.map(d => d.key).join(' '));
@@ -187,15 +199,15 @@ function ok(cond, name, extra) {
 
   // Plate, Objekte, Experte
   ok((await page.locator('#objectsTableBody tr').count()) >= 1, 'Objekttabelle gefuellt');
-  await page.click('#expertPanel > summary');
+  await go('expert');
+  ok(await page.locator('#expertPanel').evaluate(e => e.open), 'Experte: Panel im eigenen Schritt geoeffnet');
   ok((await page.locator('#rawTableBody tr').count()) > 20, 'Experte: Rohparameter-Tabelle gefuellt');
-  await page.click('#expertPanel > summary');
 
   // Parameter-Lexikon
   await page.click('#btnOpenGuide');
   ok(await page.locator('#guideSection').isVisible() && (await page.locator('#guideGrid > *').count()) >= 40, 'Parameter-Lexikon (>= 40 Eintraege)');
   await page.click('#btnCloseGuide');
-  ok(await page.locator('#verdictCard').isVisible(), 'Zurueck zum Coach');
+  ok(await page.locator('#guideSection').isHidden() && await page.locator('.nav-item.active:not(#btnOpenGuide)').count() === 1, 'Zurueck zum Coach (letzter Arbeitsschritt)');
 
   // Footer: Versions- und Release-Info
   const pkg = require(path.join(ROOT, 'package.json'));
@@ -271,7 +283,7 @@ function ok(cond, name, extra) {
     ok(res.n >= 2 && bytes.slice(0, 2).toString() === 'PK' && bytes.length > 1e6, `Bruecke: ${res.n} Etappen, ${bytes.length} Bytes, ZIP-Signatur "PK"`);
     ok(await apk.evaluate(() => window.__p2sBack() === false), 'Zurueck-Handler: ohne offenes Lexikon/Dialog = false (App darf schliessen)');
     await apk.click('#btnOpenGuide');
-    ok(await apk.evaluate(() => window.__p2sBack() === true) && await apk.locator('#verdictCard').isVisible(), 'Zurueck-Handler schliesst das Lexikon');
+    ok(await apk.evaluate(() => window.__p2sBack() === true) && await apk.locator('#guideSection').isHidden(), 'Zurueck-Handler schliesst das Lexikon');
     await apk.close();
   }
 
@@ -280,9 +292,12 @@ function ok(cond, name, extra) {
   await mob.goto(HTML);
   await mob.setInputFiles('#fileInput', SAMPLE);
   await mob.waitForFunction(() => document.querySelectorAll('#findingsList > *').length > 0, null, { timeout: 120000 });
-  for (const id of ['#toolCost', '#toolVariants', '#toolFit']) await mob.click(id + ' > summary');
-  await mob.waitForTimeout(400);
-  ok(!(await mob.evaluate(() => document.documentElement.scrollWidth > window.innerWidth)), 'kein horizontales Scrollen auf dem Handy');
+  await mob.evaluate(() => document.querySelectorAll('details.tool').forEach(d => { d.open = true; }));
+  for (const step of ['optimize', 'audit', 'tools', 'expert']) {
+    await mob.click(`.nav-item[data-step="${step}"]`);
+    await mob.waitForTimeout(300);
+    ok(!(await mob.evaluate(() => document.documentElement.scrollWidth > window.innerWidth)), `kein horizontales Scrollen auf dem Handy (${step})`);
+  }
   await mob.close();
 
   console.log('Offline / Fehlerfreiheit');

@@ -19,6 +19,11 @@ Für Updates ohne Neuinstallation immer mit demselben Schlüssel signieren:
 sicher aufbewahren, **nicht** ins Repository legen). Aufbau: `android/` = minimale WebView-Hülle (`MainActivity.java`), die `p2s-druck-coach.html`
 als Asset über `WebViewAssetLoader` lädt; Downloads gehen über die Brücke `P2SNative` in den Downloads-Ordner.
 
+## Oberfläche (ab 5.7.0)
+
+Linke Menübar mit den Arbeitsschritten *Datei → Optimieren → Prüfung → Werkzeuge → Experte* (Live-Badges für Empfehlungen/Befunde,
+dauerhafter Export-Button) und rechts eine fixierte **Live-Druckplatte** (Taste `V` wechselt Vorher/Nachher). Das Parameter-Lexikon ist ein eigener Schritt.
+
 ## Bedienung in drei Schritten
 
 1. **Wofür druckst du?** Fünf Einsatzziele für die Heimanwendung: *Alltag & Deko*, *Hält was aus*, *Passgenau*,
@@ -46,7 +51,8 @@ zugeklappten *Experten-Bereich* bzw. hinter dem Button im Kopf.
 
 ## Was die Intelligenz im Tool macht
 
-- Layout-Prüfung: Cutter-/Purge-/Aux-Lüfter-Zonen, Kollisionen, Kippgefahr, Überstand; 2D-Bin-Packing mit Hüllenprüfung
+- Layout-Prüfung: Cutter-/Purge-/Aux-Lüfter-Zonen, Kollisionen, Kippgefahr, Überstand; 2D-Bin-Packing mit Convex-Hull-Nesting (Best-of-3-Sortierung, Brim-Breite und Druckkopf-Abstand 48 mm bei „Nach Objekt“ eingerechnet, Bauteile aufsteigend nach Höhe)
+- Volumenstrom-Deckel: Infill-/Wandtempo werden über V_max / (Schichthöhe × Linienbreite) begrenzt, Schichthöhe nur im Düsenfenster 25–75 %
 - Mesh-Prüfung: nicht-mannigfaltige und offene Kanten (wie Slicer sie melden) mit Erklärung
 - Flanken-Check: Anteil gerundeter/geneigter Flächen (15–75°) aus der Mesh-Geometrie + Haut-Dicke (Wände, Deck-/Bodenschichten) im Verhältnis zum Infill-Linienabstand → warnt, wenn sich das Füllmuster abzeichnet („durchbrochene“ Flanken), und hebt Wände/Schichten/Infill minimal an
 - Slicer-Prüfung: Schichthöhe vs. Düse, Volumenstrom, Temperaturen je Material, Infill-Muster, Brim, Stützen u. a.

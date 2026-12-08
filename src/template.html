@@ -13,355 +13,399 @@
   </style>
 </head>
 
-<body>
-  <div class="container">
-    <header class="app-header">
-      <div class="brand">
-        <svg class="brand-mark" viewBox="0 0 32 32" width="38" height="38" aria-hidden="true">
-          <rect width="32" height="32" rx="8" fill="#00ae42"/>
-          <path d="M16 6l9 4.5-9 4.5-9-4.5z" fill="#fff"/>
-          <path d="M7 15.5l9 4.5 9-4.5" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" opacity=".85"/>
-          <path d="M7 20.5l9 4.5 9-4.5" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" opacity=".6"/>
-        </svg>
-        <div>
-          <h1>P2S Druck-Coach</h1>
-          <p class="subtitle">Prüft deine Bambu-Studio-Datei und optimiert sie automatisch – lokal im Browser, ohne Upload.</p>
-        </div>
-      </div>
-      <div class="header-actions">
-        <span class="printer-pill">Bambu Lab P2S</span>
-        <button class="btn btn-secondary" id="btnOpenGuide" title="Alle Slicer-Parameter einfach erklärt">Parameter-Lexikon</button>
-      </div>
-    </header>
-
-    <div id="errorBanner" class="error-banner hidden" role="alert"></div>
-    <div id="noticeBanner" class="notice-banner hidden" role="status"></div>
-
-    <div class="dropzone" id="dropzone">
+<body class="has-shell">
+  <div class="app-shell">
+    <!-- LINKE MENÜBAR -->
+    <aside class="sidebar" aria-label="Arbeitsschritte">
       <div>
-        <p style="margin:0;"><strong>.3mf-Datei auswählen</strong> oder hierher ziehen</p>
-        <p class="subtitle" style="margin:0.2rem 0 0;">Aus Bambu Studio: <em>Datei → Exportieren → Alle Platten als .3mf</em> · bleibt auf deinem Rechner</p>
-      </div>
-      <span id="loadedFileBadge" class="hidden" style="font-size:0.82rem;color:var(--accent);font-weight:600;">Neue Datei laden…</span>
-      <input type="file" id="fileInput" accept=".3mf,.json,.config">
-    </div>
-
-    <ol class="steps" id="emptyState">
-      <li><strong>Datei laden</strong><span>Der Coach liest Platten, Bauteile und Slicer-Einstellungen.</span></li>
-      <li><strong>Ziel wählen</strong><span>Alltag, Festigkeit, Passgenau, Optik oder schnell – mehr musst du nicht wissen.</span></li>
-      <li><strong>Optimierte Datei laden</strong><span>Probleme werden behoben, Layout und Parameter angepasst – bereit für Bambu Studio.</span></li>
-    </ol>
-
-    <!-- PARAMETER-LEXIKON (Zusatzfunktion, jederzeit erreichbar) -->
-    <div id="guideSection" class="guide-section hidden">
-      <div class="guide-hero">
-        <button class="btn btn-secondary" id="btnCloseGuide" style="margin-bottom:0.8rem;">← Zurück zum Druck-Coach</button>
-        <div class="panel-header" style="margin-bottom:0.35rem;">
-          <h2 class="panel-title" style="font-size:1.18rem;color:#bae6fd;">Parameter-Lexikon: Bambu Studio für den P2S</h2>
-          <span id="guideCountBadge" class="printer-pill" style="background:var(--guide-soft);color:#7dd3fc;border-color:rgba(14,165,233,0.45);">0 Parameter</span>
-        </div>
-        <p class="subtitle" style="margin:0;">
-          Jeder Parameter ist nach vier Praxisfragen aufgeschlüsselt: <strong>Was macht er?</strong> · <strong>Wie wirkt er?</strong> · <strong>Was kann man falsch machen?</strong> · <strong>Was ist gut?</strong>
-          Tipp: Fahre in der Analyse oder im Optimierer mit der Maus über beliebige <span class="info-tip">i</span>-Symbole oder klicke einen Parameter an.
-        </p>
-
-        <div class="raw-controls" style="margin-top:0.9rem;margin-bottom:0;">
-          <input type="text" id="guideSearchInput" placeholder="Guide durchsuchen (z. B. wall_loops, Warping, Stringing, VFA, Bohrung, Infill, Kühlung, Brim)...">
+        <div class="sidebar-brand">
+          <svg class="brand-mark" viewBox="0 0 32 32" width="34" height="34" aria-hidden="true">
+            <rect width="32" height="32" rx="8" fill="#00ae42"/>
+            <path d="M16 6l9 4.5-9 4.5-9-4.5z" fill="#fff"/>
+            <path d="M7 15.5l9 4.5 9-4.5" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" opacity=".85"/>
+            <path d="M7 20.5l9 4.5 9-4.5" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" opacity=".6"/>
+          </svg>
+          <div>
+            <div class="sidebar-brand-title">P2S Druck-Coach</div>
+            <div class="stat-sub">Bambu Lab P2S · 100 % lokal</div>
+          </div>
         </div>
 
-        <div class="guide-filter-bar" id="guideCatFilters">
-          <button class="guide-cat-btn active" data-cat="all">Alle Kategorien</button>
-          <button class="guide-cat-btn" data-cat="walls">Wände &amp; Struktur</button>
-          <button class="guide-cat-btn" data-cat="infill">Infill &amp; Kern</button>
-          <button class="guide-cat-btn" data-cat="speed_quality">Speed &amp; Oberfläche</button>
-          <button class="guide-cat-btn" data-cat="cooling_material">Kühlung &amp; Filament</button>
-          <button class="guide-cat-btn" data-cat="adhesion_fit">Haftung &amp; Passform</button>
-          <button class="guide-cat-btn" data-cat="support_layout">Stützen &amp; P2S-Layout</button>
-        </div>
+        <nav class="nav-list" id="stepNav">
+          <button class="nav-item active" data-step="upload">
+            <span class="nav-label"><span class="nav-step-num">1</span>Upload &amp; Urteil</span>
+          </button>
+          <button class="nav-item" data-step="optimize" data-requires-file="1" disabled>
+            <span class="nav-label"><span class="nav-step-num">2</span>Optimieren</span>
+            <span class="nav-badge" id="navBadgeRecos"></span>
+          </button>
+          <button class="nav-item" data-step="audit" data-requires-file="1" disabled>
+            <span class="nav-label"><span class="nav-step-num">3</span>Prüfung</span>
+            <span class="nav-badge" id="navBadgeFindings"></span>
+          </button>
+          <button class="nav-item" data-step="tools" data-requires-file="1" disabled>
+            <span class="nav-label"><span class="nav-step-num">4</span>Werkzeuge</span>
+          </button>
+          <button class="nav-item" data-step="expert" data-requires-file="1" disabled>
+            <span class="nav-label"><span class="nav-step-num">5</span>Experte</span>
+          </button>
+          <button class="nav-item" data-step="guide" id="btnOpenGuide">
+            <span class="nav-label"><span class="nav-step-num">?</span>Parameter-Lexikon</span>
+          </button>
+        </nav>
       </div>
 
-      <div class="guide-grid" id="guideGrid"></div>
-    </div>
+      <!-- DAUERHAFTER EXPORT IN DER SIDEBAR -->
+      <div class="sidebar-export hidden" id="sidebarExport">
+        <div>
+          <strong id="actionTitle" style="font-size:0.88rem;display:block;">Optimierte Datei bereit</strong>
+          <span class="stat-sub" id="actionSub" style="display:block;line-height:1.35;margin-top:0.15rem;">Neu slicen in Bambu Studio nicht vergessen.</span>
+        </div>
+        <button class="btn btn-primary" id="btnDownload3mf">Optimierte .3mf laden</button>
+        <div class="sidebar-export-sub">
+          <button class="btn btn-secondary btn-sm" id="btnReport" title="Prüfbericht als eigenständige HTML-Datei">Bericht (.html)</button>
+          <button class="btn btn-secondary btn-sm" id="btnDownloadJson" title="Nur die Slicer-Einstellungen als project_settings.config">Nur JSON</button>
+        </div>
+      </div>
+    </aside>
 
-    <!-- ERGEBNIS -->
-    <div id="results" class="hidden">
-      <section class="verdict-card" id="verdictCard" aria-live="polite"></section>
+    <!-- MITTLERER ARBEITSBEREICH + RECHTE LIVE-PLATTE -->
+    <div class="workspace-scroll" id="workspaceScroll">
+      <div id="errorBanner" class="error-banner hidden" role="alert"></div>
+      <div id="noticeBanner" class="notice-banner hidden" role="status"></div>
 
-      <div class="coach-grid">
-        <section class="panel choice-panel">
-          <h2 class="step-title"><span class="step-no">1</span> Wofür druckst du?</h2>
-          <div class="purpose-grid" id="profileCards">
-            <button class="purpose-card selected" data-profile="balanced"><b>Alltag &amp; Deko</b><span>Solide Allround-Einstellung für die meisten Drucke.</span></button>
-            <button class="purpose-card" data-profile="strength"><b>Hält was aus</b><span>Halter, Klammern, Werkzeug – mechanisch belastbar.</span></button>
-            <button class="purpose-card" data-profile="stiffness"><b>Passgenau</b><span>Gewinde, Bohrungen, Steckverbindungen und Gehäuse.</span></button>
-            <button class="purpose-card" data-profile="quality"><b>Schönste Optik</b><span>Glatte Oberflächen für Sichtteile, Figuren und Geschenke.</span></button>
-            <button class="purpose-card" data-profile="speed"><b>Schnell &amp; sparsam</b><span>Prototypen und Testdrucke mit wenig Zeit und Material.</span></button>
-          </div>
-          <p class="hint" id="purposeHint"></p>
-          <div class="goal-gauges" id="goalGauges" aria-label="Wirkung des gewählten Ziels"></div>
+      <div class="workspace no-plate" id="workspace">
+        <main class="workspace-main">
 
-          <h2 class="step-title"><span class="step-no">2</span> Welches Filament?</h2>
-          <div class="chip-row" id="materialPills">
-            <button class="chip selected" data-mat="auto">Automatisch <small id="detectedMatTag">aus Datei</small></button>
-            <button class="chip" data-mat="pla">PLA</button>
-            <button class="chip" data-mat="petg">PETG</button>
-            <button class="chip" data-mat="abs_asa">ABS / ASA</button>
-            <button class="chip" data-mat="tpu">TPU (flexibel)</button>
-          </div>
+          <!-- SCHRITT 1: UPLOAD & GESAMTURTEIL -->
+          <section data-pane="upload">
+            <div class="dropzone" id="dropzone">
+              <div>
+                <p style="margin:0;"><strong>.3mf-Datei auswählen</strong> oder hierher ziehen</p>
+                <p class="subtitle" style="margin:0.2rem 0 0;">Aus Bambu Studio: <em>Datei → Exportieren → Alle Platten als .3mf</em> · bleibt auf deinem Rechner</p>
+              </div>
+              <span id="loadedFileBadge" class="hidden" style="font-size:0.82rem;color:var(--accent);font-weight:600;">Neue Datei laden…</span>
+              <input type="file" id="fileInput" accept=".3mf,.json,.config">
+            </div>
 
-          <h2 class="step-title"><span class="step-no">3</span> Feinabstimmung</h2>
-          <div class="seg-group">
-            <div class="seg-label">Stützen</div>
-            <div class="seg" data-target="optSupportMode">
-              <button data-value="auto">Automatisch</button>
-              <button data-value="support_free">Möglichst ohne</button>
-              <button data-value="clean_interface">Saubere Fläche</button>
-            </div>
-          </div>
-          <div class="seg-group">
-            <div class="seg-label">Haftung am Druckbett</div>
-            <div class="seg" data-target="optAdhesionMode">
-              <button data-value="auto">Automatisch</button>
-              <button data-value="standard_brim">Sicher (Brim)</button>
-              <button data-value="anti_warp_max">Maximal</button>
-            </div>
-          </div>
-          <div class="seg-group">
-            <div class="seg-label">Anordnung auf der Platte</div>
-            <div class="seg" data-target="layoutStrategy">
-              <button data-value="consolidate">Automatisch optimieren</button>
-              <button data-value="keep_original">Nicht verändern</button>
-            </div>
-          </div>
+            <ol class="steps" id="emptyState">
+              <li><strong>Datei laden</strong><span>Der Coach liest Platten, Bauteile und Slicer-Einstellungen.</span></li>
+              <li><strong>Ziel wählen</strong><span>Alltag, Festigkeit, Passgenau, Optik oder schnell – mehr musst du nicht wissen.</span></li>
+              <li><strong>Optimierte Datei laden</strong><span>Probleme werden behoben, Layout und Parameter angepasst – bereit für Bambu Studio.</span></li>
+            </ol>
 
-          <h2 class="step-title"><span class="step-no">4</span> Größe anpassen <small class="step-opt">(optional)</small></h2>
-          <div class="scale-box">
-            <div class="scale-row">
-              <input type="range" id="scaleRange" min="20" max="300" step="1" value="100" aria-label="Skalierung in Prozent">
-              <label class="scale-input"><input type="number" id="scalePercent" min="10" max="500" step="1" value="100" aria-label="Skalierung in Prozent"><span>%</span></label>
+            <div id="results" class="hidden">
+              <section class="verdict-card" id="verdictCard" aria-live="polite"></section>
+              <div style="display:flex;justify-content:flex-end;">
+                <button class="btn btn-primary" type="button" data-goto-step="optimize">Weiter zu Schritt 2: Optimieren →</button>
+              </div>
             </div>
-            <div class="chip-row" id="scaleChips">
-              <button class="chip" data-scale="50">50 %</button>
-              <button class="chip" data-scale="75">75 %</button>
-              <button class="chip" data-scale="100">100 %</button>
-              <button class="chip" data-scale="125">125 %</button>
-              <button class="chip" data-scale="150">150 %</button>
-              <button class="chip" id="btnFitBed">Aufs Bett einpassen</button>
-            </div>
-            <p class="hint" id="scaleHint"></p>
-          </div>
-        </section>
-
-        <div class="coach-col">
-          <section class="panel">
-            <div class="panel-header">
-              <h2 class="panel-title">Das habe ich gefunden</h2>
-              <span class="stat-sub" id="findingsCount"></span>
-            </div>
-            <div id="findingsList"></div>
           </section>
 
+          <!-- SCHRITT 2: OPTIMIEREN (Ziel, Material, Feinabstimmung, Größe) -->
+          <section data-pane="optimize" class="hidden">
+            <section class="panel choice-panel">
+              <h2 class="step-title"><span class="step-no">1</span> Wofür druckst du?</h2>
+              <div class="purpose-grid" id="profileCards">
+                <button class="purpose-card selected" data-profile="balanced"><b>Alltag &amp; Deko</b><span>Solide Allround-Einstellung für die meisten Drucke.</span></button>
+                <button class="purpose-card" data-profile="strength"><b>Hält was aus</b><span>Halter, Klammern, Werkzeug – mechanisch belastbar.</span></button>
+                <button class="purpose-card" data-profile="stiffness"><b>Passgenau</b><span>Gewinde, Bohrungen, Steckverbindungen und Gehäuse.</span></button>
+                <button class="purpose-card" data-profile="quality"><b>Schönste Optik</b><span>Glatte Oberflächen für Sichtteile, Figuren und Geschenke.</span></button>
+                <button class="purpose-card" data-profile="speed"><b>Schnell &amp; sparsam</b><span>Prototypen und Testdrucke mit wenig Zeit und Material.</span></button>
+              </div>
+              <p class="hint" id="purposeHint"></p>
+              <div class="goal-gauges" id="goalGauges" aria-label="Wirkung des gewählten Ziels"></div>
+
+              <h2 class="step-title"><span class="step-no">2</span> Welches Filament?</h2>
+              <div class="chip-row" id="materialPills">
+                <button class="chip selected" data-mat="auto">Automatisch <small id="detectedMatTag">aus Datei</small></button>
+                <button class="chip" data-mat="pla">PLA</button>
+                <button class="chip" data-mat="petg">PETG</button>
+                <button class="chip" data-mat="abs_asa">ABS / ASA</button>
+                <button class="chip" data-mat="tpu">TPU (flexibel)</button>
+              </div>
+
+              <h2 class="step-title"><span class="step-no">3</span> Feinabstimmung</h2>
+              <div class="seg-group">
+                <div class="seg-label">Stützen</div>
+                <div class="seg" data-target="optSupportMode">
+                  <button data-value="auto">Automatisch</button>
+                  <button data-value="support_free">Möglichst ohne</button>
+                  <button data-value="clean_interface">Saubere Fläche</button>
+                </div>
+              </div>
+              <div class="seg-group">
+                <div class="seg-label">Haftung am Druckbett</div>
+                <div class="seg" data-target="optAdhesionMode">
+                  <button data-value="auto">Automatisch</button>
+                  <button data-value="standard_brim">Sicher (Brim)</button>
+                  <button data-value="anti_warp_max">Maximal</button>
+                </div>
+              </div>
+              <div class="seg-group">
+                <div class="seg-label">Anordnung auf der Platte</div>
+                <div class="seg" data-target="layoutStrategy">
+                  <button data-value="consolidate">Automatisch optimieren</button>
+                  <button data-value="keep_original">Nicht verändern</button>
+                </div>
+              </div>
+
+              <h2 class="step-title"><span class="step-no">4</span> Größe anpassen <small class="step-opt">(optional)</small></h2>
+              <div class="scale-box">
+                <div class="scale-row">
+                  <input type="range" id="scaleRange" min="20" max="300" step="1" value="100" aria-label="Skalierung in Prozent">
+                  <label class="scale-input"><input type="number" id="scalePercent" min="10" max="500" step="1" value="100" aria-label="Skalierung in Prozent"><span>%</span></label>
+                </div>
+                <div class="chip-row" id="scaleChips">
+                  <button class="chip" data-scale="50">50 %</button>
+                  <button class="chip" data-scale="75">75 %</button>
+                  <button class="chip" data-scale="100">100 %</button>
+                  <button class="chip" data-scale="125">125 %</button>
+                  <button class="chip" data-scale="150">150 %</button>
+                  <button class="chip" id="btnFitBed">Aufs Bett einpassen</button>
+                </div>
+                <p class="hint" id="scaleHint"></p>
+              </div>
+            </section>
+          </section>
+
+          <!-- SCHRITT 3: PRÜFUNG & EMPFEHLUNGEN -->
+          <section data-pane="audit" class="hidden">
+            <div class="audit-split">
+              <section class="panel">
+                <div class="panel-header">
+                  <h2 class="panel-title">Das habe ich gefunden</h2>
+                  <span class="stat-sub" id="findingsCount"></span>
+                </div>
+                <div id="findingsList"></div>
+              </section>
+
+              <section class="panel">
+                <div class="panel-header">
+                  <h2 class="panel-title">Das würde ich ändern</h2>
+                  <span class="stat-sub" id="recoCount"></span>
+                </div>
+                <div id="recoList"></div>
+              </section>
+            </div>
+          </section>
+
+          <!-- SCHRITT 4: WERKZEUGE -->
+          <section data-pane="tools" class="hidden">
+            <section class="tools" id="toolsPanel">
+              <h2 class="tools-title">Werkzeuge</h2>
+              <details class="tool" id="toolDoctor" open>
+                <summary><b>Problem-Doktor</b><span class="tool-sum" id="doctorSummary">Was stört dich am Druck? Symptom wählen, Coach korrigiert</span></summary>
+                <div class="tool-body">
+                  <div class="chip-row" id="doctorChips"></div>
+                  <p class="hint" id="doctorHint"></p>
+                </div>
+              </details>
+              <details class="tool" id="toolCost" open>
+                <summary><b>Kosten &amp; Material</b><span class="tool-sum" id="costSummary"></span></summary>
+                <div class="tool-body">
+                  <div class="cost-inputs">
+                    <label>Spulenpreis <span class="unit-wrap"><input type="number" id="costPrice" value="20" min="1" max="500" step="0.5"><span>€/kg</span></span></label>
+                    <label>Rest auf der Spule (optional) <span class="unit-wrap"><input type="number" id="costRemain" value="" min="0" max="5000" step="10" placeholder="z. B. 350"><span>g</span></span></label>
+                  </div>
+                  <div id="costTable"></div>
+                </div>
+              </details>
+              <details class="tool" id="toolVariants">
+                <summary><b>Varianten vergleichen</b><span class="tool-sum">alle 5 Ziele nebeneinander – Zeit, Material, Qualität</span></summary>
+                <div class="tool-body" id="variantsBody"></div>
+              </details>
+              <details class="tool" id="toolFit">
+                <summary><b>Passung &amp; Toleranz</b><span class="tool-sum" id="fitSummary">für Deckel, Steckverbindungen, Gewinde</span></summary>
+                <div class="tool-body">
+                  <div class="seg" id="fitSeg">
+                    <button data-value="none">Standard</button>
+                    <button data-value="snap">Steck-/Deckelpassung</button>
+                    <button data-value="thread">Gewinde</button>
+                    <button data-value="press">Presspassung</button>
+                  </div>
+                  <p class="hint" id="fitHint"></p>
+                </div>
+              </details>
+            </section>
+          </section>
+
+          <!-- SCHRITT 5: EXPERTE -->
+          <section data-pane="expert" class="hidden">
+            <details class="expert" id="expertPanel" open>
+              <summary>Experten-Einstellungen &amp; Rohparameter</summary>
+              <div class="live-metrics-bar" id="liveMetricsBar"></div>
+              <div class="opt-options-grid">
+                <div class="field-group">
+                  <label for="optMaterialExpert">Spezialmaterial</label>
+                  <select id="optMaterialExpert">
+                    <option value="auto">Automatisch (aus Datei)</option>
+                    <option value="pla">PLA / PLA+</option>
+                    <option value="pla_cf">PLA-CF / Matte</option>
+                    <option value="petg">PETG</option>
+                    <option value="petg_cf">PETG-CF / GF</option>
+                    <option value="abs_asa">ABS / ASA</option>
+                    <option value="tpu">TPU 95A</option>
+                    <option value="pa_cf">PA / PA-CF (Nylon)</option>
+                    <option value="pc">PC</option>
+                  </select>
+                </div>
+                <div class="field-group">
+                  <label for="optNozzle">Düsendurchmesser</label>
+                  <select id="optNozzle">
+                    <option value="auto" selected="selected">Automatisch (aus Datei)</option>
+                    <option value="0.2">0.2 mm (Ultra-Detail)</option>
+                    <option value="0.4">0.4 mm (Standard)</option>
+                    <option value="0.6">0.6 mm (Schnell &amp; Fasern)</option>
+                    <option value="0.8">0.8 mm (Robust)</option>
+                  </select>
+                </div>
+                <div class="field-group">
+                  <label for="optLoadFocus">Bauteil-Fokus</label>
+                  <select id="optLoadFocus">
+                    <option value="general" selected="selected">Allgemein</option>
+                    <option value="bending">Zug &amp; Biegung (Hebel, Klammern)</option>
+                    <option value="precision">Passungen, Bohrungen &amp; Gewinde</option>
+                    <option value="thin_walls">Dünnwandige Schalen</option>
+                  </select>
+                </div>
+                <div class="field-group">
+                  <label for="optSupportMode">Stützstrategie (Detail)</label>
+                  <select id="optSupportMode">
+                    <option value="auto" selected="selected">Smart Tree (nur auf Druckplatte)</option>
+                    <option value="support_free">Stützfrei optimiert</option>
+                    <option value="clean_interface">Saubere Trennflächen</option>
+                    <option value="heavy_support">Maximale Stützsicherheit</option>
+                  </select>
+                </div>
+                <div class="field-group">
+                  <label for="optAdhesionMode">Haftung (Detail)</label>
+                  <select id="optAdhesionMode">
+                    <option value="auto" selected="selected">Automatisch</option>
+                    <option value="none">Kein Brim</option>
+                    <option value="standard_brim">Sicherer Außen-Brim (5 mm)</option>
+                    <option value="anti_warp_max">Anti-Warping Maximum (10 mm)</option>
+                  </select>
+                </div>
+                <div class="field-group">
+                  <label for="optPlateType">Druckplatte</label>
+                  <select id="optPlateType">
+                    <option value="auto" selected="selected">Automatisch (aus Datei)</option>
+                    <option value="Textured PEI Plate">Textured PEI Plate</option>
+                    <option value="High Temp Plate">Smooth PEI / High Temp Plate</option>
+                    <option value="Cool Plate SuperTack">Cool Plate SuperTack</option>
+                  </select>
+                </div>
+                <div class="field-group">
+                  <label for="layoutStrategy">Anordnung (Detail)</label>
+                  <select id="layoutStrategy">
+                    <option value="consolidate" selected="selected">Platten minimieren (Bin-Packing)</option>
+                    <option value="fix_in_place">Platten behalten, Zonen bereinigen</option>
+                    <option value="center_thermal">Thermisch zentriert (Anti-Warping)</option>
+                    <option value="sequential">Nacheinander drucken („Nach Objekt“)</option>
+                    <option value="keep_original">Nicht verändern</option>
+                  </select>
+                </div>
+                <div class="field-group">
+                  <label for="partGapInput">Abstand der Bauteile (mm)</label>
+                  <input type="number" id="partGapInput" value="5" min="1" max="80" step="1">
+                </div>
+                <div class="field-group">
+                  <label>Schutzregeln</label>
+                  <div class="checkbox-stack">
+                    <label><input type="checkbox" id="optAllowRotate" checked="checked"> Bauteile um 90° drehen dürfen</label>
+                    <label><input type="checkbox" id="optAvoidAuxFan" checked="checked"> Zone des linken Zusatzlüfters meiden</label>
+                  </div>
+                </div>
+              </div>
+              <div class="raw-section">
+                <div class="panel-header">
+                  <h3 class="panel-title">Alle Slicer-Parameter</h3>
+                  <span class="stat-sub">Parameter mit <span class="info-tip">i</span> sind im Lexikon erklärt</span>
+                </div>
+                <div class="raw-controls">
+                  <input type="text" id="searchInput" placeholder="Parameter filtern (z. B. wall, infill, brim, support, temp)…">
+                </div>
+                <div class="raw-scroll">
+                  <table class="raw-table">
+                    <thead><tr><th>Parameter</th><th>Wert</th></tr></thead>
+                    <tbody id="rawTableBody"></tbody>
+                  </table>
+                </div>
+              </div>
+            </details>
+          </section>
+
+          <!-- PARAMETER-LEXIKON -->
+          <section data-pane="guide" id="guideSection" class="guide-section hidden">
+            <div class="guide-hero">
+              <button class="btn btn-secondary" id="btnCloseGuide" style="margin-bottom:0.8rem;">← Zurück zum Druck-Coach</button>
+              <div class="panel-header" style="margin-bottom:0.35rem;">
+                <h2 class="panel-title" style="font-size:1.18rem;color:#bae6fd;">Parameter-Lexikon: Bambu Studio für den P2S</h2>
+                <span id="guideCountBadge" class="printer-pill" style="background:var(--guide-soft);color:#7dd3fc;border-color:rgba(14,165,233,0.45);">0 Parameter</span>
+              </div>
+              <p class="subtitle" style="margin:0;">
+                Jeder Parameter ist nach vier Praxisfragen aufgeschlüsselt: <strong>Was macht er?</strong> · <strong>Wie wirkt er?</strong> · <strong>Was kann man falsch machen?</strong> · <strong>Was ist gut?</strong>
+              </p>
+              <div class="raw-controls" style="margin-top:0.9rem;margin-bottom:0;">
+                <input type="text" id="guideSearchInput" placeholder="Guide durchsuchen (z. B. wall_loops, Warping, Stringing, VFA, Bohrung, Infill, Kühlung, Brim)...">
+              </div>
+              <div class="guide-filter-bar" id="guideCatFilters">
+                <button class="guide-cat-btn active" data-cat="all">Alle Kategorien</button>
+                <button class="guide-cat-btn" data-cat="walls">Wände &amp; Struktur</button>
+                <button class="guide-cat-btn" data-cat="infill">Infill &amp; Kern</button>
+                <button class="guide-cat-btn" data-cat="speed_quality">Speed &amp; Oberfläche</button>
+                <button class="guide-cat-btn" data-cat="cooling_material">Kühlung &amp; Filament</button>
+                <button class="guide-cat-btn" data-cat="adhesion_fit">Haftung &amp; Passform</button>
+                <button class="guide-cat-btn" data-cat="support_layout">Stützen &amp; P2S-Layout</button>
+              </div>
+            </div>
+            <div class="guide-grid" id="guideGrid"></div>
+          </section>
+
+        </main>
+
+        <!-- RECHTS FIXIERTE LIVE-DRUCKPLATTE -->
+        <aside class="plate-dock hidden" id="plateDock">
           <section class="panel">
             <div class="panel-header">
-              <h2 class="panel-title">Das würde ich ändern</h2>
-              <span class="stat-sub" id="recoCount"></span>
+              <div style="display:flex;align-items:center;gap:0.6rem;">
+                <h2 class="panel-title">Druckplatte</h2>
+                <span id="objectCountBadge" class="stat-sub">0 Objekte</span>
+              </div>
+              <div class="view-toggle" id="layoutViewToggle" title="Tipp: Taste V wechselt zwischen Vorher und Nachher">
+                <button data-view="original">Vorher</button>
+                <button data-view="optimized" class="active">Nachher</button>
+              </div>
             </div>
-            <div id="recoList"></div>
+            <div class="plate-tabs" id="plateTabs"></div>
+            <build-plate-viewer id="buildPlateViewer" bed-width="256" bed-depth="256" preset="bambu-p2s" embedded=""></build-plate-viewer>
+            <details class="subtle-details">
+              <summary>Bauteile im Detail</summary>
+              <table class="objects-table" id="objectsTable">
+                <thead><tr><th>Objekt</th><th>Maße (B×T×H)</th><th>Position (X,Y)</th><th>Status</th></tr></thead>
+                <tbody id="objectsTableBody"></tbody>
+              </table>
+            </details>
           </section>
-        </div>
+        </aside>
       </div>
 
-      <section class="panel action-bar">
-        <div class="action-text">
-          <strong id="actionTitle">Optimierte Datei bereit</strong>
-          <span class="stat-sub" id="actionSub">Alle Änderungen sind abgewählt-/anwählbar. Neu slicen in Bambu Studio nicht vergessen.</span>
+      <footer class="app-footer" id="appFooter">
+        <div class="footer-main">
+          <strong>P2S Druck-Coach</strong>
+          <span class="ver-pill" id="footVersion"></span>
+          <span class="footer-sep">·</span>
+          <span id="footRelease"></span>
+          <span class="footer-sep">·</span>
+          <button class="link-btn" id="btnReleaseNotes">Neuigkeiten &amp; Versionshistorie</button>
+          <span class="footer-sep">·</span>
+          <button class="link-btn" id="btnFooterGuide">Parameter-Lexikon</button>
         </div>
-        <div class="btn-group">
-          <button class="btn btn-primary btn-lg" id="btnDownload3mf">Optimierte .3mf herunterladen</button>
-          <button class="btn btn-secondary" id="btnReport" title="Prüfbericht als eigenständige HTML-Datei">Prüfbericht (.html)</button>
-          <button class="btn btn-secondary" id="btnDownloadJson" title="Nur die Slicer-Einstellungen als project_settings.config">Nur Einstellungen (.json)</button>
-        </div>
-      </section>
-
-
-      <section class="tools" id="toolsPanel">
-        <h2 class="tools-title">Werkzeuge</h2>
-        <details class="tool" id="toolCost">
-          <summary><b>Kosten &amp; Material</b><span class="tool-sum" id="costSummary"></span></summary>
-          <div class="tool-body">
-            <div class="cost-inputs">
-              <label>Spulenpreis <span class="unit-wrap"><input type="number" id="costPrice" value="20" min="1" max="500" step="0.5"><span>€/kg</span></span></label>
-              <label>Rest auf der Spule (optional) <span class="unit-wrap"><input type="number" id="costRemain" value="" min="0" max="5000" step="10" placeholder="z. B. 350"><span>g</span></span></label>
-            </div>
-            <div id="costTable"></div>
-          </div>
-        </details>
-        <details class="tool" id="toolVariants">
-          <summary><b>Varianten vergleichen</b><span class="tool-sum">alle 5 Ziele nebeneinander – Zeit, Material, Qualität</span></summary>
-          <div class="tool-body" id="variantsBody"></div>
-        </details>
-        <details class="tool" id="toolDoctor">
-          <summary><b>Problem-Doktor</b><span class="tool-sum" id="doctorSummary">Was stört dich am Druck? Symptom wählen, Coach korrigiert</span></summary>
-          <div class="tool-body">
-            <div class="chip-row" id="doctorChips"></div>
-            <p class="hint" id="doctorHint"></p>
-          </div>
-        </details>
-        <details class="tool" id="toolFit">
-          <summary><b>Passung &amp; Toleranz</b><span class="tool-sum" id="fitSummary">für Deckel, Steckverbindungen, Gewinde</span></summary>
-          <div class="tool-body">
-            <div class="seg" id="fitSeg">
-              <button data-value="none">Standard</button>
-              <button data-value="snap">Steck-/Deckelpassung</button>
-              <button data-value="thread">Gewinde</button>
-              <button data-value="press">Presspassung</button>
-            </div>
-            <p class="hint" id="fitHint"></p>
-          </div>
-        </details>
-      </section>
-
-      <section class="panel">
-        <div class="panel-header">
-          <div style="display:flex;align-items:center;gap:0.6rem;">
-            <h2 class="panel-title">Druckplatte</h2>
-            <span id="objectCountBadge" class="stat-sub">0 Objekte</span>
-          </div>
-          <div class="view-toggle" id="layoutViewToggle">
-            <button data-view="original">Vorher</button>
-            <button data-view="optimized" class="active">Nachher</button>
-          </div>
-        </div>
-        <div class="plate-tabs" id="plateTabs"></div>
-        <build-plate-viewer id="buildPlateViewer" bed-width="256" bed-depth="256" preset="bambu-p2s" embedded="">
-          </build-plate-viewer>
-        <details class="subtle-details">
-          <summary>Bauteile im Detail</summary>
-          <table class="objects-table" id="objectsTable">
-            <thead><tr><th>Objekt</th><th>Maße (B×T×H)</th><th>Position (X,Y)</th><th>Status</th></tr></thead>
-            <tbody id="objectsTableBody"></tbody>
-          </table>
-        </details>
-      </section>
-
-      <details class="expert" id="expertPanel">
-        <summary>Experten-Bereich <small>(optional – der Coach arbeitet auch ohne)</small></summary>
-        <div class="live-metrics-bar" id="liveMetricsBar"></div>
-        <div class="opt-options-grid">
-          <div class="field-group">
-            <label for="optMaterialExpert">Spezialmaterial</label>
-            <select id="optMaterialExpert">
-              <option value="auto">Automatisch (aus Datei)</option>
-              <option value="pla">PLA / PLA+</option>
-              <option value="pla_cf">PLA-CF / Matte</option>
-              <option value="petg">PETG</option>
-              <option value="petg_cf">PETG-CF / GF</option>
-              <option value="abs_asa">ABS / ASA</option>
-              <option value="tpu">TPU 95A</option>
-              <option value="pa_cf">PA / PA-CF (Nylon)</option>
-              <option value="pc">PC</option>
-            </select>
-          </div>
-          <div class="field-group">
-            <label for="optNozzle">Düsendurchmesser</label>
-            <select id="optNozzle">
-              <option value="auto" selected="selected">Automatisch (aus Datei)</option>
-              <option value="0.2">0.2 mm (Ultra-Detail)</option>
-              <option value="0.4">0.4 mm (Standard)</option>
-              <option value="0.6">0.6 mm (Schnell &amp; Fasern)</option>
-              <option value="0.8">0.8 mm (Robust)</option>
-            </select>
-          </div>
-          <div class="field-group">
-            <label for="optLoadFocus">Bauteil-Fokus</label>
-            <select id="optLoadFocus">
-              <option value="general" selected="selected">Allgemein</option>
-              <option value="bending">Zug &amp; Biegung (Hebel, Klammern)</option>
-              <option value="precision">Passungen, Bohrungen &amp; Gewinde</option>
-              <option value="thin_walls">Dünnwandige Schalen</option>
-            </select>
-          </div>
-          <div class="field-group">
-            <label for="optSupportMode">Stützstrategie (Detail)</label>
-            <select id="optSupportMode">
-              <option value="auto" selected="selected">Smart Tree (nur auf Druckplatte)</option>
-              <option value="support_free">Stützfrei optimiert</option>
-              <option value="clean_interface">Saubere Trennflächen</option>
-              <option value="heavy_support">Maximale Stützsicherheit</option>
-            </select>
-          </div>
-          <div class="field-group">
-            <label for="optAdhesionMode">Haftung (Detail)</label>
-            <select id="optAdhesionMode">
-              <option value="auto" selected="selected">Automatisch</option>
-              <option value="none">Kein Brim</option>
-              <option value="standard_brim">Sicherer Außen-Brim (5 mm)</option>
-              <option value="anti_warp_max">Anti-Warping Maximum (10 mm)</option>
-            </select>
-          </div>
-          <div class="field-group">
-            <label for="optPlateType">Druckplatte</label>
-            <select id="optPlateType">
-              <option value="auto" selected="selected">Automatisch (aus Datei)</option>
-              <option value="Textured PEI Plate">Textured PEI Plate</option>
-              <option value="High Temp Plate">Smooth PEI / High Temp Plate</option>
-              <option value="Cool Plate SuperTack">Cool Plate SuperTack</option>
-            </select>
-          </div>
-          <div class="field-group">
-            <label for="layoutStrategy">Anordnung (Detail)</label>
-            <select id="layoutStrategy">
-              <option value="consolidate" selected="selected">Platten minimieren (Bin-Packing)</option>
-              <option value="fix_in_place">Platten behalten, Zonen bereinigen</option>
-              <option value="center_thermal">Thermisch zentriert (Anti-Warping)</option>
-              <option value="sequential">Nacheinander drucken („Nach Objekt“)</option>
-              <option value="keep_original">Nicht verändern</option>
-            </select>
-          </div>
-          <div class="field-group">
-            <label for="partGapInput">Abstand der Bauteile (mm)</label>
-            <input type="number" id="partGapInput" value="5" min="1" max="80" step="1">
-          </div>
-          <div class="field-group">
-            <label>Schutzregeln</label>
-            <div class="checkbox-stack">
-              <label><input type="checkbox" id="optAllowRotate" checked="checked"> Bauteile um 90° drehen dürfen</label>
-              <label><input type="checkbox" id="optAvoidAuxFan" checked="checked"> Zone des linken Zusatzlüfters meiden</label>
-            </div>
-          </div>
-        </div>
-        <div class="raw-section">
-          <div class="panel-header">
-            <h3 class="panel-title">Alle Slicer-Parameter</h3>
-            <span class="stat-sub">Parameter mit <span class="info-tip">i</span> sind im Lexikon erklärt</span>
-          </div>
-          <div class="raw-controls">
-            <input type="text" id="searchInput" placeholder="Parameter filtern (z. B. wall, infill, brim, support, temp)…">
-          </div>
-          <div class="raw-scroll">
-            <table class="raw-table">
-              <thead><tr><th>Parameter</th><th>Wert</th></tr></thead>
-              <tbody id="rawTableBody"></tbody>
-            </table>
-          </div>
-        </div>
-      </details>
+        <div class="footer-sub" id="footBuild"></div>
+        <div class="footer-sub">100 % lokal im Browser – keine Daten verlassen deinen Rechner. Empfehlungen sind Heuristiken; maßgeblich bleibt dein Urteil und das Ergebnis in Bambu Studio. Nicht mit Bambu Lab verbunden. Enthält JSZip 3.10.2 (MIT).</div>
+      </footer>
     </div>
-
-    <footer class="app-footer" id="appFooter">
-      <div class="footer-main">
-        <strong>P2S Druck-Coach</strong>
-        <span class="ver-pill" id="footVersion"></span>
-        <span class="footer-sep">·</span>
-        <span id="footRelease"></span>
-        <span class="footer-sep">·</span>
-        <button class="link-btn" id="btnReleaseNotes">Neuigkeiten &amp; Versionshistorie</button>
-        <span class="footer-sep">·</span>
-        <button class="link-btn" id="btnFooterGuide">Parameter-Lexikon</button>
-      </div>
-      <div class="footer-sub" id="footBuild"></div>
-      <div class="footer-sub">100 % lokal im Browser – keine Daten verlassen deinen Rechner. Empfehlungen sind Heuristiken; maßgeblich bleibt dein Urteil und das Ergebnis in Bambu Studio. Nicht mit Bambu Lab verbunden. Enthält JSZip 3.10.2 (MIT).</div>
-    </footer>
   </div>
 
   <!-- Lade-/Arbeitsanzeige -->
@@ -410,5 +454,109 @@
   </script>
   <script>
 /*@@VIEWER@@*/
+  </script>
+
+  <script>
+/* =====================================================================
+   SIDEBAR-NAVIGATION & FIXIERTE DRUCKPLATTE
+   ===================================================================== */
+(function initShellNavigation() {
+  const PLATE_STEPS = new Set(['optimize', 'audit', 'tools']);
+  const stepNav = document.getElementById('stepNav');
+  const workspace = document.getElementById('workspace');
+  const workspaceScroll = document.getElementById('workspaceScroll');
+  const plateDock = document.getElementById('plateDock');
+  const sidebarExport = document.getElementById('sidebarExport');
+  const navBadgeRecos = document.getElementById('navBadgeRecos');
+  const navBadgeFindings = document.getElementById('navBadgeFindings');
+
+  appState.activeStep = 'upload';
+  appState.lastWorkStep = 'optimize';
+
+  function setActiveStep(step) {
+    appState.activeStep = step;
+    if (step !== 'guide') appState.lastWorkStep = step;
+    appState.view = step === 'guide' ? 'guide' : 'coach';
+
+    stepNav.querySelectorAll('.nav-item').forEach(btn => {
+      btn.classList.toggle('active', btn.dataset.step === step);
+    });
+
+    document.querySelectorAll('[data-pane]').forEach(pane => {
+      pane.classList.toggle('hidden', pane.dataset.pane !== step);
+    });
+
+    const hasFile = Boolean(appState.fileName);
+    const showPlate = hasFile && PLATE_STEPS.has(step);
+    plateDock.classList.toggle('hidden', !showPlate);
+    workspace.classList.toggle('no-plate', !showPlate);
+
+    if (step === 'guide') renderGuide();
+    if (showPlate) {
+      requestAnimationFrame(() => renderActivePlate());
+    }
+    if (workspaceScroll) workspaceScroll.scrollTo({ top: 0 });
+  }
+
+  stepNav.addEventListener('click', (e) => {
+    const btn = e.target.closest('.nav-item');
+    if (!btn || btn.disabled) return;
+    setActiveStep(btn.dataset.step);
+  });
+
+  document.addEventListener('click', (e) => {
+    const go = e.target.closest('[data-goto-step]');
+    if (!go) return;
+    setActiveStep(go.dataset.gotoStep);
+  });
+
+  window.showView = function (view) {
+    if (view === 'guide') setActiveStep('guide');
+    else setActiveStep(appState.fileName ? (appState.lastWorkStep || 'optimize') : 'upload');
+  };
+
+  const origRenderAll = window.renderAll;
+  let lastLoadedFile = '';
+  window.renderAll = function () {
+    origRenderAll.apply(this, arguments);
+    if (appState.fileName) {
+      stepNav.querySelectorAll('[data-requires-file]').forEach(btn => { btn.disabled = false; });
+      sidebarExport.classList.remove('hidden');
+      if (lastLoadedFile !== appState.fileName) {
+        lastLoadedFile = appState.fileName;
+        setActiveStep('optimize');
+      }
+    }
+  };
+
+  const origRenderCoach = window.renderCoach;
+  window.renderCoach = function () {
+    origRenderCoach.apply(this, arguments);
+    const enabledRecos = (appState.paramDiffs || []).filter(d => d.enabled).length;
+    navBadgeRecos.textContent = enabledRecos > 0 ? `${enabledRecos} aktiv` : '';
+    navBadgeRecos.className = 'nav-badge' + (enabledRecos > 0 ? ' ok' : '');
+
+    const before = (appState.findings && appState.findings.before) || [];
+    const openProblems = before.filter(f => (f.level === 'crit' || f.level === 'warn') && !f.resolved);
+    const hasCrit = openProblems.some(f => f.level === 'crit');
+    if (openProblems.length > 0) {
+      navBadgeFindings.textContent = `${openProblems.length} offen`;
+      navBadgeFindings.className = 'nav-badge ' + (hasCrit ? 'crit' : 'warn');
+    } else if (appState.fileName) {
+      navBadgeFindings.textContent = 'OK';
+      navBadgeFindings.className = 'nav-badge ok';
+    }
+  };
+
+  document.addEventListener('keydown', (e) => {
+    if (e.key.toLowerCase() !== 'v' || e.ctrlKey || e.metaKey || e.altKey) return;
+    if (/INPUT|SELECT|TEXTAREA/.test(document.activeElement.tagName)) return;
+    if (plateDock.classList.contains('hidden')) return;
+    appState.layoutView = appState.layoutView === 'optimized' ? 'original' : 'optimized';
+    syncViewToggleUI();
+    renderPlateTabs();
+    renderActivePlate();
+  });
+})();
   </script>
 </body></html>

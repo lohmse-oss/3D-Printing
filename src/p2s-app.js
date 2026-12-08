@@ -1101,12 +1101,11 @@ function runOptimization(dry) {
     applyRule('inner_wall_speed', '50', 'Konstanter Düsendruck für elastisches Filament.', 'max');
     applyRule('sparse_infill_speed', '55', 'Gleichmäßige Extrusion im Infill.', 'max');
     applyRule('top_surface_speed', '45', 'Saubere Deckflächen ohne Fäden.', 'max');
-    applyRule('initial_layer_speed', '25', 'Kontrollierte erste Schicht.', 'max');
+    applyRule('initial_layer_speed', '20', 'TPU: langsame erste Schicht (20 mm/s) verhindert Dehnen und Ablösen.', 'max');
     applyRule('nozzle_temperature', '230', 'TPU: 230 °C.');
     applyRule('nozzle_temperature_initial_layer', '235', 'TPU: erste Schicht 235 °C.');
     applyRule('bed_temperature', '50', 'TPU: Bett 50 °C.');
     applyRule('bed_temperature_initial_layer', '55', 'TPU: erste Schicht Bett 55 °C.');
-    applyRule('initial_layer_speed', '20', 'TPU: sehr langsame erste Schicht.');
     applyRule('filament_max_volumetric_speed', '3.5', 'TPU: hartes Limit 3,5 mm³/s gegen Staus/Unterextrusion.');
     applyRule('avoid_crossing_wall', '1', 'Pflicht für TPU: Vermeidet Leerfahrten über Außenkonturen gegen starkes Stringing.');
     applyRule('ironing_type', 'no_ironing', 'Ironing für TPU deaktiviert (würde die elastische Oberfläche verkleben).');
@@ -1158,7 +1157,7 @@ function runOptimization(dry) {
     forceAuxFanProtection = true;
   }
 
-  // 3. Düsendurchmesser
+  // 3. Düsendurchmesser & physikalische Schichthöhen-Schranken
   const activeNozzle = nozzleChoice === 'auto'
     ? toNum(getScalarOrig('nozzle_diameter', 0.4), 0.4)
     : parseFloat(nozzleChoice);
@@ -1187,6 +1186,18 @@ function runOptimization(dry) {
     applyRule('line_width', '0.84', 'Angepasste Extrusionsbreite für 0,8-mm-Düse.');
     applyRule('outer_wall_line_width', '0.82', 'Massive Außenwand.');
     applyRule('wall_loops', '3', '3 Wände × 0,8 mm = ~2,45 mm Wandstärke.');
+  }
+
+  // Harte Düsen-Grenzen für Schichthöhe (25 % – 75 % des Düsendurchmessers)
+  {
+    const minNozzleLh = +(activeNozzle * 0.25).toFixed(2);
+    const maxNozzleLh = +(activeNozzle * 0.75).toFixed(2);
+    const curLh = toNum(plan.layer_height ? plan.layer_height.scalar : getScalarOrig('layer_height', 0.2), 0.2);
+    if (curLh < minNozzleLh) {
+      applyRule('layer_height', String(minNozzleLh), `Mindest-Schichthöhe für ${activeNozzle}-mm-Düse (≥ 25 % Düsendurchmesser).`, 'min');
+    } else if (curLh > maxNozzleLh) {
+      applyRule('layer_height', String(maxNozzleLh), `Max. Schichthöhe für ${activeNozzle}-mm-Düse (≤ 75 % Düsendurchmesser für sichere Layerhaftung).`, 'max');
+    }
   }
 
   // 4. Mechanik- & Geometrie-Fokus
@@ -1390,12 +1401,16 @@ function runOptimization(dry) {
     });
   }
 
-  // 6. Druckbetthaftung & Anti-Warping
+  // 6. Druckbetthaftung, Anti-Warping & Schlankheits-Kühlung
   const allOrigObjects = workPlates.flatMap(p => p.objects);
   const hasTallSlenderPart = allOrigObjects.some(o => {
     const minFoot = Math.min(o.footprint.x, o.footprint.y);
     return o.size.z > 25 && (o.size.z / minFoot) > 3.0;
   });
+
+  if (hasTallSlenderPart) {
+    applyRule('slow_down_layer_time', '8', 'Hohe/schlanke Geometrie: mindestens 8 s pro Schicht, damit schmale Querschnitte vor der nächsten Schicht auskühlen.', 'min');
+  }
 
   if (adhesionMode === 'none') {
     applyRule('brim_type', 'no_brim', 'Brim auf Benutzerwunsch deaktiviert.');
@@ -1415,7 +1430,7 @@ function runOptimization(dry) {
     }
   }
 
-  // 7. Druckplatten-Typ
+  // 7. Druckplatten-Typ & Stütz-Z-Abstand
   if (plateChoice !== 'auto') {
     applyRule('curr_bed_type', plateChoice, `Druckplatte auf "${plateChoice}" gesetzt.`);
     if (plateChoice === 'High Temp Plate' && ['petg', 'petg_cf', 'tpu'].includes(matChoice)) {
@@ -1429,7 +1444,33 @@ function runOptimization(dry) {
   }
 
   if (strategy === 'sequential') {
-    applyRule('print_sequence', 'by object', 'Sequenzieller Druck Objekt-für-Objekt (weniger Leerfahrten & Stringing).');
+    applyRule('print_sequence', 'by object', 'Sequenzieller Druck Objekt-für-Objekt (weniger Leerfahrten & Stringing; Teile nach Höhe sortiert).');
+  }
+
+  // 8. Physikalische Kopplung: Stütz-Z-Abstand & Volumenstrom-Speed-Deckel
+  {
+    const effLh = toNum(plan.layer_height ? plan.layer_height.scalar : getScalarOrig('layer_height', 0.2), 0.2);
+    const effLw = toNum(plan.line_width ? plan.line_width.scalar : getScalarOrig('line_width', +(activeNozzle * 1.05).toFixed(2)), +(activeNozzle * 1.05).toFixed(2));
+    const supportActive = String(plan.enable_support ? plan.enable_support.scalar : getScalarOrig('enable_support', '0')) === '1';
+
+    if (supportActive) {
+      const baseZ = ['petg', 'petg_cf', 'tpu', 'pa_cf'].includes(matChoice) ? 0.24 : 0.20;
+      const zDist = Math.max(effLh, baseZ).toFixed(2);
+      applyRule('support_top_z_distance', zDist, `Stütz-Z-Abstand (${zDist} mm, abgestimmt auf Schichthöhe & ${matChoice.toUpperCase().replace('_', '-')}): verhindert Verschweißen der Stützen.`, 'min');
+    }
+
+    const activeMvs = toNum(
+      plan.filament_max_volumetric_speed
+        ? plan.filament_max_volumetric_speed.scalar
+        : getScalarOrig('filament_max_volumetric_speed', (MATERIAL_THERMAL[matChoice] || MATERIAL_THERMAL.pla).mvs),
+      (MATERIAL_THERMAL[matChoice] || MATERIAL_THERMAL.pla).mvs
+    );
+    if (activeMvs > 0 && effLh > 0 && effLw > 0) {
+      const vCap = Math.max(25, Math.floor(activeMvs / (effLh * effLw)));
+      applyRule('sparse_infill_speed', String(vCap), `Volumenstrom-Deckel (${activeMvs} mm³/s bei ${effLh}×${effLw} mm): begrenzt Infill-Speed auf ${vCap} mm/s gegen Unterextrusion.`, 'max');
+      applyRule('inner_wall_speed', String(vCap), `Volumenstrom-Deckel (${activeMvs} mm³/s): begrenzt Innenwand-Speed auf ${vCap} mm/s.`, 'max');
+      applyRule('outer_wall_speed', String(vCap), `Volumenstrom-Deckel (${activeMvs} mm³/s): begrenzt Außenwand-Speed auf ${vCap} mm/s.`, 'max');
+    }
   }
 
   const proposals = [];
@@ -1498,7 +1539,7 @@ function buildEffectiveSettings() {
   return merged;
 }
 
-// --- 2D PLATE PACKER ---
+// --- 2D PLATE PACKER (Multi-Start Convex-Hull Nesting + Brim/Seq-aware Gap) ---
 function cloneObjectForPacking(obj) {
   return {
     objectId: obj.objectId,
@@ -1617,9 +1658,24 @@ function optimizePlatesLayout(originalPlates, effCfg, opts) {
   const primeEnabled = String(getVal(effCfg, 'prime_tower_enable', '0')) === '1' && filaments.length > 1;
   const primeW = toNum(getVal(effCfg, 'prime_tower_width'), 35);
 
+  // Effektiver Sicherheitsabstand: berücksichtigt Brim-Breite (2× Brim + 1.5 mm) und sequenziellen Druckkopf-Abstand
+  const brimType = String(getVal(effCfg, 'brim_type', 'auto_brim'));
+  const brimWidth = toNum(getVal(effCfg, 'brim_width'), 5);
+  const hasExplicitBrim = brimType !== 'no_brim' && brimType !== 'auto_brim';
+  const isSequential = opts.strategy === 'sequential' || String(getVal(effCfg, 'print_sequence', 'by layer')) === 'by object';
+  const effectiveGap = Math.max(
+    opts.gap,
+    hasExplicitBrim ? (brimWidth * 2 + 1.5) : 2.5,
+    isSequential ? 48 : 0
+  );
+
   const safeMinY = PURGE_ZONE_Y + 2;
   const safeMaxY = P2S_BED_Y - 4;
   const safeMaxX = P2S_BED_X - 4;
+
+  const primeBox = primeEnabled
+    ? { x0: P2S_BED_X - primeW - 14, y0: P2S_BED_Y - primeW - 14, x1: P2S_BED_X, y1: P2S_BED_Y }
+    : null;
 
   const hullAtCandidate = (item, x, y, rot) => {
     if (!rot) {
@@ -1632,31 +1688,21 @@ function optimizePlatesLayout(originalPlates, effCfg, opts) {
     return item.hull.map(p => [-p[1] + hdx, p[0] + hdy]);
   };
 
-  const packItemsOntoPlates = (items, startPlateId = 1, centerBias = false) => {
-    const sorted = [...items].sort((a, b) => {
-      const maxA = Math.max(a.size.x, a.size.y);
-      const maxB = Math.max(b.size.x, b.size.y);
-      if (Math.abs(maxB - maxA) > 5) return maxB - maxA;
-      return (b.size.x * b.size.y) - (a.size.x * a.size.y);
-    });
+  const overlapsPrimeBox = (x, y, w, d, margin) => {
+    if (!primeBox) return false;
+    return (x - margin < primeBox.x1 && x + w + margin > primeBox.x0 &&
+            y - margin < primeBox.y1 && y + d + margin > primeBox.y0);
+  };
 
+  // Packt eine sortierte Liste auf eine oder mehrere Platten mit echtem Convex-Hull-Nesting
+  const packOrderedItems = (sortedItems, startPlateId, centerBias) => {
     const platesOut = [];
-    let remaining = sorted;
+    let remaining = sortedItems;
     let plateNum = startPlateId;
 
     while (remaining.length > 0) {
       const notPlaced = [];
       const placedOnThisPlate = [];
-      const occupiedRects = [];
-
-      if (primeEnabled) {
-        occupiedRects.push({
-          x0: P2S_BED_X - primeW - 14,
-          y0: P2S_BED_Y - primeW - 14,
-          x1: P2S_BED_X,
-          y1: P2S_BED_Y
-        });
-      }
 
       for (const item of remaining) {
         const w0 = item.origWorldBounds.maxX - item.origWorldBounds.minX;
@@ -1670,51 +1716,54 @@ function optimizePlatesLayout(originalPlates, effCfg, opts) {
           orientations.push({ rot: true, w: d0, d: w0 });
         }
 
-        const candX = new Set([itemMinX, Math.max(itemMinX, (P2S_BED_X - w0) / 2)]);
-        const candY = new Set([safeMinY, Math.max(safeMinY, (P2S_BED_Y - d0) / 2)]);
-        occupiedRects.forEach(r => {
-          if (r.x1 + opts.gap >= itemMinX) candX.add(r.x1 + opts.gap);
-          if (r.y1 + opts.gap >= safeMinY) candY.add(r.y1 + opts.gap);
-        });
-        for (let gx = itemMinX; gx <= safeMaxX - Math.min(w0, d0); gx += 3) candX.add(gx);
-        for (let gy = safeMinY; gy <= safeMaxY - Math.min(w0, d0); gy += 3) candY.add(gy);
-
-        const xs = Array.from(candX).sort((a, b) => a - b);
-        const ys = Array.from(candY).sort((a, b) => a - b);
-
         const candidates = [];
+        const scanStep = Math.max(2, Math.min(4, Math.floor(effectiveGap / 2)));
 
         for (const ori of orientations) {
           if (itemMinX + ori.w > safeMaxX || safeMinY + ori.d > safeMaxY) continue;
 
+          // Exakte Tangenten-Koordinaten platzierter Bauteile + Ankerpunkte + feines Nesting-Raster
+          const candX = new Set([
+            itemMinX,
+            Math.max(itemMinX, Math.min(safeMaxX - ori.w, (P2S_BED_X - ori.w) / 2)),
+            safeMaxX - ori.w
+          ]);
+          const candY = new Set([
+            safeMinY,
+            Math.max(safeMinY, Math.min(safeMaxY - ori.d, (P2S_BED_Y - ori.d) / 2)),
+            safeMaxY - ori.d
+          ]);
+
+          placedOnThisPlate.forEach(p => {
+            if (p.bounds.maxX + effectiveGap <= safeMaxX - ori.w) candX.add(p.bounds.maxX + effectiveGap);
+            if (p.bounds.minX - ori.w - effectiveGap >= itemMinX) candX.add(p.bounds.minX - ori.w - effectiveGap);
+            if (p.bounds.maxY + effectiveGap <= safeMaxY - ori.d) candY.add(p.bounds.maxY + effectiveGap);
+            if (p.bounds.minY - ori.d - effectiveGap >= safeMinY) candY.add(p.bounds.minY - ori.d - effectiveGap);
+          });
+
+          for (let gx = itemMinX; gx <= safeMaxX - ori.w; gx += scanStep) candX.add(gx);
+          for (let gy = safeMinY; gy <= safeMaxY - ori.d; gy += scanStep) candY.add(gy);
+
+          const xs = Array.from(candX).sort((a, b) => a - b);
+          const ys = Array.from(candY).sort((a, b) => a - b);
+
           for (const y of ys) {
-            if (y + ori.d > safeMaxY) continue;
+            if (y < safeMinY || y + ori.d > safeMaxY) continue;
             for (const x of xs) {
               if (x < itemMinX || x + ori.w > safeMaxX) continue;
-              if (x < CUTTER_ZONE.x1 && y < CUTTER_ZONE.y1) continue; // Filament-Cutter-Sperrzone vorne links
-
-              const halfGap = opts.gap / 2;
-              const rx0 = x - halfGap, ry0 = y - halfGap;
-              const rx1 = x + ori.w + halfGap, ry1 = y + ori.d + halfGap;
-
-              let collides = false;
-              for (const occ of occupiedRects) {
-                if (rx0 < occ.x1 && rx1 > occ.x0 && ry0 < occ.y1 && ry1 > occ.y0) {
-                  collides = true;
-                  break;
-                }
-              }
-              if (collides) continue;
+              if (x < CUTTER_ZONE.x1 && y < CUTTER_ZONE.y1) continue;
+              if (overlapsPrimeBox(x, y, ori.w, ori.d, effectiveGap / 2)) continue;
 
               const cx = x + ori.w / 2;
               const cy = y + ori.d / 2;
               let score;
               if (centerBias) {
                 score = Math.hypot(cx - 145, cy - 136);
-              } else if (opts.strategy === 'sequential') {
+              } else if (isSequential) {
                 score = y * 10 + x;
               } else {
-                score = y * 2.2 + x;
+                // Kompakt nach vorne-links packen (anschließende Gruppen-Zentrierung rückt das Paket in die Bettmitte)
+                score = y * 1.8 + x;
               }
 
               candidates.push({ x, y, rot: ori.rot, w: ori.w, d: ori.d, score });
@@ -1722,60 +1771,92 @@ function optimizePlatesLayout(originalPlates, effCfg, opts) {
           }
         }
 
+        // Nach Score sortieren -> der erste kollisionsfreie Treffer ist global optimal
         candidates.sort((a, b) => a.score - b.score);
+
         let bestFit = null;
         for (const cand of candidates) {
-          const testHull = hullAtCandidate(item, cand.x, cand.y, cand.rot);
           let hullOk = true;
+          let testHull = null;
+
           for (const placed of placedOnThisPlate) {
-            if (hullDistance(testHull, placed.hull) < opts.gap) { hullOk = false; break; }
+            // Schnelles Bounding-Box-Pruning: bei AABB-Abstand >= effectiveGap ist keine Hull-Prüfung nötig
+            const dx = Math.max(0, cand.x - placed.bounds.maxX, placed.bounds.minX - (cand.x + cand.w));
+            const dy = Math.max(0, cand.y - placed.bounds.maxY, placed.bounds.minY - (cand.y + cand.d));
+            if (Math.hypot(dx, dy) >= effectiveGap) continue;
+
+            // Exakte Convex-Hull-Distanz erlaubt echtes Verschachteln diagonaler/L-förmiger Bauteile
+            if (!testHull) testHull = hullAtCandidate(item, cand.x, cand.y, cand.rot);
+            if (hullDistance(testHull, placed.hull) < effectiveGap) {
+              hullOk = false;
+              break;
+            }
           }
-          if (hullOk) { bestFit = cand; break; }
+
+          if (hullOk) {
+            bestFit = cand;
+            break;
+          }
         }
-        if (!bestFit && candidates.length > 0) bestFit = candidates[0];
 
         if (bestFit) {
           const clone = cloneObjectForPacking(item);
           placeCloneAt(clone, bestFit.x, bestFit.y, bestFit.rot, plateNum);
           placedOnThisPlate.push(clone);
-          occupiedRects.push({
-            x0: bestFit.x - opts.gap / 2,
-            y0: bestFit.y - opts.gap / 2,
-            x1: bestFit.x + bestFit.w + opts.gap / 2,
-            y1: bestFit.y + bestFit.d + opts.gap / 2
-          });
+        } else if (placedOnThisPlate.length === 0) {
+          // Einzelbauteil größer als sicherer Innenbereich -> mittig platzieren (wird durch evaluatePlateLayout markiert)
+          const clone = cloneObjectForPacking(item);
+          const fallbackX = Math.max(CUTTER_ZONE.x1 + 1, (P2S_BED_X - w0) / 2);
+          const fallbackY = Math.max(safeMinY, (P2S_BED_Y - d0) / 2);
+          placeCloneAt(clone, fallbackX, fallbackY, false, plateNum);
+          placedOnThisPlate.push(clone);
         } else {
-          if (placedOnThisPlate.length === 0 && notPlaced.length === 0) {
-            const clone = cloneObjectForPacking(item);
-            placeCloneAt(clone, Math.max(4, (P2S_BED_X - w0) / 2), Math.max(18, (P2S_BED_Y - d0) / 2), false, plateNum);
-            placedOnThisPlate.push(clone);
-          } else {
-            notPlaced.push(item);
-          }
+          // Passt nicht kollisionsfrei auf diese Platte -> sauber auf nächste Platte verschieben
+          notPlaced.push(item);
         }
       }
 
-      // Einzelnes Bauteil gehört in die Mitte (gleichmäßige Wärme, Abstand zu Cutter/Zusatzlüfter)
-      if ((centerBias || placedOnThisPlate.length === 1) && placedOnThisPlate.length > 0) {
+      // Gesamte Bauteilgruppe auf der Platte richtung Bett-Mitte zentrieren (unter Wahrung aller Sperrzonen)
+      if (placedOnThisPlate.length > 0 && !isSequential) {
         const grpMinX = arrMin(placedOnThisPlate, o => o.bounds.minX);
         const grpMaxX = arrMax(placedOnThisPlate, o => o.bounds.maxX);
         const grpMinY = arrMin(placedOnThisPlate, o => o.bounds.minY);
         const grpMaxY = arrMax(placedOnThisPlate, o => o.bounds.maxY);
-        const targetCenterX = 144;
+
+        const targetCenterX = opts.avoidAux ? 144 : 128;
         const targetCenterY = 136;
         let shiftX = targetCenterX - (grpMinX + grpMaxX) / 2;
         let shiftY = targetCenterY - (grpMinY + grpMaxY) / 2;
 
-        const minAllowedX = opts.avoidAux ? 40 : 12;
-        if (grpMinX + shiftX < minAllowedX) shiftX = minAllowedX - grpMinX;
-        if (grpMaxX + shiftX > safeMaxX) shiftX = safeMaxX - grpMaxX;
-        if (grpMinY + shiftY < safeMinY) shiftY = safeMinY - grpMinY;
-        if (grpMaxY + shiftY > safeMaxY) shiftY = safeMaxY - grpMaxY;
+        // Alle individuellen Schutzabstände jedes Bauteils einhalten
+        let minAllowedShiftX = -Infinity;
+        let maxAllowedShiftX = safeMaxX - grpMaxX;
+        let minAllowedShiftY = safeMinY - grpMinY;
+        let maxAllowedShiftY = safeMaxY - grpMaxY;
+
+        placedOnThisPlate.forEach(o => {
+          const partMinX = (opts.avoidAux && (hasWarpProne || Math.max(o.size.x, o.size.y) > 75))
+            ? (AUX_FAN_ZONE_X + 2)
+            : 10;
+          minAllowedShiftX = Math.max(minAllowedShiftX, partMinX - o.bounds.minX);
+        });
+
+        shiftX = Math.max(minAllowedShiftX, Math.min(maxAllowedShiftX, shiftX));
+        shiftY = Math.max(minAllowedShiftY, Math.min(maxAllowedShiftY, shiftY));
 
         if (Math.abs(shiftX) > 0.5 || Math.abs(shiftY) > 0.5) {
-          placedOnThisPlate.forEach(o => {
-            placeCloneAt(o, o.bounds.minX + shiftX, o.bounds.minY + shiftY, o.rotated90, plateNum);
+          const validShift = placedOnThisPlate.every(o => {
+            const nx0 = o.bounds.minX + shiftX;
+            const ny0 = o.bounds.minY + shiftY;
+            if (nx0 < CUTTER_ZONE.x1 && ny0 < CUTTER_ZONE.y1) return false;
+            if (overlapsPrimeBox(nx0, ny0, o.size.x, o.size.y, effectiveGap / 2)) return false;
+            return true;
           });
+          if (validShift) {
+            placedOnThisPlate.forEach(o => {
+              placeCloneAt(o, o.bounds.minX + shiftX, o.bounds.minY + shiftY, o.rotated90, plateNum);
+            });
+          }
         }
       }
 
@@ -1793,6 +1874,61 @@ function optimizePlatesLayout(originalPlates, effCfg, opts) {
     }
 
     return platesOut;
+  };
+
+  // Multi-Start Best-of-3 Bin-Packing: vergleicht verschiedene Sortier-Heuristiken und wählt das beste Layout
+  const packItemsOntoPlates = (items, startPlateId = 1, centerBias = false) => {
+    if (items.length <= 1) {
+      return packOrderedItems([...items], startPlateId, centerBias);
+    }
+
+    if (isSequential) {
+      // Sequenzieller Druck („Nach Objekt“): zwingend nach aufsteigender Höhe Z sortieren (verhindert X-Achsen-Kollision)
+      const seqSorted = [...items].sort((a, b) => {
+        if (Math.abs(a.size.z - b.size.z) > 1) return a.size.z - b.size.z;
+        return (b.size.x * b.size.y) - (a.size.x * a.size.y);
+      });
+      return packOrderedItems(seqSorted, startPlateId, false);
+    }
+
+    const sorters = [
+      // 1. Längste Kante absteigend (Longest Edge First)
+      (a, b) => {
+        const diff = Math.max(b.size.x, b.size.y) - Math.max(a.size.x, a.size.y);
+        return Math.abs(diff) > 3 ? diff : (b.size.x * b.size.y) - (a.size.x * a.size.y);
+      },
+      // 2. Standfläche absteigend (Largest Area First)
+      (a, b) => (b.size.x * b.size.y) - (a.size.x * a.size.y),
+      // 3. Umfang absteigend (Perimeter First)
+      (a, b) => (b.size.x + b.size.y) - (a.size.x + a.size.y)
+    ];
+
+    const scoreSolution = (plates) => {
+      let issuesCount = 0;
+      let spread = 0;
+      plates.forEach(pl => {
+        if (!pl.objects.length) return;
+        pl.objects.forEach(o => { issuesCount += o.issues.length; });
+        const spanX = arrMax(pl.objects, o => o.bounds.maxX) - arrMin(pl.objects, o => o.bounds.minX);
+        const spanY = arrMax(pl.objects, o => o.bounds.maxY) - arrMin(pl.objects, o => o.bounds.minY);
+        spread += spanX + spanY;
+      });
+      return plates.length * 10000 + issuesCount * 500 + spread;
+    };
+
+    let bestPlates = null;
+    let bestCost = Infinity;
+
+    for (const cmp of sorters) {
+      const candidatePlates = packOrderedItems([...items].sort(cmp), startPlateId, centerBias);
+      const cost = scoreSolution(candidatePlates);
+      if (cost < bestCost) {
+        bestCost = cost;
+        bestPlates = candidatePlates;
+      }
+    }
+
+    return bestPlates;
   };
 
   if (opts.strategy === 'fix_in_place') {
