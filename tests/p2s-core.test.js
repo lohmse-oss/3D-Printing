@@ -143,9 +143,14 @@ console.log('Coach: Urteil / Vorschlag / Anzeige');
 ok(C.computeVerdict({ score: 100, crit: 0, warn: 0, info: 0 }).level === 'ok', 'Urteil ok');
 ok(C.computeVerdict({ score: 86, crit: 0, warn: 2, info: 1 }).level === 'warn', 'Urteil warn');
 ok(C.computeVerdict({ score: 60, crit: 1, warn: 0, info: 0 }).level === 'crit', 'Urteil crit');
-ok(C.suggestPurpose('TreeBowl12.3mf', ['TreeBowl1.stl']).profile === 'quality', 'Vorschlag: Bowl -> Optik');
-ok(C.suggestPurpose('Wandhalter.3mf', []).profile === 'strength', 'Vorschlag: Halter -> Festigkeit');
-ok(C.suggestPurpose('Gewinde-Deckel.3mf', []).profile === 'stiffness', 'Vorschlag: Gewinde -> Passgenau');
+ok(C.suggestPurpose('TreeBowl12.3mf', ['TreeBowl1.stl']).profile === 'deco', 'Vorschlag: Bowl -> Deko & Figur');
+ok(C.suggestPurpose('Wandhalter.3mf', []).profile === 'strength', 'Vorschlag: Halter -> Robust');
+ok(C.suggestPurpose('Gewinde-Deckel.3mf', []).profile === 'balanced' && C.suggestPurpose('Gewinde-Deckel.3mf', []).precise === true, 'Vorschlag: Gewinde -> Alltag + Passgenau');
+ok(C.suggestPurpose('Bohrlehre.3mf', []).profile === 'workshop' && C.suggestPurpose('calibration-cube.3mf', []).profile === 'quick', 'Vorschlag: Lehre -> Werkstatt, Kalibrierung -> Quick & Dirty');
+// Ziel-Matrix: 9 Felder aus Optik × Festigkeit, alte Ziele weiter verstanden
+ok(Object.keys(C.PURPOSES).length === 9 && C.GOAL_LOOKS.length === 3 && C.GOAL_STRENGTHS.length === 3, 'Ziel-Matrix 3 × 3');
+ok(C.GOAL_LOOKS.every(l => C.GOAL_STRENGTHS.every(st => { const id = C.profileFromAxes(l.id, st.id); const a = C.goalAxes(id); return a.look === l.id && a.strength === st.id; })), 'jedes Feld eindeutig: Achsen <-> Ziel');
+ok(C.normalizeProfile('speed').profile === 'quick' && C.normalizeProfile('stiffness').precise === true && C.normalizeProfile('unbekannt').profile === 'balanced', 'alte Ziele (speed, stiffness) werden umgedeutet');
 ok(C.suggestPurpose('xyz.3mf', ['Teil1']).profile === 'balanced' && C.suggestPurpose('xyz.3mf', ['Teil1']).reason === null, 'Vorschlag: neutral ohne Begruendung');
 ok(C.shortValue('["0.2","0.2","0.2"]') === '0.2' && C.shortValue('"abc"') === '"abc"', 'shortValue Arrays zusammengefasst');
 ok(C.shortValue('x'.repeat(60)).length === 28, 'shortValue kuerzt');
@@ -157,7 +162,7 @@ const bf = [{ level: 'warn', badge: 'Infill', title: 'Kreuzendes Muster (grid)',
 const af = [{ level: 'crit', badge: 'Layout-Fehler', title: 'Teil', desc: 'Kollision 3.1 mm' }];
 const an = C.annotateFindings(bf, af);
 ok(an[0].resolved === true && an[1].resolved === false && an[2].resolved === false, 'annotateFindings: behoben/offen (Zahlen normalisiert)');
-ok(Object.keys(C.PURPOSES).length === 5, '5 Einsatzziele');
+ok(Object.keys(C.PURPOSES).every(k => C.PURPOSES[k].label && C.PURPOSES[k].desc), 'alle Ziele mit Name und Beschreibung');
 
 // --- Mesh: Volumen & Flaeche (Wuerfel 10x20x30) ---
 const cubeXml = '<model><resources><object id="1"><mesh><vertices>' +
@@ -280,7 +285,68 @@ ok(est2.grams > est.grams && est2.seconds > est.seconds, 'mehr Waende/Infill = m
 const est3 = C.estimatePrint({ volume: 125000, area: 15000, height: 50, wallLoops: 3, lineWidth: 0.42, topLayers: 5, bottomLayers: 4, layerHeight: 0.2, infillDensity: 0.15, materialCode: 'abs_asa' });
 ok(est3.grams < est.grams, 'ABS leichter als PLA bei gleichem Volumen');
 ok(C.estimatePrint({ volume: 10, area: 1000, height: 5, wallLoops: 3, lineWidth: 0.42, topLayers: 5, bottomLayers: 4, layerHeight: 0.2, infillDensity: 0.15, materialCode: 'pla' }).mm3 <= 10, 'Verbrauch nie groesser als das Bauteilvolumen');
-ok(C.fitClearance('snap', 'pla', 0.4) === 0.2 && C.fitClearance('thread', 'pla', 0.4) === 0.3 && C.fitClearance('press', 'pla', 0.4) === 0.05, 'Spiel PLA/0,4: 0,20 / 0,30 / 0,05');
+// Zeit aus echten Parametern (Tempo, Volumenstrom, Bügeln) statt pauschalem Ziel-Faktor
+const P0 = { volume: 125000, area: 15000, height: 50, wallLoops: 2, lineWidth: 0.42, topLayers: 5, bottomLayers: 3, layerHeight: 0.2, infillDensity: 0.15, materialCode: 'pla',
+  speeds: { outer: 200, inner: 300, infill: 270, top: 200, solid: 250 }, mvs: 21 };
+const eBase = C.estimatePrint(P0);
+ok(eBase.seconds > 0 && eBase.effSpeeds && eBase.effSpeeds.infill <= 21 / (0.2 * 0.42) + 1e-9, `Volumenstrom deckelt das Infill-Tempo (${eBase.effSpeeds.infill.toFixed(0)} mm/s)`);
+ok(C.estimatePrint(Object.assign({}, P0, { mvs: 12 })).seconds > eBase.seconds, 'kleinerer Volumenstrom = laengere Druckzeit');
+ok(C.estimatePrint(Object.assign({}, P0, { speeds: Object.assign({}, P0.speeds, { outer: 60 }) })).seconds > eBase.seconds, 'langsamere Aussenwand = laengere Druckzeit');
+ok(C.estimatePrint(Object.assign({}, P0, { ironing: { speed: 30, spacing: 0.15 } })).seconds > eBase.seconds, 'Bügeln kostet Zeit');
+const eFast = C.estimatePrint(Object.assign({}, P0, { layerHeight: 0.24, infillDensity: 0.10, topLayers: 4 }));
+const eFine = C.estimatePrint(Object.assign({}, P0, { layerHeight: 0.16, wallLoops: 3, speeds: Object.assign({}, P0.speeds, { outer: 90, top: 100 }), ironing: { speed: 30, spacing: 0.15 } }));
+ok(eFast.seconds < eBase.seconds && eBase.seconds < eFine.seconds, `Schnell < Standard < Optik (${(eFast.seconds / 60).toFixed(0)} / ${(eBase.seconds / 60).toFixed(0)} / ${(eFine.seconds / 60).toFixed(0)} min)`);
+ok(eFast.grams < eBase.grams, 'Schnell spart Material');
+// Muster in der Schaetzung: kurze Gyroid-Wege bremsen bei geringer Beschleunigung, Lightning spart Material
+{
+  const lowAcc = Object.assign({}, P0, { accel: { def: 2000, infill: 2000 } });
+  const eGrid = C.estimatePrint(Object.assign({}, lowAcc, { pattern: 'grid' }));
+  const eGyr = C.estimatePrint(Object.assign({}, lowAcc, { pattern: 'gyroid' }));
+  const eLight = C.estimatePrint(Object.assign({}, lowAcc, { pattern: 'lightning' }));
+  ok(eGyr.seconds > eGrid.seconds, `Gyroid langsamer als Gitter (${(eGyr.seconds / 60).toFixed(0)} / ${(eGrid.seconds / 60).toFixed(0)} min)`);
+  ok(eLight.grams < eGrid.grams && eLight.seconds < eGrid.seconds, 'Lightning spart Material und Zeit');
+  ok(C.estimatePrint(Object.assign({}, lowAcc, { pattern: 'unbekannt' })).seconds > 0, 'unbekanntes Muster -> Standardwerte');
+}
+// Muster-Auswahl je Festigkeit
+ok(C.chooseInfillPattern('strong', 'grid') === 'gyroid', 'fest -> Gyroid');
+ok(C.chooseInfillPattern('light', 'grid') === 'lightning', 'leicht -> Lightning');
+ok(C.chooseInfillPattern('light', 'grid', { precise: true }) === 'crosshatch', 'leicht + passgenau -> Crosshatch (Lightning traegt keine Waende)');
+ok(C.chooseInfillPattern('normal', 'grid') === 'crosshatch' && C.chooseInfillPattern('normal', 'cubic') === 'crosshatch', 'normal: kreuzendes Muster -> Crosshatch');
+ok(C.chooseInfillPattern('normal', 'gyroid') === 'gyroid', 'normal: kreuzungsfreies Muster bleibt');
+ok(C.patternLabel('archimedeanchords') === 'Spirale (Archimedes)' && C.patternLabel('gyroid') === 'Gyroid' && C.patternLabel('xyz') === 'xyz', 'patternLabel');
+// Rundheit und radiale Deck-/Unterseite
+{
+  const circle = Array.from({ length: 96 }, (_, i) => [30 * Math.cos(i * Math.PI / 48), 30 * Math.sin(i * Math.PI / 48)]);
+  const square = [[0, 0], [40, 0], [40, 40], [0, 40]];
+  approx(C.hullCircularity(circle), 1, 0.01, 'Rundheit Kreis');
+  approx(C.hullCircularity(square), Math.PI / 4, 0.001, 'Rundheit Quadrat');
+  ok(C.hullCircularity([[0, 0], [1, 1]]) === 0, 'Rundheit: zu wenige Punkte -> 0');
+  const disc = { hull: circle, flank: { flatUp: 0.3, flatDown: 0.3 } };
+  ok(C.radialSurfaceFit([disc], 'top') && C.radialSurfaceFit([disc], 'bottom'), 'runde Dose -> radial oben und unten');
+  ok(!C.radialSurfaceFit([{ hull: square, flank: { flatUp: 0.3, flatDown: 0.3 } }], 'top'), 'Quader -> nicht radial');
+  ok(!C.radialSurfaceFit([{ hull: circle, flank: { flatUp: 0.01, flatDown: 0.3 } }], 'top'), 'Kugelkappe ohne Deckflaeche -> nicht radial');
+  ok(!C.radialSurfaceFit([disc, { hull: square, flank: { flatUp: 0.3 } }], 'top'), 'gemischte Platte -> nicht radial');
+  ok(!C.radialSurfaceFit([], 'top'), 'leere Platte -> nicht radial');
+}
+// flankStats: waagerechte Flaechen getrennt nach oben/unten (je Dreieck: Normale x,y,z + Flaeche)
+{
+  const flat = [0, 0, 1, 10,  0, 0, -1, 6,  1, 0, 0, 4];
+  const fs = C.flankStats(flat, null);
+ok(fs && Math.abs(fs.flatUp - 0.5) < 1e-9 && Math.abs(fs.flatDown - 0.3) < 1e-9 && fs.share === 0, `flankStats: Deckel und Boden erkannt (${fs && fs.flatUp.toFixed(2)} / ${fs && fs.flatDown.toFixed(2)})`);
+}
+// Bett-Temperatur-Schluessel je Platte (Bambu kennt kein "bed_temperature")
+ok(C.bedTempKey({ curr_bed_type: 'Textured PEI Plate', textured_plate_temp: ['55'] }) === 'textured_plate_temp', 'Bett-Temperatur: Textured PEI -> textured_plate_temp');
+ok(C.bedTempKey({ curr_bed_type: 'Textured PEI Plate' }, 'High Temp Plate', true) === 'hot_plate_temp_initial_layer', 'Bett-Temperatur: gewaehlte Platte + erste Schicht');
+ok(C.bedTempKey({ bed_temperature: '60' }) === 'bed_temperature', 'Bett-Temperatur: .json mit bed_temperature bleibt');
+// Kennzahlen Oberflaeche/Festigkeit
+const rStd = C.goalRatings({ layerHeight: 0.2, nozzle: 0.4, outerSpeed: 200, outerAccel: 5000, wallMm: 0.87, topMm: 1, bottomMm: 0.6, infill: 15, pattern: 'grid' });
+const rFine = C.goalRatings({ layerHeight: 0.16, nozzle: 0.4, outerSpeed: 90, outerAccel: 3000, ironing: true, scarf: true, wallMm: 1.32, topMm: 1.1, bottomMm: 0.64, infill: 15, pattern: 'gyroid' });
+const rFast = C.goalRatings({ layerHeight: 0.24, nozzle: 0.4, outerSpeed: 200, outerAccel: 5000, wallMm: 0.87, topMm: 0.96, bottomMm: 0.72, infill: 10, pattern: 'crosshatch' });
+const rStrong = C.goalRatings({ layerHeight: 0.2, nozzle: 0.4, outerSpeed: 120, outerAccel: 5000, wallMm: 2.22, topMm: 1, bottomMm: 0.8, infill: 25, pattern: 'gyroid' });
+ok(rFine.surface > rStd.surface && rStd.surface > rFast.surface, `Oberflaeche: Optik > Standard > Schnell (${rFine.surface} / ${rStd.surface} / ${rFast.surface})`);
+ok(rStrong.strength > rStd.strength && rStd.strength >= rFast.strength, `Festigkeit: stark > Standard >= Schnell (${rStrong.strength} / ${rStd.strength} / ${rFast.strength})`);
+ok([rStd, rFine, rFast, rStrong].every(r => r.surface >= 1 && r.surface <= 5 && r.strength >= 1 && r.strength <= 5), 'Kennzahlen im Bereich 1–5');
+ok(C.fitClearance('snap', 'pla', 0.4) === 0.2 &&C.fitClearance('thread', 'pla', 0.4) === 0.3 && C.fitClearance('press', 'pla', 0.4) === 0.05, 'Spiel PLA/0,4: 0,20 / 0,30 / 0,05');
 ok(C.fitClearance('snap', 'abs_asa', 0.4) > C.fitClearance('snap', 'pla', 0.4), 'ABS braucht mehr Spiel als PLA');
 ok(C.fitClearance('snap', 'pla', 0.6) > C.fitClearance('snap', 'pla', 0.4) && C.fitClearance('none', 'pla', 0.4) === null, 'groessere Duese = mehr Spiel; "none" = null');
 ok(C.shrinkPercent('abs_asa') > C.shrinkPercent('pla'), 'ABS schwindet staerker');

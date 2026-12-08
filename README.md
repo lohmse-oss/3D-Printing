@@ -19,10 +19,28 @@ Für Updates ohne Neuinstallation immer mit demselben Schlüssel signieren:
 sicher aufbewahren, **nicht** ins Repository legen). Aufbau: `android/` = minimale WebView-Hülle (`MainActivity.java`), die `p2s-druck-coach.html`
 als Asset über `WebViewAssetLoader` lädt; Downloads gehen über die Brücke `P2SNative` in den Downloads-Ordner.
 
+## Oberfläche (ab 5.7.0)
+
+Linke Menübar mit den Arbeitsschritten *Datei → Optimieren → Prüfung → Werkzeuge → Experte* (Live-Badges für Empfehlungen/Befunde,
+dauerhafter Export-Button) und rechts eine fixierte **Live-Druckplatte** (Taste `V` wechselt Vorher/Nachher). Das Parameter-Lexikon ist ein eigener Schritt.
+
 ## Bedienung in drei Schritten
 
-1. **Wofür druckst du?** Fünf Einsatzziele für die Heimanwendung: *Alltag & Deko*, *Hält was aus*, *Passgenau*,
-   *Schönste Optik*, *Schnell & sparsam*. Der Coach schlägt anhand von Datei- und Bauteilnamen selbst ein Ziel vor.
+1. **Wofür druckst du?** Zwei Fragen – *Wie schön?* (egal · ordentlich · schön) und *Wie fest?* (leicht · normal · fest) – ergeben
+   eine 3×3-Matrix mit neun Zielen, jedes Feld mit geschätzter Druckzeit für die geladene Datei:
+
+   | | Optik egal | ordentlich | schön |
+   |---|---|---|---|
+   | **leicht** | Quick & Dirty | Sparsam | Deko & Figur |
+   | **normal** | Prototyp | Alltag | Sichtteil |
+   | **fest** | Werkstatt | Robust | Fest & schön |
+
+   Optik steuert Schichthöhe (0,28 / 0,20 / 0,16 mm), Außenwand-Tempo/-Beschleunigung, Naht und Bügeln; Festigkeit steuert Wände
+   (2 / 3 / 5), Infill (10 / 15 / 25 %), Deck-/Bodenschichten, Temperatur und das Infill-Muster (leicht = Lightning,
+   normal = Crosshatch, fest = Gyroid). Bei Optik „schön“ bekommen runde Teile eine spiralförmige (radiale) Deckfläche, auf
+   glatter Platte auch eine radiale Unterseite; eckige Teile bleiben monoton. **Passgenau** (präzise Außenwand, Bohrungs- und
+   Elefantenfuß-Ausgleich) ist ein eigener Schalter und mit jedem Feld kombinierbar. Der Coach schlägt anhand von Datei- und
+   Bauteilnamen selbst ein Feld vor.
 2. **Welches Filament?** Automatisch aus der Datei, oder PLA / PETG / ABS-ASA / TPU.
 3. **Feinabstimmung:** Stützen, Haftung am Druckbett, Anordnung auf der Platte – je 2–3 Voreinstellungen.
 4. **Größe anpassen (optional):** 10–500 % oder „Aufs Bett einpassen“. Der Coach rechnet Wandlinien, Deck-/Bodenschichten,
@@ -38,7 +56,7 @@ zugeklappten *Experten-Bereich* bzw. hinter dem Button im Kopf.
 
 - **Kosten & Material:** Filament (g/m), Kosten und Druckzeit vorher/nachher – aus dem echten Mesh-Volumen, kalibriert auf Slicer-Werte
   der Datei (falls vorhanden); Spulenpreis/Restmenge werden lokal im Browser gemerkt
-- **Varianten vergleichen:** alle fünf Einsatzziele nebeneinander (Zeit, Filament, Kosten, Qualität) – per Klick übernehmen
+- **Varianten vergleichen:** alle neun Ziele nebeneinander (Zeit, Filament, Kosten, Oberfläche, Festigkeit) – per Klick übernehmen
 - **Problem-Doktor:** 14 typische Symptome (Fäden, Teil bricht ab, Warping, Elefantenfuß, Überhänge, Z-Naht, Schichttrennung, Ringing, Deckflächen-Lücken, durchbrochene Flanken,
   raue Oberfläche, Haftung, Brücken, Unterextrusion) → materialabhängige Korrekturen plus Ursache und Praxistipps
 - **Passung & Toleranz:** Steck-/Deckelpassung, Gewinde, Presspassung – empfohlenes CAD-Spiel je Material/Düse, Ausgleich für Bohrungen,
@@ -46,7 +64,9 @@ zugeklappten *Experten-Bereich* bzw. hinter dem Button im Kopf.
 
 ## Was die Intelligenz im Tool macht
 
-- Layout-Prüfung: Cutter-/Purge-/Aux-Lüfter-Zonen, Kollisionen, Kippgefahr, Überstand; 2D-Bin-Packing mit Hüllenprüfung
+- Layout-Prüfung: Cutter-/Purge-/Aux-Lüfter-Zonen, Kollisionen, Kippgefahr, Überstand; 2D-Bin-Packing mit Convex-Hull-Nesting (Best-of-3-Sortierung, Brim-Breite und Druckkopf-Abstand 48 mm bei „Nach Objekt“ eingerechnet, Bauteile aufsteigend nach Höhe)
+- Volumenstrom-Deckel: Infill-/Wandtempo werden über V_max / (Schichthöhe × Linienbreite) begrenzt, Schichthöhe nur im Düsenfenster 25–75 %
+- Ziel-Wirkung: Zeit/Filament aus den echten Parametern (Tempo je Linienart, Volumenstrom, Beschleunigung, Bügeln) plus Kennzahlen **Oberfläche** und **Festigkeit** (1–5) – Sicherheits- und Materialgrenzen haben Vorrang vor dem Ziel
 - Mesh-Prüfung: nicht-mannigfaltige und offene Kanten (wie Slicer sie melden) mit Erklärung
 - Flanken-Check: Anteil gerundeter/geneigter Flächen (15–75°) aus der Mesh-Geometrie + Haut-Dicke (Wände, Deck-/Bodenschichten) im Verhältnis zum Infill-Linienabstand → warnt, wenn sich das Füllmuster abzeichnet („durchbrochene“ Flanken), und hebt Wände/Schichten/Infill minimal an
 - Slicer-Prüfung: Schichthöhe vs. Düse, Volumenstrom, Temperaturen je Material, Infill-Muster, Brim, Stützen u. a.
@@ -86,6 +106,8 @@ npm test                 # build-Check + Unit-Tests (nur Node)
 npm i && npx playwright install chromium
 npm run test:e2e         # baut neu und testet die Single-HTML im Browser
 ```
+
+Zusätzlich spielt der E2E-Test mit `testdata/Halter-Box.3mf` (Standardteil, 15 % Infill) alle neun Ziele durch und prüft entlang beider Achsen: je Zeile wird es mit mehr Optik langsamer und schöner, je Spalte mit mehr Festigkeit schwerer und fester; dazu den Passgenau-Schalter, das Infill-Muster je Feld, und dass alle geschriebenen Parameter in Bambu Studio existieren. `testdata/Rund-Dose.3mf` (Zylinder Ø 60 × 20 mm) prüft die radiale Deck- und Unterseite für runde Teile.
 
 Der E2E-Test kopiert die HTML **allein** in ein leeres Verzeichnis (Standalone-Beweis), lädt `testdata/TreeBowl12.3mf`
 (11 MB, 80 MB Mesh) und prüft Urteil, Zielvorschlag, Befunde/Empfehlungen, Bedienelemente, Lexikon, Footer/Release-Notes,

@@ -1041,8 +1041,39 @@ https://github.com/nodeca/pako/blob/main/LICENSE
     .gauge-val b { color: var(--text, #e8edf5); }
     .gauge-eff { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 8px; }
     .gauge-eff .metric-chip.good { color: var(--ok); } .gauge-eff .metric-chip.bad { color: var(--warn); }
+    .pat-pair { display: flex; align-items: center; gap: 6px; margin: 0 7px; }
+    .pat-ico { display: block; }
+    .pat-old { color: var(--muted); opacity: 0.8; }
+    .pat-new { color: var(--accent); }
+    .pat-arrow { color: var(--muted); font-size: 0.8rem; }
+    .rating-dots { letter-spacing: 1px; font-size: 0.85em; color: var(--accent, currentColor); white-space: nowrap; }
     @media (max-width: 560px) { .gauge-row { grid-template-columns: 1fr 6rem; } .gauge-row .gauge-track { grid-column: 1 / -1; order: 3; } }
     .purpose-card:hover { border-color: #3b475d; }
+    /* Ziel-Matrix: Spalten = Optik, Zeilen = Festigkeit */
+    .goal-q { margin: -0.2rem 0 0.6rem; }
+    .goal-matrix { display: grid; grid-template-columns: minmax(4.6rem, 0.55fr) repeat(3, minmax(0, 1fr)); gap: 0.4rem; align-items: stretch; }
+    .gm-corner { display: flex; flex-direction: column; justify-content: flex-end; font-size: 0.7rem; color: var(--muted); gap: 0.1rem; padding-bottom: 0.2rem; }
+    .gm-head { display: flex; flex-direction: column; justify-content: center; gap: 0.05rem; padding: 0.2rem 0.35rem; border-radius: 8px; color: var(--muted); }
+    .gm-head b { color: var(--text); font-size: 0.86rem; }
+    .gm-head span { font-size: 0.7rem; line-height: 1.25; }
+    .gm-col { text-align: center; align-items: center; }
+    .gm-head.active b { color: var(--accent); }
+    .goal-matrix .purpose-card { padding: 0.5rem 0.6rem; min-height: 4.6rem; }
+    .goal-matrix .purpose-card b { font-size: 0.9rem; }
+    .goal-matrix .purpose-card span { font-size: 0.74rem; line-height: 1.25; }
+    .cell-time { margin-top: auto; padding-top: 0.25rem; font-style: normal; font-size: 0.78rem; font-weight: 700; font-variant-numeric: tabular-nums;
+      color: color-mix(in srgb, var(--ok) calc((1 - var(--t, 0)) * 100%), var(--warn)); }
+    .cell-time:empty { display: none; }
+    .precise-toggle { display: flex; gap: 0.55rem; align-items: flex-start; margin-top: 0.6rem; font-size: 0.85rem; color: var(--muted); cursor: pointer; }
+    .precise-toggle b { color: var(--text); }
+    .precise-toggle input { margin-top: 0.2rem; accent-color: var(--accent); width: 1rem; height: 1rem; }
+    @media (max-width: 640px) {
+      .goal-matrix { grid-template-columns: 3.6rem repeat(3, minmax(0, 1fr)); gap: 0.3rem; }
+      .goal-matrix .purpose-card span, .gm-head span { display: none; }
+      .goal-matrix .purpose-card { padding: 0.4rem; min-height: 3.6rem; }
+      .goal-matrix .purpose-card b { font-size: 0.8rem; }
+      .gm-corner span:first-child { display: none; }
+    }
     .purpose-card.selected { border-color: var(--accent); background: var(--accent-soft); }
     .purpose-card .tag {
       align-self: flex-start; font-size: 0.66rem; font-weight: 800; letter-spacing: 0.05em; text-transform: uppercase;
@@ -1192,358 +1223,609 @@ https://github.com/nodeca/pako/blob/main/LICENSE
     .notice-banner.err { background: var(--crit-bg); border-color: rgba(239, 68, 68, 0.5); color: #fecaca; }
     @media (prefers-reduced-motion: reduce) { .spinner { animation-duration: 2.4s; } }
 
+
+/* =====================================================================
+   APP-SHELL: Linke Menübar & rechts fixierte Live-Druckplatte
+   ===================================================================== */
+body.has-shell {
+  padding: 0;
+  height: 100vh;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}
+
+.app-shell {
+  display: grid;
+  grid-template-columns: 250px 1fr;
+  flex: 1;
+  min-height: 0;
+}
+
+.sidebar {
+  background: var(--surface);
+  border-right: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 1rem 0.8rem;
+  overflow-y: auto;
+}
+
+.sidebar-brand {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+  padding-bottom: 0.85rem;
+  border-bottom: 1px solid var(--border);
+}
+
+.sidebar-brand-title {
+  font-size: 1.05rem;
+  font-weight: 800;
+  line-height: 1.2;
+}
+
+.nav-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+  margin-top: 0.85rem;
+}
+
+.nav-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.45rem;
+  width: 100%;
+  background: transparent;
+  border: 1px solid transparent;
+  color: var(--muted);
+  border-radius: 9px;
+  padding: 0.58rem 0.7rem;
+  font: inherit;
+  font-size: 0.87rem;
+  font-weight: 600;
+  cursor: pointer;
+  text-align: left;
+  transition: background 0.14s, color 0.14s, border-color 0.14s;
+}
+
+.nav-item:hover:not(:disabled) {
+  background: var(--surface-2);
+  color: var(--text);
+}
+
+.nav-item.active {
+  background: var(--accent-soft);
+  color: var(--text);
+  border-color: rgba(0, 174, 66, 0.45);
+}
+
+.nav-item:disabled {
+  opacity: 0.38;
+  cursor: not-allowed;
+}
+
+.nav-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-width: 0;
+}
+
+.nav-step-num {
+  display: inline-grid;
+  place-items: center;
+  width: 1.35rem;
+  height: 1.35rem;
+  border-radius: 6px;
+  background: var(--surface-3);
+  color: var(--muted);
+  font-size: 0.74rem;
+  font-weight: 750;
+  flex: none;
+}
+
+.nav-item.active .nav-step-num {
+  background: var(--accent);
+  color: #06140b;
+}
+
+.nav-badge {
+  font-size: 0.69rem;
+  font-weight: 700;
+  padding: 0.1rem 0.45rem;
+  border-radius: 999px;
+  background: var(--surface-3);
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+.nav-badge:empty { display: none; }
+.nav-badge.warn { background: var(--warn-bg); color: var(--warn); }
+.nav-badge.crit { background: var(--crit-bg); color: var(--crit); }
+.nav-badge.ok   { background: var(--ok-bg);   color: var(--ok); }
+
+/* Dauerhaft erreichbare Export-Box unten links */
+.sidebar-export {
+  border-top: 1px solid var(--border);
+  padding-top: 0.85rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.sidebar-export .btn {
+  width: 100%;
+  justify-content: center;
+}
+
+.sidebar-export-sub {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.4rem;
+}
+
+/* Hauptbereich (Mitte scrollbar + rechts fixierte Druckplatte) */
+.workspace-scroll {
+  overflow-y: auto;
+  padding: 1.25rem 1.4rem 2.5rem;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.workspace {
+  display: grid;
+  grid-template-columns: 1fr minmax(430px, 510px);
+  gap: 1.25rem;
+  align-items: start;
+  flex: 1;
+}
+
+.workspace.no-plate {
+  grid-template-columns: 1fr;
+  max-width: 1120px;
+  width: 100%;
+}
+
+.workspace-main {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1.1rem;
+}
+
+.plate-dock {
+  position: sticky;
+  top: 0;
+}
+
+.audit-split {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 1.1rem;
+}
+
+@media (max-height: 820px) and (min-width: 981px) {
+  .plate-dock .panel { padding: 0.85rem; }
+  .plate-dock .objects-table { font-size: 0.75rem; }
+}
+
+@media (max-width: 980px) {
+  body.has-shell { height: auto; overflow: auto; }
+  .app-shell { grid-template-columns: 1fr; }
+  .sidebar {
+    border-right: none;
+    border-bottom: 1px solid var(--border);
+    padding: 0.7rem 0.85rem;
+  }
+  .nav-list {
+    flex-direction: row;
+    overflow-x: auto;
+    margin-top: 0.6rem;
+    padding-bottom: 0.2rem;
+  }
+  .nav-item { width: auto; white-space: nowrap; }
+  .workspace-scroll { overflow: visible; padding: 1rem 0.85rem 2.5rem; }
+  .workspace { grid-template-columns: 1fr; }
+  .plate-dock { position: static; }
+}
   </style>
 </head>
 
-<body>
-  <div class="container">
-    <header class="app-header">
-      <div class="brand">
-        <svg class="brand-mark" viewBox="0 0 32 32" width="38" height="38" aria-hidden="true">
-          <rect width="32" height="32" rx="8" fill="#00ae42"/>
-          <path d="M16 6l9 4.5-9 4.5-9-4.5z" fill="#fff"/>
-          <path d="M7 15.5l9 4.5 9-4.5" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" opacity=".85"/>
-          <path d="M7 20.5l9 4.5 9-4.5" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" opacity=".6"/>
-        </svg>
-        <div>
-          <h1>P2S Druck-Coach</h1>
-          <p class="subtitle">Prüft deine Bambu-Studio-Datei und optimiert sie automatisch – lokal im Browser, ohne Upload.</p>
-        </div>
-      </div>
-      <div class="header-actions">
-        <span class="printer-pill">Bambu Lab P2S</span>
-        <button class="btn btn-secondary" id="btnOpenGuide" title="Alle Slicer-Parameter einfach erklärt">Parameter-Lexikon</button>
-      </div>
-    </header>
-
-    <div id="errorBanner" class="error-banner hidden" role="alert"></div>
-    <div id="noticeBanner" class="notice-banner hidden" role="status"></div>
-
-    <div class="dropzone" id="dropzone">
+<body class="has-shell">
+  <div class="app-shell">
+    <!-- LINKE MENÜBAR -->
+    <aside class="sidebar" aria-label="Arbeitsschritte">
       <div>
-        <p style="margin:0;"><strong>.3mf-Datei auswählen</strong> oder hierher ziehen</p>
-        <p class="subtitle" style="margin:0.2rem 0 0;">Aus Bambu Studio: <em>Datei → Exportieren → Alle Platten als .3mf</em> · bleibt auf deinem Rechner</p>
-      </div>
-      <span id="loadedFileBadge" class="hidden" style="font-size:0.82rem;color:var(--accent);font-weight:600;">Neue Datei laden…</span>
-      <input type="file" id="fileInput" accept=".3mf,.json,.config">
-    </div>
-
-    <ol class="steps" id="emptyState">
-      <li><strong>Datei laden</strong><span>Der Coach liest Platten, Bauteile und Slicer-Einstellungen.</span></li>
-      <li><strong>Ziel wählen</strong><span>Alltag, Festigkeit, Passgenau, Optik oder schnell – mehr musst du nicht wissen.</span></li>
-      <li><strong>Optimierte Datei laden</strong><span>Probleme werden behoben, Layout und Parameter angepasst – bereit für Bambu Studio.</span></li>
-    </ol>
-
-    <!-- PARAMETER-LEXIKON (Zusatzfunktion, jederzeit erreichbar) -->
-    <div id="guideSection" class="guide-section hidden">
-      <div class="guide-hero">
-        <button class="btn btn-secondary" id="btnCloseGuide" style="margin-bottom:0.8rem;">← Zurück zum Druck-Coach</button>
-        <div class="panel-header" style="margin-bottom:0.35rem;">
-          <h2 class="panel-title" style="font-size:1.18rem;color:#bae6fd;">Parameter-Lexikon: Bambu Studio für den P2S</h2>
-          <span id="guideCountBadge" class="printer-pill" style="background:var(--guide-soft);color:#7dd3fc;border-color:rgba(14,165,233,0.45);">0 Parameter</span>
-        </div>
-        <p class="subtitle" style="margin:0;">
-          Jeder Parameter ist nach vier Praxisfragen aufgeschlüsselt: <strong>Was macht er?</strong> · <strong>Wie wirkt er?</strong> · <strong>Was kann man falsch machen?</strong> · <strong>Was ist gut?</strong>
-          Tipp: Fahre in der Analyse oder im Optimierer mit der Maus über beliebige <span class="info-tip">i</span>-Symbole oder klicke einen Parameter an.
-        </p>
-
-        <div class="raw-controls" style="margin-top:0.9rem;margin-bottom:0;">
-          <input type="text" id="guideSearchInput" placeholder="Guide durchsuchen (z. B. wall_loops, Warping, Stringing, VFA, Bohrung, Infill, Kühlung, Brim)...">
+        <div class="sidebar-brand">
+          <svg class="brand-mark" viewBox="0 0 32 32" width="34" height="34" aria-hidden="true">
+            <rect width="32" height="32" rx="8" fill="#00ae42"/>
+            <path d="M16 6l9 4.5-9 4.5-9-4.5z" fill="#fff"/>
+            <path d="M7 15.5l9 4.5 9-4.5" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" opacity=".85"/>
+            <path d="M7 20.5l9 4.5 9-4.5" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" opacity=".6"/>
+          </svg>
+          <div>
+            <div class="sidebar-brand-title">P2S Druck-Coach</div>
+            <div class="stat-sub">Bambu Lab P2S · 100 % lokal</div>
+          </div>
         </div>
 
-        <div class="guide-filter-bar" id="guideCatFilters">
-          <button class="guide-cat-btn active" data-cat="all">Alle Kategorien</button>
-          <button class="guide-cat-btn" data-cat="walls">Wände &amp; Struktur</button>
-          <button class="guide-cat-btn" data-cat="infill">Infill &amp; Kern</button>
-          <button class="guide-cat-btn" data-cat="speed_quality">Speed &amp; Oberfläche</button>
-          <button class="guide-cat-btn" data-cat="cooling_material">Kühlung &amp; Filament</button>
-          <button class="guide-cat-btn" data-cat="adhesion_fit">Haftung &amp; Passform</button>
-          <button class="guide-cat-btn" data-cat="support_layout">Stützen &amp; P2S-Layout</button>
-        </div>
+        <nav class="nav-list" id="stepNav">
+          <button class="nav-item active" data-step="upload">
+            <span class="nav-label"><span class="nav-step-num">1</span>Upload &amp; Urteil</span>
+          </button>
+          <button class="nav-item" data-step="optimize" data-requires-file="1" disabled>
+            <span class="nav-label"><span class="nav-step-num">2</span>Optimieren</span>
+            <span class="nav-badge" id="navBadgeRecos"></span>
+          </button>
+          <button class="nav-item" data-step="audit" data-requires-file="1" disabled>
+            <span class="nav-label"><span class="nav-step-num">3</span>Prüfung</span>
+            <span class="nav-badge" id="navBadgeFindings"></span>
+          </button>
+          <button class="nav-item" data-step="tools" data-requires-file="1" disabled>
+            <span class="nav-label"><span class="nav-step-num">4</span>Werkzeuge</span>
+          </button>
+          <button class="nav-item" data-step="expert" data-requires-file="1" disabled>
+            <span class="nav-label"><span class="nav-step-num">5</span>Experte</span>
+          </button>
+          <button class="nav-item" data-step="guide" id="btnOpenGuide">
+            <span class="nav-label"><span class="nav-step-num">?</span>Parameter-Lexikon</span>
+          </button>
+        </nav>
       </div>
 
-      <div class="guide-grid" id="guideGrid"></div>
-    </div>
+      <!-- DAUERHAFTER EXPORT IN DER SIDEBAR -->
+      <div class="sidebar-export hidden" id="sidebarExport">
+        <div>
+          <strong id="actionTitle" style="font-size:0.88rem;display:block;">Optimierte Datei bereit</strong>
+          <span class="stat-sub" id="actionSub" style="display:block;line-height:1.35;margin-top:0.15rem;">Neu slicen in Bambu Studio nicht vergessen.</span>
+        </div>
+        <button class="btn btn-primary" id="btnDownload3mf">Optimierte .3mf laden</button>
+        <div class="sidebar-export-sub">
+          <button class="btn btn-secondary btn-sm" id="btnReport" title="Prüfbericht als eigenständige HTML-Datei">Bericht (.html)</button>
+          <button class="btn btn-secondary btn-sm" id="btnDownloadJson" title="Nur die Slicer-Einstellungen als project_settings.config">Nur JSON</button>
+        </div>
+      </div>
+    </aside>
 
-    <!-- ERGEBNIS -->
-    <div id="results" class="hidden">
-      <section class="verdict-card" id="verdictCard" aria-live="polite"></section>
+    <!-- MITTLERER ARBEITSBEREICH + RECHTE LIVE-PLATTE -->
+    <div class="workspace-scroll" id="workspaceScroll">
+      <div id="errorBanner" class="error-banner hidden" role="alert"></div>
+      <div id="noticeBanner" class="notice-banner hidden" role="status"></div>
 
-      <div class="coach-grid">
-        <section class="panel choice-panel">
-          <h2 class="step-title"><span class="step-no">1</span> Wofür druckst du?</h2>
-          <div class="purpose-grid" id="profileCards">
-            <button class="purpose-card selected" data-profile="balanced"><b>Alltag &amp; Deko</b><span>Solide Allround-Einstellung für die meisten Drucke.</span></button>
-            <button class="purpose-card" data-profile="strength"><b>Hält was aus</b><span>Halter, Klammern, Werkzeug – mechanisch belastbar.</span></button>
-            <button class="purpose-card" data-profile="stiffness"><b>Passgenau</b><span>Gewinde, Bohrungen, Steckverbindungen und Gehäuse.</span></button>
-            <button class="purpose-card" data-profile="quality"><b>Schönste Optik</b><span>Glatte Oberflächen für Sichtteile, Figuren und Geschenke.</span></button>
-            <button class="purpose-card" data-profile="speed"><b>Schnell &amp; sparsam</b><span>Prototypen und Testdrucke mit wenig Zeit und Material.</span></button>
-          </div>
-          <p class="hint" id="purposeHint"></p>
-          <div class="goal-gauges" id="goalGauges" aria-label="Wirkung des gewählten Ziels"></div>
+      <div class="workspace no-plate" id="workspace">
+        <main class="workspace-main">
 
-          <h2 class="step-title"><span class="step-no">2</span> Welches Filament?</h2>
-          <div class="chip-row" id="materialPills">
-            <button class="chip selected" data-mat="auto">Automatisch <small id="detectedMatTag">aus Datei</small></button>
-            <button class="chip" data-mat="pla">PLA</button>
-            <button class="chip" data-mat="petg">PETG</button>
-            <button class="chip" data-mat="abs_asa">ABS / ASA</button>
-            <button class="chip" data-mat="tpu">TPU (flexibel)</button>
-          </div>
+          <!-- SCHRITT 1: UPLOAD & GESAMTURTEIL -->
+          <section data-pane="upload">
+            <div class="dropzone" id="dropzone">
+              <div>
+                <p style="margin:0;"><strong>.3mf-Datei auswählen</strong> oder hierher ziehen</p>
+                <p class="subtitle" style="margin:0.2rem 0 0;">Aus Bambu Studio: <em>Datei → Exportieren → Alle Platten als .3mf</em> · bleibt auf deinem Rechner</p>
+              </div>
+              <span id="loadedFileBadge" class="hidden" style="font-size:0.82rem;color:var(--accent);font-weight:600;">Neue Datei laden…</span>
+              <input type="file" id="fileInput" accept=".3mf,.json,.config">
+            </div>
 
-          <h2 class="step-title"><span class="step-no">3</span> Feinabstimmung</h2>
-          <div class="seg-group">
-            <div class="seg-label">Stützen</div>
-            <div class="seg" data-target="optSupportMode">
-              <button data-value="auto">Automatisch</button>
-              <button data-value="support_free">Möglichst ohne</button>
-              <button data-value="clean_interface">Saubere Fläche</button>
-            </div>
-          </div>
-          <div class="seg-group">
-            <div class="seg-label">Haftung am Druckbett</div>
-            <div class="seg" data-target="optAdhesionMode">
-              <button data-value="auto">Automatisch</button>
-              <button data-value="standard_brim">Sicher (Brim)</button>
-              <button data-value="anti_warp_max">Maximal</button>
-            </div>
-          </div>
-          <div class="seg-group">
-            <div class="seg-label">Anordnung auf der Platte</div>
-            <div class="seg" data-target="layoutStrategy">
-              <button data-value="consolidate">Automatisch optimieren</button>
-              <button data-value="keep_original">Nicht verändern</button>
-            </div>
-          </div>
+            <ol class="steps" id="emptyState">
+              <li><strong>Datei laden</strong><span>Der Coach liest Platten, Bauteile und Slicer-Einstellungen.</span></li>
+              <li><strong>Ziel wählen</strong><span>Alltag, Festigkeit, Passgenau, Optik oder schnell – mehr musst du nicht wissen.</span></li>
+              <li><strong>Optimierte Datei laden</strong><span>Probleme werden behoben, Layout und Parameter angepasst – bereit für Bambu Studio.</span></li>
+            </ol>
 
-          <h2 class="step-title"><span class="step-no">4</span> Größe anpassen <small class="step-opt">(optional)</small></h2>
-          <div class="scale-box">
-            <div class="scale-row">
-              <input type="range" id="scaleRange" min="20" max="300" step="1" value="100" aria-label="Skalierung in Prozent">
-              <label class="scale-input"><input type="number" id="scalePercent" min="10" max="500" step="1" value="100" aria-label="Skalierung in Prozent"><span>%</span></label>
+            <div id="results" class="hidden">
+              <section class="verdict-card" id="verdictCard" aria-live="polite"></section>
+              <div style="display:flex;justify-content:flex-end;">
+                <button class="btn btn-primary" type="button" data-goto-step="optimize">Weiter zu Schritt 2: Optimieren →</button>
+              </div>
             </div>
-            <div class="chip-row" id="scaleChips">
-              <button class="chip" data-scale="50">50 %</button>
-              <button class="chip" data-scale="75">75 %</button>
-              <button class="chip" data-scale="100">100 %</button>
-              <button class="chip" data-scale="125">125 %</button>
-              <button class="chip" data-scale="150">150 %</button>
-              <button class="chip" id="btnFitBed">Aufs Bett einpassen</button>
-            </div>
-            <p class="hint" id="scaleHint"></p>
-          </div>
-        </section>
-
-        <div class="coach-col">
-          <section class="panel">
-            <div class="panel-header">
-              <h2 class="panel-title">Das habe ich gefunden</h2>
-              <span class="stat-sub" id="findingsCount"></span>
-            </div>
-            <div id="findingsList"></div>
           </section>
 
+          <!-- SCHRITT 2: OPTIMIEREN (Ziel, Material, Feinabstimmung, Größe) -->
+          <section data-pane="optimize" class="hidden">
+            <section class="panel choice-panel">
+              <h2 class="step-title"><span class="step-no">1</span> Wofür druckst du?</h2>
+              <p class="hint goal-q">Zwei Fragen: <b>Wie schön</b> muss es werden – und <b>wie fest</b>? Jedes Feld zeigt die geschätzte Druckzeit für deine Datei.</p>
+              <div class="goal-matrix" id="profileCards" role="group" aria-label="Ziel wählen: Optik und Festigkeit"></div>
+              <label class="precise-toggle"><input type="checkbox" id="preciseToggle"> <span><b>Passgenau</b> – Gewinde, Bohrungen, Steck- und Deckelverbindungen. Mit jedem Ziel kombinierbar.</span></label>
+              <p class="hint" id="purposeHint"></p>
+              <div class="goal-gauges" id="goalGauges" aria-label="Wirkung des gewählten Ziels"></div>
+
+              <h2 class="step-title"><span class="step-no">2</span> Welches Filament?</h2>
+              <div class="chip-row" id="materialPills">
+                <button class="chip selected" data-mat="auto">Automatisch <small id="detectedMatTag">aus Datei</small></button>
+                <button class="chip" data-mat="pla">PLA</button>
+                <button class="chip" data-mat="petg">PETG</button>
+                <button class="chip" data-mat="abs_asa">ABS / ASA</button>
+                <button class="chip" data-mat="tpu">TPU (flexibel)</button>
+              </div>
+
+              <h2 class="step-title"><span class="step-no">3</span> Feinabstimmung</h2>
+              <div class="seg-group">
+                <div class="seg-label">Stützen</div>
+                <div class="seg" data-target="optSupportMode">
+                  <button data-value="auto">Automatisch</button>
+                  <button data-value="support_free">Möglichst ohne</button>
+                  <button data-value="clean_interface">Saubere Fläche</button>
+                </div>
+              </div>
+              <div class="seg-group">
+                <div class="seg-label">Haftung am Druckbett</div>
+                <div class="seg" data-target="optAdhesionMode">
+                  <button data-value="auto">Automatisch</button>
+                  <button data-value="standard_brim">Sicher (Brim)</button>
+                  <button data-value="anti_warp_max">Maximal</button>
+                </div>
+              </div>
+              <div class="seg-group">
+                <div class="seg-label">Anordnung auf der Platte</div>
+                <div class="seg" data-target="layoutStrategy">
+                  <button data-value="consolidate">Automatisch optimieren</button>
+                  <button data-value="keep_original">Nicht verändern</button>
+                </div>
+              </div>
+
+              <h2 class="step-title"><span class="step-no">4</span> Größe anpassen <small class="step-opt">(optional)</small></h2>
+              <div class="scale-box">
+                <div class="scale-row">
+                  <input type="range" id="scaleRange" min="20" max="300" step="1" value="100" aria-label="Skalierung in Prozent">
+                  <label class="scale-input"><input type="number" id="scalePercent" min="10" max="500" step="1" value="100" aria-label="Skalierung in Prozent"><span>%</span></label>
+                </div>
+                <div class="chip-row" id="scaleChips">
+                  <button class="chip" data-scale="50">50 %</button>
+                  <button class="chip" data-scale="75">75 %</button>
+                  <button class="chip" data-scale="100">100 %</button>
+                  <button class="chip" data-scale="125">125 %</button>
+                  <button class="chip" data-scale="150">150 %</button>
+                  <button class="chip" id="btnFitBed">Aufs Bett einpassen</button>
+                </div>
+                <p class="hint" id="scaleHint"></p>
+              </div>
+            </section>
+          </section>
+
+          <!-- SCHRITT 3: PRÜFUNG & EMPFEHLUNGEN -->
+          <section data-pane="audit" class="hidden">
+            <div class="audit-split">
+              <section class="panel">
+                <div class="panel-header">
+                  <h2 class="panel-title">Das habe ich gefunden</h2>
+                  <span class="stat-sub" id="findingsCount"></span>
+                </div>
+                <div id="findingsList"></div>
+              </section>
+
+              <section class="panel">
+                <div class="panel-header">
+                  <h2 class="panel-title">Das würde ich ändern</h2>
+                  <span class="stat-sub" id="recoCount"></span>
+                </div>
+                <div id="recoList"></div>
+              </section>
+            </div>
+          </section>
+
+          <!-- SCHRITT 4: WERKZEUGE -->
+          <section data-pane="tools" class="hidden">
+            <section class="tools" id="toolsPanel">
+              <h2 class="tools-title">Werkzeuge</h2>
+              <details class="tool" id="toolDoctor" open>
+                <summary><b>Problem-Doktor</b><span class="tool-sum" id="doctorSummary">Was stört dich am Druck? Symptom wählen, Coach korrigiert</span></summary>
+                <div class="tool-body">
+                  <div class="chip-row" id="doctorChips"></div>
+                  <p class="hint" id="doctorHint"></p>
+                </div>
+              </details>
+              <details class="tool" id="toolCost" open>
+                <summary><b>Kosten &amp; Material</b><span class="tool-sum" id="costSummary"></span></summary>
+                <div class="tool-body">
+                  <div class="cost-inputs">
+                    <label>Spulenpreis <span class="unit-wrap"><input type="number" id="costPrice" value="20" min="1" max="500" step="0.5"><span>€/kg</span></span></label>
+                    <label>Rest auf der Spule (optional) <span class="unit-wrap"><input type="number" id="costRemain" value="" min="0" max="5000" step="10" placeholder="z. B. 350"><span>g</span></span></label>
+                  </div>
+                  <div id="costTable"></div>
+                </div>
+              </details>
+              <details class="tool" id="toolVariants">
+                <summary><b>Varianten vergleichen</b><span class="tool-sum">alle 9 Ziele nebeneinander – Zeit, Material, Oberfläche, Festigkeit</span></summary>
+                <div class="tool-body" id="variantsBody"></div>
+              </details>
+              <details class="tool" id="toolFit">
+                <summary><b>Passung &amp; Toleranz</b><span class="tool-sum" id="fitSummary">für Deckel, Steckverbindungen, Gewinde</span></summary>
+                <div class="tool-body">
+                  <div class="seg" id="fitSeg">
+                    <button data-value="none">Standard</button>
+                    <button data-value="snap">Steck-/Deckelpassung</button>
+                    <button data-value="thread">Gewinde</button>
+                    <button data-value="press">Presspassung</button>
+                  </div>
+                  <p class="hint" id="fitHint"></p>
+                </div>
+              </details>
+            </section>
+          </section>
+
+          <!-- SCHRITT 5: EXPERTE -->
+          <section data-pane="expert" class="hidden">
+            <details class="expert" id="expertPanel" open>
+              <summary>Experten-Einstellungen &amp; Rohparameter</summary>
+              <div class="live-metrics-bar" id="liveMetricsBar"></div>
+              <div class="opt-options-grid">
+                <div class="field-group">
+                  <label for="optMaterialExpert">Spezialmaterial</label>
+                  <select id="optMaterialExpert">
+                    <option value="auto">Automatisch (aus Datei)</option>
+                    <option value="pla">PLA / PLA+</option>
+                    <option value="pla_cf">PLA-CF / Matte</option>
+                    <option value="petg">PETG</option>
+                    <option value="petg_cf">PETG-CF / GF</option>
+                    <option value="abs_asa">ABS / ASA</option>
+                    <option value="tpu">TPU 95A</option>
+                    <option value="pa_cf">PA / PA-CF (Nylon)</option>
+                    <option value="pc">PC</option>
+                  </select>
+                </div>
+                <div class="field-group">
+                  <label for="optNozzle">Düsendurchmesser</label>
+                  <select id="optNozzle">
+                    <option value="auto" selected="selected">Automatisch (aus Datei)</option>
+                    <option value="0.2">0.2 mm (Ultra-Detail)</option>
+                    <option value="0.4">0.4 mm (Standard)</option>
+                    <option value="0.6">0.6 mm (Schnell &amp; Fasern)</option>
+                    <option value="0.8">0.8 mm (Robust)</option>
+                  </select>
+                </div>
+                <div class="field-group">
+                  <label for="optLoadFocus">Bauteil-Fokus</label>
+                  <select id="optLoadFocus">
+                    <option value="general" selected="selected">Allgemein</option>
+                    <option value="bending">Zug &amp; Biegung (Hebel, Klammern)</option>
+                    <option value="precision">Passungen, Bohrungen &amp; Gewinde</option>
+                    <option value="thin_walls">Dünnwandige Schalen</option>
+                  </select>
+                </div>
+                <div class="field-group">
+                  <label for="optSupportMode">Stützstrategie (Detail)</label>
+                  <select id="optSupportMode">
+                    <option value="auto" selected="selected">Smart Tree (nur auf Druckplatte)</option>
+                    <option value="support_free">Stützfrei optimiert</option>
+                    <option value="clean_interface">Saubere Trennflächen</option>
+                    <option value="heavy_support">Maximale Stützsicherheit</option>
+                  </select>
+                </div>
+                <div class="field-group">
+                  <label for="optAdhesionMode">Haftung (Detail)</label>
+                  <select id="optAdhesionMode">
+                    <option value="auto" selected="selected">Automatisch</option>
+                    <option value="none">Kein Brim</option>
+                    <option value="standard_brim">Sicherer Außen-Brim (5 mm)</option>
+                    <option value="anti_warp_max">Anti-Warping Maximum (10 mm)</option>
+                  </select>
+                </div>
+                <div class="field-group">
+                  <label for="optPlateType">Druckplatte</label>
+                  <select id="optPlateType">
+                    <option value="auto" selected="selected">Automatisch (aus Datei)</option>
+                    <option value="Textured PEI Plate">Textured PEI Plate</option>
+                    <option value="High Temp Plate">Smooth PEI / High Temp Plate</option>
+                    <option value="Supertack Plate">Cool Plate SuperTack</option>
+                  </select>
+                </div>
+                <div class="field-group">
+                  <label for="layoutStrategy">Anordnung (Detail)</label>
+                  <select id="layoutStrategy">
+                    <option value="consolidate" selected="selected">Platten minimieren (Bin-Packing)</option>
+                    <option value="fix_in_place">Platten behalten, Zonen bereinigen</option>
+                    <option value="center_thermal">Thermisch zentriert (Anti-Warping)</option>
+                    <option value="sequential">Nacheinander drucken („Nach Objekt“)</option>
+                    <option value="keep_original">Nicht verändern</option>
+                  </select>
+                </div>
+                <div class="field-group">
+                  <label for="partGapInput">Abstand der Bauteile (mm)</label>
+                  <input type="number" id="partGapInput" value="5" min="1" max="80" step="1">
+                </div>
+                <div class="field-group">
+                  <label>Schutzregeln</label>
+                  <div class="checkbox-stack">
+                    <label><input type="checkbox" id="optAllowRotate" checked="checked"> Bauteile um 90° drehen dürfen</label>
+                    <label><input type="checkbox" id="optAvoidAuxFan" checked="checked"> Zone des linken Zusatzlüfters meiden</label>
+                  </div>
+                </div>
+              </div>
+              <div class="raw-section">
+                <div class="panel-header">
+                  <h3 class="panel-title">Alle Slicer-Parameter</h3>
+                  <span class="stat-sub">Parameter mit <span class="info-tip">i</span> sind im Lexikon erklärt</span>
+                </div>
+                <div class="raw-controls">
+                  <input type="text" id="searchInput" placeholder="Parameter filtern (z. B. wall, infill, brim, support, temp)…">
+                </div>
+                <div class="raw-scroll">
+                  <table class="raw-table">
+                    <thead><tr><th>Parameter</th><th>Wert</th></tr></thead>
+                    <tbody id="rawTableBody"></tbody>
+                  </table>
+                </div>
+              </div>
+            </details>
+          </section>
+
+          <!-- PARAMETER-LEXIKON -->
+          <section data-pane="guide" id="guideSection" class="guide-section hidden">
+            <div class="guide-hero">
+              <button class="btn btn-secondary" id="btnCloseGuide" style="margin-bottom:0.8rem;">← Zurück zum Druck-Coach</button>
+              <div class="panel-header" style="margin-bottom:0.35rem;">
+                <h2 class="panel-title" style="font-size:1.18rem;color:#bae6fd;">Parameter-Lexikon: Bambu Studio für den P2S</h2>
+                <span id="guideCountBadge" class="printer-pill" style="background:var(--guide-soft);color:#7dd3fc;border-color:rgba(14,165,233,0.45);">0 Parameter</span>
+              </div>
+              <p class="subtitle" style="margin:0;">
+                Jeder Parameter ist nach vier Praxisfragen aufgeschlüsselt: <strong>Was macht er?</strong> · <strong>Wie wirkt er?</strong> · <strong>Was kann man falsch machen?</strong> · <strong>Was ist gut?</strong>
+              </p>
+              <div class="raw-controls" style="margin-top:0.9rem;margin-bottom:0;">
+                <input type="text" id="guideSearchInput" placeholder="Guide durchsuchen (z. B. wall_loops, Warping, Stringing, VFA, Bohrung, Infill, Kühlung, Brim)...">
+              </div>
+              <div class="guide-filter-bar" id="guideCatFilters">
+                <button class="guide-cat-btn active" data-cat="all">Alle Kategorien</button>
+                <button class="guide-cat-btn" data-cat="walls">Wände &amp; Struktur</button>
+                <button class="guide-cat-btn" data-cat="infill">Infill &amp; Kern</button>
+                <button class="guide-cat-btn" data-cat="speed_quality">Speed &amp; Oberfläche</button>
+                <button class="guide-cat-btn" data-cat="cooling_material">Kühlung &amp; Filament</button>
+                <button class="guide-cat-btn" data-cat="adhesion_fit">Haftung &amp; Passform</button>
+                <button class="guide-cat-btn" data-cat="support_layout">Stützen &amp; P2S-Layout</button>
+              </div>
+            </div>
+            <div class="guide-grid" id="guideGrid"></div>
+          </section>
+
+        </main>
+
+        <!-- RECHTS FIXIERTE LIVE-DRUCKPLATTE -->
+        <aside class="plate-dock hidden" id="plateDock">
           <section class="panel">
             <div class="panel-header">
-              <h2 class="panel-title">Das würde ich ändern</h2>
-              <span class="stat-sub" id="recoCount"></span>
+              <div style="display:flex;align-items:center;gap:0.6rem;">
+                <h2 class="panel-title">Druckplatte</h2>
+                <span id="objectCountBadge" class="stat-sub">0 Objekte</span>
+              </div>
+              <div class="view-toggle" id="layoutViewToggle" title="Tipp: Taste V wechselt zwischen Vorher und Nachher">
+                <button data-view="original">Vorher</button>
+                <button data-view="optimized" class="active">Nachher</button>
+              </div>
             </div>
-            <div id="recoList"></div>
+            <div class="plate-tabs" id="plateTabs"></div>
+            <build-plate-viewer id="buildPlateViewer" bed-width="256" bed-depth="256" preset="bambu-p2s" embedded=""></build-plate-viewer>
+            <details class="subtle-details">
+              <summary>Bauteile im Detail</summary>
+              <table class="objects-table" id="objectsTable">
+                <thead><tr><th>Objekt</th><th>Maße (B×T×H)</th><th>Position (X,Y)</th><th>Status</th></tr></thead>
+                <tbody id="objectsTableBody"></tbody>
+              </table>
+            </details>
           </section>
-        </div>
+        </aside>
       </div>
 
-      <section class="panel action-bar">
-        <div class="action-text">
-          <strong id="actionTitle">Optimierte Datei bereit</strong>
-          <span class="stat-sub" id="actionSub">Alle Änderungen sind abgewählt-/anwählbar. Neu slicen in Bambu Studio nicht vergessen.</span>
+      <footer class="app-footer" id="appFooter">
+        <div class="footer-main">
+          <strong>P2S Druck-Coach</strong>
+          <span class="ver-pill" id="footVersion"></span>
+          <span class="footer-sep">·</span>
+          <span id="footRelease"></span>
+          <span class="footer-sep">·</span>
+          <button class="link-btn" id="btnReleaseNotes">Neuigkeiten &amp; Versionshistorie</button>
+          <span class="footer-sep">·</span>
+          <button class="link-btn" id="btnFooterGuide">Parameter-Lexikon</button>
         </div>
-        <div class="btn-group">
-          <button class="btn btn-primary btn-lg" id="btnDownload3mf">Optimierte .3mf herunterladen</button>
-          <button class="btn btn-secondary" id="btnReport" title="Prüfbericht als eigenständige HTML-Datei">Prüfbericht (.html)</button>
-          <button class="btn btn-secondary" id="btnDownloadJson" title="Nur die Slicer-Einstellungen als project_settings.config">Nur Einstellungen (.json)</button>
-        </div>
-      </section>
-
-
-      <section class="tools" id="toolsPanel">
-        <h2 class="tools-title">Werkzeuge</h2>
-        <details class="tool" id="toolCost">
-          <summary><b>Kosten &amp; Material</b><span class="tool-sum" id="costSummary"></span></summary>
-          <div class="tool-body">
-            <div class="cost-inputs">
-              <label>Spulenpreis <span class="unit-wrap"><input type="number" id="costPrice" value="20" min="1" max="500" step="0.5"><span>€/kg</span></span></label>
-              <label>Rest auf der Spule (optional) <span class="unit-wrap"><input type="number" id="costRemain" value="" min="0" max="5000" step="10" placeholder="z. B. 350"><span>g</span></span></label>
-            </div>
-            <div id="costTable"></div>
-          </div>
-        </details>
-        <details class="tool" id="toolVariants">
-          <summary><b>Varianten vergleichen</b><span class="tool-sum">alle 5 Ziele nebeneinander – Zeit, Material, Qualität</span></summary>
-          <div class="tool-body" id="variantsBody"></div>
-        </details>
-        <details class="tool" id="toolDoctor">
-          <summary><b>Problem-Doktor</b><span class="tool-sum" id="doctorSummary">Was stört dich am Druck? Symptom wählen, Coach korrigiert</span></summary>
-          <div class="tool-body">
-            <div class="chip-row" id="doctorChips"></div>
-            <p class="hint" id="doctorHint"></p>
-          </div>
-        </details>
-        <details class="tool" id="toolFit">
-          <summary><b>Passung &amp; Toleranz</b><span class="tool-sum" id="fitSummary">für Deckel, Steckverbindungen, Gewinde</span></summary>
-          <div class="tool-body">
-            <div class="seg" id="fitSeg">
-              <button data-value="none">Standard</button>
-              <button data-value="snap">Steck-/Deckelpassung</button>
-              <button data-value="thread">Gewinde</button>
-              <button data-value="press">Presspassung</button>
-            </div>
-            <p class="hint" id="fitHint"></p>
-          </div>
-        </details>
-      </section>
-
-      <section class="panel">
-        <div class="panel-header">
-          <div style="display:flex;align-items:center;gap:0.6rem;">
-            <h2 class="panel-title">Druckplatte</h2>
-            <span id="objectCountBadge" class="stat-sub">0 Objekte</span>
-          </div>
-          <div class="view-toggle" id="layoutViewToggle">
-            <button data-view="original">Vorher</button>
-            <button data-view="optimized" class="active">Nachher</button>
-          </div>
-        </div>
-        <div class="plate-tabs" id="plateTabs"></div>
-        <build-plate-viewer id="buildPlateViewer" bed-width="256" bed-depth="256" preset="bambu-p2s" embedded="">
-          </build-plate-viewer>
-        <details class="subtle-details">
-          <summary>Bauteile im Detail</summary>
-          <table class="objects-table" id="objectsTable">
-            <thead><tr><th>Objekt</th><th>Maße (B×T×H)</th><th>Position (X,Y)</th><th>Status</th></tr></thead>
-            <tbody id="objectsTableBody"></tbody>
-          </table>
-        </details>
-      </section>
-
-      <details class="expert" id="expertPanel">
-        <summary>Experten-Bereich <small>(optional – der Coach arbeitet auch ohne)</small></summary>
-        <div class="live-metrics-bar" id="liveMetricsBar"></div>
-        <div class="opt-options-grid">
-          <div class="field-group">
-            <label for="optMaterialExpert">Spezialmaterial</label>
-            <select id="optMaterialExpert">
-              <option value="auto">Automatisch (aus Datei)</option>
-              <option value="pla">PLA / PLA+</option>
-              <option value="pla_cf">PLA-CF / Matte</option>
-              <option value="petg">PETG</option>
-              <option value="petg_cf">PETG-CF / GF</option>
-              <option value="abs_asa">ABS / ASA</option>
-              <option value="tpu">TPU 95A</option>
-              <option value="pa_cf">PA / PA-CF (Nylon)</option>
-              <option value="pc">PC</option>
-            </select>
-          </div>
-          <div class="field-group">
-            <label for="optNozzle">Düsendurchmesser</label>
-            <select id="optNozzle">
-              <option value="auto" selected="selected">Automatisch (aus Datei)</option>
-              <option value="0.2">0.2 mm (Ultra-Detail)</option>
-              <option value="0.4">0.4 mm (Standard)</option>
-              <option value="0.6">0.6 mm (Schnell &amp; Fasern)</option>
-              <option value="0.8">0.8 mm (Robust)</option>
-            </select>
-          </div>
-          <div class="field-group">
-            <label for="optLoadFocus">Bauteil-Fokus</label>
-            <select id="optLoadFocus">
-              <option value="general" selected="selected">Allgemein</option>
-              <option value="bending">Zug &amp; Biegung (Hebel, Klammern)</option>
-              <option value="precision">Passungen, Bohrungen &amp; Gewinde</option>
-              <option value="thin_walls">Dünnwandige Schalen</option>
-            </select>
-          </div>
-          <div class="field-group">
-            <label for="optSupportMode">Stützstrategie (Detail)</label>
-            <select id="optSupportMode">
-              <option value="auto" selected="selected">Smart Tree (nur auf Druckplatte)</option>
-              <option value="support_free">Stützfrei optimiert</option>
-              <option value="clean_interface">Saubere Trennflächen</option>
-              <option value="heavy_support">Maximale Stützsicherheit</option>
-            </select>
-          </div>
-          <div class="field-group">
-            <label for="optAdhesionMode">Haftung (Detail)</label>
-            <select id="optAdhesionMode">
-              <option value="auto" selected="selected">Automatisch</option>
-              <option value="none">Kein Brim</option>
-              <option value="standard_brim">Sicherer Außen-Brim (5 mm)</option>
-              <option value="anti_warp_max">Anti-Warping Maximum (10 mm)</option>
-            </select>
-          </div>
-          <div class="field-group">
-            <label for="optPlateType">Druckplatte</label>
-            <select id="optPlateType">
-              <option value="auto" selected="selected">Automatisch (aus Datei)</option>
-              <option value="Textured PEI Plate">Textured PEI Plate</option>
-              <option value="High Temp Plate">Smooth PEI / High Temp Plate</option>
-              <option value="Cool Plate SuperTack">Cool Plate SuperTack</option>
-            </select>
-          </div>
-          <div class="field-group">
-            <label for="layoutStrategy">Anordnung (Detail)</label>
-            <select id="layoutStrategy">
-              <option value="consolidate" selected="selected">Platten minimieren (Bin-Packing)</option>
-              <option value="fix_in_place">Platten behalten, Zonen bereinigen</option>
-              <option value="center_thermal">Thermisch zentriert (Anti-Warping)</option>
-              <option value="sequential">Nacheinander drucken („Nach Objekt“)</option>
-              <option value="keep_original">Nicht verändern</option>
-            </select>
-          </div>
-          <div class="field-group">
-            <label for="partGapInput">Abstand der Bauteile (mm)</label>
-            <input type="number" id="partGapInput" value="5" min="1" max="80" step="1">
-          </div>
-          <div class="field-group">
-            <label>Schutzregeln</label>
-            <div class="checkbox-stack">
-              <label><input type="checkbox" id="optAllowRotate" checked="checked"> Bauteile um 90° drehen dürfen</label>
-              <label><input type="checkbox" id="optAvoidAuxFan" checked="checked"> Zone des linken Zusatzlüfters meiden</label>
-            </div>
-          </div>
-        </div>
-        <div class="raw-section">
-          <div class="panel-header">
-            <h3 class="panel-title">Alle Slicer-Parameter</h3>
-            <span class="stat-sub">Parameter mit <span class="info-tip">i</span> sind im Lexikon erklärt</span>
-          </div>
-          <div class="raw-controls">
-            <input type="text" id="searchInput" placeholder="Parameter filtern (z. B. wall, infill, brim, support, temp)…">
-          </div>
-          <div class="raw-scroll">
-            <table class="raw-table">
-              <thead><tr><th>Parameter</th><th>Wert</th></tr></thead>
-              <tbody id="rawTableBody"></tbody>
-            </table>
-          </div>
-        </div>
-      </details>
+        <div class="footer-sub" id="footBuild"></div>
+        <div class="footer-sub">100 % lokal im Browser – keine Daten verlassen deinen Rechner. Empfehlungen sind Heuristiken; maßgeblich bleibt dein Urteil und das Ergebnis in Bambu Studio. Nicht mit Bambu Lab verbunden. Enthält JSZip 3.10.2 (MIT).</div>
+      </footer>
     </div>
-
-    <footer class="app-footer" id="appFooter">
-      <div class="footer-main">
-        <strong>P2S Druck-Coach</strong>
-        <span class="ver-pill" id="footVersion"></span>
-        <span class="footer-sep">·</span>
-        <span id="footRelease"></span>
-        <span class="footer-sep">·</span>
-        <button class="link-btn" id="btnReleaseNotes">Neuigkeiten &amp; Versionshistorie</button>
-        <span class="footer-sep">·</span>
-        <button class="link-btn" id="btnFooterGuide">Parameter-Lexikon</button>
-      </div>
-      <div class="footer-sub" id="footBuild"></div>
-      <div class="footer-sub">100 % lokal im Browser – keine Daten verlassen deinen Rechner. Empfehlungen sind Heuristiken; maßgeblich bleibt dein Urteil und das Ergebnis in Bambu Studio. Nicht mit Bambu Lab verbunden. Enthält JSZip 3.10.2 (MIT).</div>
-    </footer>
   </div>
 
   <!-- Lade-/Arbeitsanzeige -->
@@ -1570,7 +1852,7 @@ https://github.com/nodeca/pako/blob/main/LICENSE
   </div>
 
   <script>
-const P2S_BUILD = {"version":"5.6.1","date":"2026-12-03","notes":[{"version":"5.6.1","date":"2026-12-03","title":"Ziel-Wirkung sichtbar","items":["Neu unter „Wofür druckst du?“: Regler-Ansicht „So verändert dein Ziel die Einstellungen“ – Schichthöhe, Wände, Infill, Deckschichten und Außenwand-Tempo als Original → Vorschlag, dazu Änderung von Druckzeit und Filament","„Das würde ich ändern“ zeigt jetzt zuerst die vom Ziel bestimmten Werte (Wände, Infill, Schichthöhe, Tempo) statt immer denselben Temperatur-/Kühlwerten – ein Zielwechsel ist damit direkt in der Liste sichtbar"]},{"version":"5.6.0","date":"2026-12-03","title":"Flanken-Check","items":["Neuer Befund „Flanken können durchbrochen wirken“: erkennt gerundete/geneigte Flächen (15–75°), auf denen nur eine dünne Haut über grobem Infill liegt – das Füllmuster zeichnet sich ab und die Flanken sehen löchrig aus (z. B. 2 Wände + 15 % Grid + 5/3 Deck-/Bodenschichten)","Optimierer behebt es mit der kleinsten nötigen Änderung: mehr Wände, Deck-/Bodenschichten und – falls nötig – engeres Infill (im Ziel „Schnell & sparsam“ bleibt die Infill-Dichte unangetastet)","Mesh-Scan wertet jetzt die Flächenrichtungen aus (Neigung gegen die Horizontale, inkl. Drehung des Bauteils im Projekt)","Problem-Doktor: neues Symptom „Flanken wirken durchbrochen (Infill scheint durch)“"]},{"version":"5.5.1","date":"2026-12-01","title":"Mesh-Prüfung","items":["Neue Mesh-Prüfung: meldet nicht-mannigfaltige und offene Kanten des 3D-Modells und erklärt, dass sie aus dem Modell stammen (Mesh bleibt beim Speichern unverändert)"]},{"version":"5.5.0","date":"2026-12-01","title":"Ladeanzeige, schnelles Speichern & Filigran-Schutz","items":["Ladeanzeige mit Arbeitsschritt und laufenden Sekunden – man sieht jetzt, dass die App arbeitet","Speichern in Millisekunden: Änderungen werden direkt ins Projekt geschrieben, ohne das Mesh neu zu komprimieren (vorher Minuten auf dem Handy, Datei jetzt so klein wie das Original)","Sichtbare Erfolgs- bzw. Fehlermeldung nach dem Speichern, auch in der Android-App","Laden großer Dateien mit Mesh im Hauptmodell ca. 6× schneller (9 s → 1,5 s) und deutlich weniger Speicher","Filigrane Strukturen (dünn + hoch, z. B. Spiralen, Bäume) werden erkannt: sanftere Beschleunigung, langsamere Außenwand, mehr Wände, volle PLA-Kühlung, größerer Z-Hub, längere Schichtzeit","Problem-Doktor: neues Symptom „Teil bricht ab / Filamentknäuel“","Einzelne Bauteile werden auf der Platte zentriert"]},{"version":"5.4.1","date":"2026-12-01","title":"Fix: Android-App startet","items":["Behoben: Die Android-App zeigte „Webseite nicht verfügbar (ERR_INVALID_RESPONSE)“, weil die eingebettete Seite unter dem falschen Pfad ausgeliefert wurde"]},{"version":"5.4.0","date":"2026-12-01","title":"Android-App","items":["Als Android-App (APK, ab Android 10) installierbar – dieselbe Oberfläche, komplett offline, ohne Internet-Berechtigung","Dateien über die Android-Dateiauswahl laden; Ergebnisse landen im Ordner „Downloads/P2S-Druck-Coach“","Zurück-Taste schließt Lexikon und Dialoge, bevor die App beendet wird"]},{"version":"5.3.0","date":"2026-12-01","title":"Problem-Doktor","items":["Neues Werkzeug „Problem-Doktor“: Symptom wählen (Fäden, Warping, Elefantenfuß, Überhänge, Z-Naht, Schichttrennung, Ringing, Lücken in Deckflächen, raue Oberfläche, Haftung, Brücken, Unterextrusion)","Der Coach übersetzt jedes Symptom in passende, materialabhängige Einstellungs-Korrekturen und nennt Ursache und Praxistipps (z. B. Filament trocknen, Platte reinigen)","Funktioniert zusammen mit Ziel, Größe, Passung und Varianten-Vergleich"]},{"version":"5.2.0","date":"2026-12-01","title":"Kosten, Varianten & Passung","items":["Kosten & Material: Filament (g/m), Kosten und Druckzeit vorher/nachher aus dem echten Mesh-Volumen, kalibriert auf Slicer-Werte der Datei, wenn vorhanden; Spulenpreis und Restmenge mit „reicht die Spule?“","Varianten vergleichen: alle fünf Einsatzziele nebeneinander mit Zeit, Filament, Kosten und Qualitäts-Score – per Klick übernehmen","Passung & Toleranz: Steck-/Deckelpassung, Gewinde, Presspassung – empfohlenes CAD-Spiel je Material und Düse, Ausgleich für Bohrungen, Elefantenfuß und Außenwand, optionaler Schwindungsausgleich per Skalierung","Skalierung jetzt auf 0,1 % genau","Mesh-Auswertung liefert zusätzlich Volumen und Oberfläche (weiterhin im Web Worker)"]},{"version":"5.1.0","date":"2026-12-01","title":"Skalieren mit Neuberechnung","items":["Größe anpassen (10–500 %, Schnellwahl, „Aufs Bett einpassen“): Bauteile werden um ihre Mitte skaliert, die Z-Unterkante bleibt auf dem Bett","Wandlinien, Deck-/Bodenschichten, Schichthöhe und Infill werden passend zur neuen Größe berechnet (Wandstärke wächst nur ~s^0,6, nie mehr als 25 % der kleinsten Kante)","Hinweise zu Aufwand (Zeit/Material), zu kleinen Details und zu Bauteilen, die nicht mehr aufs P2S-Bett passen","Neue Probleme durch die Größenänderung werden als „neu durch Größe“ markiert","Fix: Kleine Bauteile wurden vom Layout teils in die Filament-Cutter-Zone gesetzt"]},{"version":"5.0.0","date":"2026-12-01","title":"P2S Druck-Coach","items":["Neuer Name und neue, ruhige Oberfläche: ein Urteil, ein Ziel auswählen, fertig","Fünf Einsatzziele für die Heimanwendung statt Parameter-Tabellen (Alltag & Deko, Hält was aus, Passgenau, Schönste Optik, Schnell & sparsam)","Smarter Zielvorschlag aus Dateiname und Bauteilnamen","Befunde mit Vorher/Nachher-Bewertung: der Coach zeigt, was die Optimierung behebt und was offen bleibt","Empfehlungen in Klartext, nach Wichtigkeit sortiert, einzeln an- und abschaltbar","Alle Detail-Einstellungen, die vollständige Parametertabelle und das Parameter-Lexikon liegen im Experten-Bereich","Eigenständige Einzeldatei mit Versions- und Release-Info in der Fußleiste"]},{"version":"4.2.0","date":"2026-12-01","title":"Modularer Aufbau & schnelleres Laden","items":["Mesh-Auswertung im Web Worker: Laden einer 80-MB-Datei von 9 s auf unter 1 s","Exakte Bounding-Box aus allen Vertices statt Stichprobe","Quellcode in Module aufgeteilt, Single-File-Build, Unit- und E2E-Tests"]},{"version":"4.0.0","date":"2026-12-01","title":"Setup-Checker v4","items":["Audit mit Score, Optimierungs-Modus mit Zielprofilen, 2D-Bin-Packing und Parameter-Guide mit 50 Einträgen"]}]};
+const P2S_BUILD = {"version":"5.10.0","date":"2026-12-08","notes":[{"version":"5.10.0","date":"2026-12-08","title":"Füllmuster passend zum Ziel – radial für runde Teile","items":["Infill-Muster je Festigkeit: leicht = Blitz (Lightning, stützt nur die Deckflächen), normal = Crosshatch (kreuzungsfrei, zügig), fest = Gyroid (gleich fest in alle Richtungen)","„Leicht + Passgenau“ nimmt Crosshatch statt Lightning, weil Lightning Wände und Bohrungen nicht stützt","Die Zeitschätzung kennt das Muster: kurze, kurvige Wege (Gyroid, Waben) bremsen über die Beschleunigung, Lightning braucht deutlich weniger Material","Optik „schön“ bei runden Teilen (Grundriss annähernd kreisförmig, flache Deckfläche): Deckfläche als Archimedes-Spirale statt Streifen, auf glatter Platte auch die Unterseite; eckige Teile bleiben monoton","Die Gauges zeigen Infill-, Deck- und Unterseiten-Muster als kleine Bilder (vorher → nachher); das Lexikon erklärt die Muster, neu mit Unterseiten-Muster","Neue Testdatei testdata/Rund-Dose.3mf (Zylinder Ø 60 × 20 mm) prüft die Rund-Erkennung im E2E-Test"]},{"version":"5.9.0","date":"2026-12-08","title":"Ziel-Matrix: Wie schön? × Wie fest?","items":["Neue Vorauswahl in zwei Fragen statt fünf fester Ziele: Optik (egal · ordentlich · schön) × Festigkeit (leicht · normal · fest) = 9 Ziele von „Quick & Dirty“ über „Werkstatt“ (dirty & fest) bis „Fest & schön“","Jedes Feld zeigt die geschätzte Druckzeit für die geladene Datei – farbig von schnell bis langsam","Getrennte Stellschrauben je Achse (nach Recherche der wirksamsten Hebel): Optik = Schichthöhe 0,28/0,20/0,16 mm, Außenwand-Tempo und -Beschleunigung, Naht, Bügeln; Festigkeit = Wände 2/3/5, Infill 10/15/25 %, Deck-/Bodenschichten, Temperatur","„Passgenau“ ist jetzt ein Schalter und mit jedem Ziel kombinierbar (präzise Außenwand, Bohrungs- und Elefantenfuß-Ausgleich)","Bei „fest“: Hinweis zur Druckausrichtung – Teile brechen zwischen den Schichten","Erklärt, wenn dicke Schichten kaum Zeit sparen, weil das Filament-Profil den Volumenstrom begrenzt (z. B. Generic PLA 12 mm³/s)","Varianten-Vergleich mit allen neun Zielen; Zielvorschlag aus dem Dateinamen wählt ein Feld (z. B. „Lehre“ → Werkstatt, „Gewinde“ → Alltag + Passgenau)"]},{"version":"5.8.0","date":"2026-12-08","title":"Ziele wirken wirklich – Qualität vs. Tempo sichtbar","items":["„Schnell & sparsam“ macht Standardteile jetzt tatsächlich schneller und leichter (Testteil: −16 % Zeit, −16 % Material): 4 Deck-/3 Bodenschichten, kein Bügeln, Infill-Kombination, langsam eingestellte Dateien werden auf P2S-Standardtempo angehoben; optische Flanken-Korrekturen werden hier nur noch als Hinweis gezeigt","„Schönste Optik“: zusätzlich sanfte Außenwand-Beschleunigung (3000 mm/s²) und Scarf-Naht; feinere Schichten behalten die Deck-/Bodendicke in mm","„Hält was aus“: +10 °C Düsentemperatur im Material-Fenster und stärkere Infill-Wand-Verzahnung","Druckzeit-Schätzung rechnet aus den echten Parametern (Tempo je Linienart, Volumenstrom, Beschleunigung, Bügeln, Mindest-Schichtzeit) statt mit einem pauschalen Ziel-Faktor","Neue Kennzahlen Oberfläche und Festigkeit (1–5) unter „Wofür druckst du?“ und im Varianten-Vergleich – der Tausch Qualität ↔ Zeit ist direkt ablesbar","Behoben: Bett-Temperaturen wurden in einen Schlüssel geschrieben, den Bambu Studio nicht kennt (jetzt textured_plate_temp, hot_plate_temp … je Platte); „avoid_crossing_wall“ → reduce_crossing_wall; TPU-Bügeln-Wert; SuperTack-Plattenname","Behoben: der Volumenstrom aus dem Filament-Profil der Datei wird nicht mehr pauschal gesenkt (z. B. 21 → 12 mm³/s bei PLA), sondern nur bei unrealistisch hohen Werten gedeckelt; der Volumenstrom-Deckel rechnet je Linienbreite"]},{"version":"5.7.0","date":"2026-12-07","title":"App-Shell, Multi-Start-Nesting & Volumenstrom-Deckel","items":["Neue App-Shell mit linker Menübar (Arbeitsschritte + Live-Badges + dauerhafter Export) und rechts fixierter Live-Druckplatte (Tipp: Taste V wechselt Vorher/Nachher)","2D-Bin-Packing runderneuert: berücksichtigt Brim-Breite (2× Brim + 1,5 mm) und sequenziellen Druckkopf-Abstand (48 mm) bereits beim Platzieren, nutzt echtes Convex-Hull-Nesting ohne Überlappungs-Fallback, vergleicht 3 Sortier-Heuristiken (Best-of-3) und zentriert Bauteilgruppen in der Bettmitte","Sequenzieller Druck („Nach Objekt“) sortiert Bauteile jetzt nach aufsteigender Höhe Z, um Kollisionen der X-Achse zu vermeiden","Parameter-Optimierer: begrenzt Infill- und Wandgeschwindigkeiten automatisch über das Volumenstrom-Limit (V_max / (Schichthöhe × Linienbreite)), setzt harte Düsen-Schranken (25–75 % Düsendurchmesser), ergänzt Stütz-Z-Abstand und Schichtzeit-Schutz für schlanke Bauteile"]},{"version":"5.6.1","date":"2026-12-03","title":"Ziel-Wirkung sichtbar","items":["Neu unter „Wofür druckst du?“: Regler-Ansicht „So verändert dein Ziel die Einstellungen“ – Schichthöhe, Wände, Infill, Deckschichten und Außenwand-Tempo als Original → Vorschlag, dazu Änderung von Druckzeit und Filament","„Das würde ich ändern“ zeigt jetzt zuerst die vom Ziel bestimmten Werte (Wände, Infill, Schichthöhe, Tempo) statt immer denselben Temperatur-/Kühlwerten – ein Zielwechsel ist damit direkt in der Liste sichtbar"]},{"version":"5.6.0","date":"2026-12-03","title":"Flanken-Check","items":["Neuer Befund „Flanken können durchbrochen wirken“: erkennt gerundete/geneigte Flächen (15–75°), auf denen nur eine dünne Haut über grobem Infill liegt – das Füllmuster zeichnet sich ab und die Flanken sehen löchrig aus (z. B. 2 Wände + 15 % Grid + 5/3 Deck-/Bodenschichten)","Optimierer behebt es mit der kleinsten nötigen Änderung: mehr Wände, Deck-/Bodenschichten und – falls nötig – engeres Infill (im Ziel „Schnell & sparsam“ bleibt die Infill-Dichte unangetastet)","Mesh-Scan wertet jetzt die Flächenrichtungen aus (Neigung gegen die Horizontale, inkl. Drehung des Bauteils im Projekt)","Problem-Doktor: neues Symptom „Flanken wirken durchbrochen (Infill scheint durch)“"]},{"version":"5.5.1","date":"2026-12-01","title":"Mesh-Prüfung","items":["Neue Mesh-Prüfung: meldet nicht-mannigfaltige und offene Kanten des 3D-Modells und erklärt, dass sie aus dem Modell stammen (Mesh bleibt beim Speichern unverändert)"]},{"version":"5.5.0","date":"2026-12-01","title":"Ladeanzeige, schnelles Speichern & Filigran-Schutz","items":["Ladeanzeige mit Arbeitsschritt und laufenden Sekunden – man sieht jetzt, dass die App arbeitet","Speichern in Millisekunden: Änderungen werden direkt ins Projekt geschrieben, ohne das Mesh neu zu komprimieren (vorher Minuten auf dem Handy, Datei jetzt so klein wie das Original)","Sichtbare Erfolgs- bzw. Fehlermeldung nach dem Speichern, auch in der Android-App","Laden großer Dateien mit Mesh im Hauptmodell ca. 6× schneller (9 s → 1,5 s) und deutlich weniger Speicher","Filigrane Strukturen (dünn + hoch, z. B. Spiralen, Bäume) werden erkannt: sanftere Beschleunigung, langsamere Außenwand, mehr Wände, volle PLA-Kühlung, größerer Z-Hub, längere Schichtzeit","Problem-Doktor: neues Symptom „Teil bricht ab / Filamentknäuel“","Einzelne Bauteile werden auf der Platte zentriert"]},{"version":"5.4.1","date":"2026-12-01","title":"Fix: Android-App startet","items":["Behoben: Die Android-App zeigte „Webseite nicht verfügbar (ERR_INVALID_RESPONSE)“, weil die eingebettete Seite unter dem falschen Pfad ausgeliefert wurde"]},{"version":"5.4.0","date":"2026-12-01","title":"Android-App","items":["Als Android-App (APK, ab Android 10) installierbar – dieselbe Oberfläche, komplett offline, ohne Internet-Berechtigung","Dateien über die Android-Dateiauswahl laden; Ergebnisse landen im Ordner „Downloads/P2S-Druck-Coach“","Zurück-Taste schließt Lexikon und Dialoge, bevor die App beendet wird"]},{"version":"5.3.0","date":"2026-12-01","title":"Problem-Doktor","items":["Neues Werkzeug „Problem-Doktor“: Symptom wählen (Fäden, Warping, Elefantenfuß, Überhänge, Z-Naht, Schichttrennung, Ringing, Lücken in Deckflächen, raue Oberfläche, Haftung, Brücken, Unterextrusion)","Der Coach übersetzt jedes Symptom in passende, materialabhängige Einstellungs-Korrekturen und nennt Ursache und Praxistipps (z. B. Filament trocknen, Platte reinigen)","Funktioniert zusammen mit Ziel, Größe, Passung und Varianten-Vergleich"]},{"version":"5.2.0","date":"2026-12-01","title":"Kosten, Varianten & Passung","items":["Kosten & Material: Filament (g/m), Kosten und Druckzeit vorher/nachher aus dem echten Mesh-Volumen, kalibriert auf Slicer-Werte der Datei, wenn vorhanden; Spulenpreis und Restmenge mit „reicht die Spule?“","Varianten vergleichen: alle fünf Einsatzziele nebeneinander mit Zeit, Filament, Kosten und Qualitäts-Score – per Klick übernehmen","Passung & Toleranz: Steck-/Deckelpassung, Gewinde, Presspassung – empfohlenes CAD-Spiel je Material und Düse, Ausgleich für Bohrungen, Elefantenfuß und Außenwand, optionaler Schwindungsausgleich per Skalierung","Skalierung jetzt auf 0,1 % genau","Mesh-Auswertung liefert zusätzlich Volumen und Oberfläche (weiterhin im Web Worker)"]},{"version":"5.1.0","date":"2026-12-01","title":"Skalieren mit Neuberechnung","items":["Größe anpassen (10–500 %, Schnellwahl, „Aufs Bett einpassen“): Bauteile werden um ihre Mitte skaliert, die Z-Unterkante bleibt auf dem Bett","Wandlinien, Deck-/Bodenschichten, Schichthöhe und Infill werden passend zur neuen Größe berechnet (Wandstärke wächst nur ~s^0,6, nie mehr als 25 % der kleinsten Kante)","Hinweise zu Aufwand (Zeit/Material), zu kleinen Details und zu Bauteilen, die nicht mehr aufs P2S-Bett passen","Neue Probleme durch die Größenänderung werden als „neu durch Größe“ markiert","Fix: Kleine Bauteile wurden vom Layout teils in die Filament-Cutter-Zone gesetzt"]},{"version":"5.0.0","date":"2026-12-01","title":"P2S Druck-Coach","items":["Neuer Name und neue, ruhige Oberfläche: ein Urteil, ein Ziel auswählen, fertig","Fünf Einsatzziele für die Heimanwendung statt Parameter-Tabellen (Alltag & Deko, Hält was aus, Passgenau, Schönste Optik, Schnell & sparsam)","Smarter Zielvorschlag aus Dateiname und Bauteilnamen","Befunde mit Vorher/Nachher-Bewertung: der Coach zeigt, was die Optimierung behebt und was offen bleibt","Empfehlungen in Klartext, nach Wichtigkeit sortiert, einzeln an- und abschaltbar","Alle Detail-Einstellungen, die vollständige Parametertabelle und das Parameter-Lexikon liegen im Experten-Bereich","Eigenständige Einzeldatei mit Versions- und Release-Info in der Fußleiste"]},{"version":"4.2.0","date":"2026-12-01","title":"Modularer Aufbau & schnelleres Laden","items":["Mesh-Auswertung im Web Worker: Laden einer 80-MB-Datei von 9 s auf unter 1 s","Exakte Bounding-Box aus allen Vertices statt Stichprobe","Quellcode in Module aufgeteilt, Single-File-Build, Unit- und E2E-Tests"]},{"version":"4.0.0","date":"2026-12-01","title":"Setup-Checker v4","items":["Audit mit Score, Optimierungs-Modus mit Zielprofilen, 2D-Bin-Packing und Parameter-Guide mit 50 Einträgen"]}]};
   </script>
   <script>
 /*
@@ -1823,7 +2105,11 @@ function evaluatePlateLayout(objects, cfg) {
     }
   });
 
-  const minRecommendedGap = hasExplicitBrim ? (brimWidth * 2 + 1.5) : 2.5;
+  const isSequential = String(cfg.print_sequence || 'by layer') === 'by object';
+  const minRecommendedGap = Math.max(
+    hasExplicitBrim ? (brimWidth * 2 + 1.5) : 2.5,
+    isSequential ? 45 : 0
+  );
   for (let i = 0; i < objects.length; i++) {
     for (let j = i + 1; j < objects.length; j++) {
       const a = objects[i], b = objects[j];
@@ -1836,8 +2122,14 @@ function evaluatePlateLayout(objects, cfg) {
         raiseSeverity(a, 'crit', `Kollision / Überlappung mit "${b.name}"!`);
         raiseSeverity(b, 'crit', `Kollision / Überlappung mit "${a.name}"!`);
       } else if (dist < minRecommendedGap) {
-        raiseSeverity(a, 'warn', `Sehr geringer Abstand (${dist.toFixed(1)} mm) zu "${b.name}".`);
-        raiseSeverity(b, 'warn', `Sehr geringer Abstand (${dist.toFixed(1)} mm) zu "${a.name}".`);
+        const reasonTag = isSequential
+          ? `Sequenzieller Druck („Nach Objekt“): Abstand (${dist.toFixed(1)} mm) zu "${b.name}" zu gering für den Druckkopf (≥ 45 mm nötig).`
+          : `Sehr geringer Abstand (${dist.toFixed(1)} mm) zu "${b.name}"${hasExplicitBrim ? ` (Brim-Überlappung bei ${brimWidth} mm Brim)` : ''}.`;
+        const reasonTagB = isSequential
+          ? `Sequenzieller Druck („Nach Objekt“): Abstand (${dist.toFixed(1)} mm) zu "${a.name}" zu gering für den Druckkopf (≥ 45 mm nötig).`
+          : `Sehr geringer Abstand (${dist.toFixed(1)} mm) zu "${a.name}"${hasExplicitBrim ? ` (Brim-Überlappung bei ${brimWidth} mm Brim)` : ''}.`;
+        raiseSeverity(a, 'warn', reasonTag);
+        raiseSeverity(b, 'warn', reasonTagB);
       }
     }
   }
@@ -1875,14 +2167,44 @@ function computeAuditScore(checks) {
 // COACH-LOGIK: Urteil, Zielvorschlag, Priorisierung, Anzeige-Helfer (ohne DOM)
 // =========================================================================
 
-// Einsatzziele fuer die Heimanwendung (Schluessel = interne Optimierer-Profile)
+// Einsatzziele: zwei Fragen – „Wie schön?“ (look) × „Wie fest?“ (strength) – ergeben 9 Ziele.
+// Die Achsen steuern getrennte Stellschrauben: Optik = Schichthöhe, Außenwand-Tempo/-Beschleunigung, Naht, Bügeln;
+// Festigkeit = Wände, Infill, Deck-/Bodenschichten, Temperatur. „Passgenau“ ist ein eigener Schalter.
+const GOAL_LOOKS = [
+  { id: 'rough',  label: 'egal',       hint: 'dicke Schichten, volles Tempo' },
+  { id: 'normal', label: 'ordentlich', hint: 'Standard-Schichthöhe' },
+  { id: 'fine',   label: 'schön',      hint: 'feine Schichten, ruhige Außenwand' }
+];
+const GOAL_STRENGTHS = [
+  { id: 'light',  label: 'leicht', hint: '2 Wände, wenig Infill' },
+  { id: 'normal', label: 'normal', hint: '3 Wände, 15–20 % Infill' },
+  { id: 'strong', label: 'fest',   hint: '5 Wände, 25 % Infill' }
+];
 const PURPOSES = {
-  balanced:  { label: 'Alltag & Deko',      desc: 'Solide Allround-Einstellung für die meisten Drucke.' },
-  strength:  { label: 'Hält was aus',        desc: 'Halter, Klammern, Werkzeug – mechanisch belastbar.' },
-  stiffness: { label: 'Passgenau',           desc: 'Gewinde, Bohrungen, Steckverbindungen und Gehäuse.' },
-  quality:   { label: 'Schönste Optik',      desc: 'Glatte Oberflächen für Sichtteile, Figuren und Geschenke.' },
-  speed:     { label: 'Schnell & sparsam',   desc: 'Prototypen und Testdrucke mit wenig Zeit und Material.' }
+  quick:    { look: 'rough',  strength: 'light',  label: 'Quick & Dirty', desc: 'Testdrucke, Kalibrierung, Entwürfe.' },
+  saver:    { look: 'normal', strength: 'light',  label: 'Sparsam',       desc: 'Organizer, Ablagen, Kleinkram.' },
+  deco:     { look: 'fine',   strength: 'light',  label: 'Deko & Figur',  desc: 'Vasen, Figuren, Geschenke.' },
+  proto:    { look: 'rough',  strength: 'normal', label: 'Prototyp',      desc: 'Passform testen, Funktionsmuster.' },
+  balanced: { look: 'normal', strength: 'normal', label: 'Alltag',        desc: 'Die meisten Drucke.' },
+  quality:  { look: 'fine',   strength: 'normal', label: 'Sichtteil',     desc: 'Gehäuse, sichtbare Gebrauchsteile.' },
+  workshop: { look: 'rough',  strength: 'strong', label: 'Werkstatt',     desc: 'Halter, Lehren, Vorrichtungen – robust statt schön.' },
+  strength: { look: 'normal', strength: 'strong', label: 'Robust',        desc: 'Haken, Klammern, Werkzeug.' },
+  premium:  { look: 'fine',   strength: 'strong', label: 'Fest & schön',  desc: 'Sichtbare Funktionsteile – dauert am längsten.' }
 };
+// Fruehere Ziele (bis 5.8) weiter verstehen
+const LEGACY_PROFILES = { speed: { profile: 'quick' }, stiffness: { profile: 'balanced', precise: true } };
+function normalizeProfile(id) {
+  if (PURPOSES[id]) return { profile: id, precise: false };
+  const l = LEGACY_PROFILES[id];
+  return l ? { profile: l.profile, precise: !!l.precise } : { profile: 'balanced', precise: false };
+}
+function goalAxes(id) {
+  const p = PURPOSES[normalizeProfile(id).profile];
+  return { look: p.look, strength: p.strength };
+}
+function profileFromAxes(look, strength) {
+  return Object.keys(PURPOSES).find(k => PURPOSES[k].look === look && PURPOSES[k].strength === strength) || 'balanced';
+}
 
 // Gesamturteil aus einem Audit-Score ({score, crit, warn, info})
 function computeVerdict(scoreInfo) {
@@ -1915,16 +2237,18 @@ function annotateFindings(before, after) {
 function suggestPurpose(fileName, objectNames, materialCode) {
   const text = [fileName].concat(objectNames || []).join(' ').toLowerCase();
   const rules = [
-    ['strength',  /halter|klammer|clip|hook|haken|bracket|mount|gear|zahnrad|hinge|scharnier|handle|griff|tool|werkzeug|spanner|lever|hebel/, 'Name deutet auf ein belastetes Funktionsteil hin'],
-    ['stiffness', /gewinde|thread|schraube|screw|bolt|mutter|nut|deckel|lid|gehäuse|gehaeuse|case|enclosure|box|adapter|connector|stecker|socket|fit|passung/, 'Name deutet auf Passungen oder ein Gehäuse hin'],
-    ['quality',   /vase|bowl|schale|figur|figure|statue|deko|decor|lamp|lampe|miniatur|mini|dragon|drache|tree|baum|art|sculpt|skulptur|logo|schild|sign|geschenk|gift/, 'Name deutet auf ein Sicht- oder Dekoteil hin'],
-    ['speed',     /test|calib|kalib|proto|benchy|sample|probe|draft|entwurf/, 'Name deutet auf einen Test- oder Prototypdruck hin']
+    ['workshop', false, /lehre|jig|vorrichtung|fixture|spannvorrichtung|bohrschablone|schablone|werkbank/, 'Name deutet auf ein Werkstatt-Hilfsmittel hin – robust statt schön'],
+    ['strength', false, /halter|klammer|clip|hook|haken|bracket|mount|gear|zahnrad|hinge|scharnier|handle|griff|tool|werkzeug|spanner|lever|hebel/, 'Name deutet auf ein belastetes Funktionsteil hin'],
+    ['balanced', true,  /gewinde|thread|schraube|screw|bolt|mutter|nut|deckel|lid|gehäuse|gehaeuse|case|enclosure|box|adapter|connector|stecker|socket|fit|passung/, 'Name deutet auf Passungen oder ein Gehäuse hin – „Passgenau“ ist eingeschaltet'],
+    ['deco',     false, /vase|bowl|schale|figur|figure|statue|deko|decor|lamp|lampe|miniatur|mini|dragon|drache|tree|baum|art|sculpt|skulptur|logo|schild|sign|geschenk|gift/, 'Name deutet auf ein Deko- oder Sichtteil hin'],
+    ['proto',    false, /proto|entwurf|muster|mockup/, 'Name deutet auf einen Prototyp hin'],
+    ['quick',    false, /test|calib|kalib|benchy|sample|probe|draft/, 'Name deutet auf einen Testdruck hin']
   ];
-  for (const [profile, re, why] of rules) {
-    if (re.test(text)) return { profile, reason: why };
+  for (const [profile, precise, re, why] of rules) {
+    if (re.test(text)) return { profile, precise, reason: why };
   }
-  if (materialCode === 'tpu') return { profile: 'balanced', reason: 'TPU wird mit schonenden Standardwerten gedruckt' };
-  return { profile: 'balanced', reason: null };
+  if (materialCode === 'tpu') return { profile: 'balanced', precise: false, reason: 'TPU wird mit schonenden Standardwerten gedruckt' };
+  return { profile: 'balanced', precise: false, reason: null };
 }
 
 // Kurzanzeige fuer Slicer-Werte: ["0.2","0.2"] -> 0.2, lange Werte kuerzen
@@ -2059,22 +2383,160 @@ const FILAMENT_AREA_MM2 = Math.PI * 1.75 * 1.75 / 4; // 1,75-mm-Filament
 
 // Grobe Verbrauchs-/Zeitschaetzung aus Mesh-Volumen und Slicer-Parametern.
 // p: { volume, area (mm³/mm²), height (mm), wallLoops, lineWidth, topLayers, bottomLayers, layerHeight,
-//      infillDensity (0..1), materialCode, speedFactor }
+//      infillDensity (0..1), materialCode, speedFactor,
+//      speeds?: { outer, inner, infill, top, solid } (mm/s aus der Datei), mvs? (mm³/s aus der Datei),
+//      lineWidths?: { outer, inner, infill, top, solid }, accel?: { outer, def } (mm/s²),
+//      topThickness?, bottomThickness? (mm), ironing?: { speed, spacing } }
+// Mit `speeds` rechnet die Zeit je Linienart aus dem echten Tempo, gedeckelt durch den Volumenstrom
+// (v_eff = min(v, MVS / (Schichthoehe × Linienbreite))) – Schnell/Optik-Ziele wirken so ueber ihre Parameter,
+// nicht ueber einen pauschalen Faktor.
 function estimatePrint(p) {
   const props = MATERIAL_PROPS[p.materialCode] || MATERIAL_PROPS.pla;
-  const mvs = (MATERIAL_THERMAL[p.materialCode] || MATERIAL_THERMAL.pla).mvs;
-  const wallT = p.wallLoops * p.lineWidth;
-  const tbT = ((p.topLayers + p.bottomLayers) / 2) * p.layerHeight;
-  const shell = Math.min(p.volume, p.area * 0.65 * wallT + p.area * 0.35 * tbT);
-  const infill = Math.max(0, p.volume - shell) * Math.max(0, Math.min(1, p.infillDensity));
-  const mm3 = shell + infill;
-  const seconds = mm3 / (0.5 * mvs * (p.speedFactor || 1)) + (p.height / p.layerHeight) * 2.5;
-  return {
-    mm3,
-    grams: (mm3 / 1000) * props.density,
-    meters: mm3 / FILAMENT_AREA_MM2 / 1000,
-    seconds
+  const mvsMat = (MATERIAL_THERMAL[p.materialCode] || MATERIAL_THERMAL.pla).mvs;
+  const lh = p.layerHeight;
+  if (!p.speeds) {
+    const wallT = p.wallLoops * p.lineWidth;
+    const tbT = ((p.topLayers + p.bottomLayers) / 2) * lh;
+    const shell = Math.min(p.volume, p.area * 0.65 * wallT + p.area * 0.35 * tbT);
+    const infill = Math.max(0, p.volume - shell) * Math.max(0, Math.min(1, p.infillDensity));
+    const mm3 = shell + infill;
+    const seconds = mm3 / (0.5 * mvsMat * (p.speedFactor || 1)) + (p.height / lh) * 2.5;
+    return { mm3, grams: (mm3 / 1000) * props.density, meters: mm3 / FILAMENT_AREA_MM2 / 1000, seconds };
+  }
+  const lw = Object.assign({ outer: p.lineWidth, inner: p.lineWidth, infill: p.lineWidth, top: p.lineWidth, solid: p.lineWidth }, p.lineWidths || {});
+  const side = p.area * 0.65, hor = p.area * 0.175; // Flanken/Seiten vs. obere bzw. untere Flaechen
+  const topT = Math.max(p.topLayers * lh, p.topThickness || 0);
+  const botT = Math.max(p.bottomLayers * lh, p.bottomThickness || 0);
+  const vol = {
+    outer: side * lw.outer,
+    inner: side * Math.max(0, p.wallLoops - 1) * lw.inner,
+    top: hor * topT,
+    solid: hor * botT
   };
+  let shell = vol.outer + vol.inner + vol.top + vol.solid;
+  if (shell > p.volume) { const k = p.volume / shell; for (const f in vol) vol[f] *= k; shell = p.volume; }
+  const pat = INFILL_PATTERNS[String(p.pattern || '').toLowerCase()] || { seg: 15, vol: 1 };
+  vol.infill = Math.max(0, p.volume - shell) * Math.max(0, Math.min(1, p.infillDensity)) * pat.vol;
+  const mvs = p.mvs > 0 ? p.mvs : mvsMat;
+  // Beschleunigung: kurze Segmente (~15 mm) erreichen bei a das Tempo sqrt(a*L) nicht – grob beruecksichtigt
+  const acc = p.accel || {};
+  const accCap = (a, seg) => (a > 0 ? Math.sqrt(a * (seg || 15)) : Infinity);
+  // Infill: Segmentlaenge je Muster – Gyroid/Waben bestehen aus kurzen Kurven und erreichen das Tempo selten
+  const capFor = { outer: accCap(acc.outer || acc.def), inner: accCap(acc.def), infill: accCap(acc.infill || acc.def, pat.seg), top: accCap(acc.top || acc.def), solid: accCap(acc.def) };
+  let seconds = 0;
+  const eff = {};
+  for (const f of Object.keys(vol)) {
+    const v = p.speeds[f] > 0 ? p.speeds[f] : 150;
+    eff[f] = Math.min(v, mvs / (lh * lw[f]), capFor[f]);
+    seconds += vol[f] / (eff[f] * lh * lw[f]);
+  }
+  if (p.ironing) seconds += hor / (Math.max(0.05, p.ironing.spacing || 0.15) * Math.max(5, p.ironing.speed || 30));
+  seconds += (p.height / lh) * 2.5;
+  const mm3 = vol.outer + vol.inner + vol.top + vol.solid + vol.infill;
+  return { mm3, grams: (mm3 / 1000) * props.density, meters: mm3 / FILAMENT_AREA_MM2 / 1000, seconds, effSpeeds: eff };
+}
+
+// Rundheit des Grundriss-Umrisses (konvexe Huelle): 4πA/U² – Kreis 1, Quadrat 0,785, 2:1-Rechteck 0,70
+function hullCircularity(hull) {
+  if (!hull || hull.length < 3) return 0;
+  let a = 0, per = 0;
+  for (let i = 0; i < hull.length; i++) {
+    const [x1, y1] = hull[i], [x2, y2] = hull[(i + 1) % hull.length];
+    a += x1 * y2 - x2 * y1;
+    per += Math.hypot(x2 - x1, y2 - y1);
+  }
+  a = Math.abs(a) / 2;
+  return per > 0 ? Math.min(1, 4 * Math.PI * a / (per * per)) : 0;
+}
+
+// Fuellmuster: Anzeigename, typische Segmentlaenge (mm; kurze, kurvige Wege bremsen ueber die Beschleunigung)
+// und Mengenfaktor (Lightning/Adaptive stuetzen nur dort, wo es noetig ist)
+const INFILL_PATTERNS = {
+  grid:          { label: 'Gitter',          seg: 30, vol: 1 },
+  crosshatch:    { label: 'Crosshatch',      seg: 12, vol: 1 },
+  gyroid:        { label: 'Gyroid',          seg: 4,  vol: 1 },
+  lightning:     { label: 'Blitz (Lightning)', seg: 8, vol: 0.35 },
+  cubic:         { label: 'Kubisch',         seg: 25, vol: 1 },
+  adaptivecubic: { label: 'Adaptiv kubisch', seg: 20, vol: 0.7 },
+  triangles:     { label: 'Dreiecke',        seg: 25, vol: 1 },
+  'tri-hexagon': { label: 'Tri-Hexagon',     seg: 20, vol: 1 },
+  honeycomb:     { label: 'Waben',           seg: 3,  vol: 1 },
+  '3dhoneycomb': { label: '3D-Waben',        seg: 4,  vol: 1 },
+  'zig-zag':     { label: 'Zickzack',        seg: 30, vol: 1 },
+  line:          { label: 'Linien',          seg: 30, vol: 1 },
+  rectilinear:   { label: 'Linien',          seg: 30, vol: 1 },
+  alignedrectilinear: { label: 'Linien (ausgerichtet)', seg: 30, vol: 1 },
+  concentric:    { label: 'Konzentrisch',    seg: 10, vol: 1 },
+  crosszag:      { label: 'Cross Zag',       seg: 20, vol: 1 }
+};
+const SURFACE_PATTERNS = {
+  monotonicline: 'Monoton (Linie)', monotonic: 'Monoton', 'zig-zag': 'Zickzack', rectilinear: 'Linien', alignedrectilinear: 'Linien (ausgerichtet)',
+  concentric: 'Konzentrisch', archimedeanchords: 'Spirale (Archimedes)', octagramspiral: 'Sternspirale', hilbertcurve: 'Hilbert-Kurve'
+};
+function patternLabel(key) {
+  const k = String(key || '').toLowerCase();
+  return (INFILL_PATTERNS[k] && INFILL_PATTERNS[k].label) || SURFACE_PATTERNS[k] || String(key || '–');
+}
+
+// Muster je Festigkeit: leicht = Lightning (stuetzt nur Oberseiten), normal = Crosshatch (kreuzungsfrei, zuegig),
+// fest = Gyroid (gleich fest in alle Richtungen). Passgenau/leicht -> Crosshatch (Lightning traegt keine Waende).
+function chooseInfillPattern(strengthAxis, origPattern, opts) {
+  const o = opts || {};
+  const cur = String(origPattern || 'grid').toLowerCase();
+  const crossing = ['grid', 'triangles', 'stars', 'cubic'].includes(cur);
+  if (strengthAxis === 'strong') return 'gyroid';
+  if (strengthAxis === 'light') return o.precise ? 'crosshatch' : 'lightning';
+  return crossing ? 'crosshatch' : cur;
+}
+
+// Radiales Deck-/Bodenmuster nur fuer runde Teile mit nennenswerter flacher Flaeche (sonst Streifen-/Zentrumsprobleme)
+const ROUND = { MIN_CIRC: 0.88, MIN_FLAT: 0.08 };
+function radialSurfaceFit(objects, side) {
+  const objs = (objects || []).filter(o => o && o.hull);
+  if (!objs.length) return false;
+  return objs.every(o => {
+    const fl = o.flank || {};
+    const flat = side === 'bottom' ? fl.flatDown : fl.flatUp;
+    return hullCircularity(o.hull) >= ROUND.MIN_CIRC && (flat || 0) >= ROUND.MIN_FLAT;
+  });
+}
+
+// Bett-Temperatur: Bambu Studio speichert sie je Plattentyp (textured_plate_temp, hot_plate_temp, …),
+// einen Schluessel "bed_temperature" gibt es dort nicht. Liefert den Schluessel fuer die aktive Platte.
+const BED_TEMP_KEYS = {
+  'Textured PEI Plate': 'textured_plate_temp',
+  'High Temp Plate': 'hot_plate_temp',
+  'Engineering Plate': 'eng_plate_temp',
+  'Cool Plate': 'cool_plate_temp',
+  'Textured Cool Plate': 'textured_cool_plate_temp',
+  'Supertack Plate': 'supertack_plate_temp',
+  'Cool Plate SuperTack': 'supertack_plate_temp'
+};
+function bedTempKey(cfg, bedType, initial) {
+  const sfx = initial ? '_initial_layer' : '';
+  const has = (k) => cfg && Object.prototype.hasOwnProperty.call(cfg, k);
+  const type = String(bedType || getVal(cfg || {}, 'curr_bed_type', '') || '');
+  const k = BED_TEMP_KEYS[type];
+  if (k && (has(k + sfx) || !has('bed_temperature' + sfx))) return k + sfx;
+  if (has('bed_temperature' + sfx)) return 'bed_temperature' + sfx; // z. B. reine .json-Einstellungen anderer Slicer
+  return (k || 'textured_plate_temp') + sfx;
+}
+
+// Was ein Ziel bewirkt, in zwei Kennzahlen von 1 (schwach) bis 5 (stark) – rein aus den effektiven Parametern.
+// p: { layerHeight, nozzle, outerSpeed, outerAccel, ironing (bool), scarf (bool),
+//      wallMm, topMm, bottomMm, infill (0..100), pattern }
+function goalRatings(p) {
+  const clamp = (v) => Math.round(Math.max(1, Math.min(5, v)) * 10) / 10;
+  const rel = p.layerHeight / Math.max(0.1, p.nozzle || 0.4); // 0,2/0,4 = 0,5
+  let surf = 5 - (rel - 0.25) * 8;                           // 0,1 mm -> 5, 0,16 -> 4,3, 0,2 -> 3, 0,24 -> 2,2, 0,28 -> 1,4
+  if (p.outerSpeed > 0) surf -= Math.max(0, Math.min(1, (p.outerSpeed - 100) / 150)); // schnelle Aussenwand: Ringing/VFA
+  if (p.outerAccel > 0 && p.outerAccel <= 3000) surf += 0.3;
+  if (p.ironing) surf += 0.3;
+  if (p.scarf) surf += 0.2;
+  const oneDir = SINGLE_DIR_INFILL.includes(String(p.pattern || '').toLowerCase()); // Linien nur in einer Richtung je Schicht
+  const str = 1 + Math.min(2, (p.wallMm || 0) / 1.1) + Math.min(1.2, (p.infill || 0) / 25 * 1.2)
+    + Math.min(0.5, Math.max(0, ((p.topMm || 0) + (p.bottomMm || 0)) / 2 - 0.6) / 0.8) - (oneDir ? 0.3 : 0);
+  return { surface: clamp(surf), strength: clamp(str) };
 }
 
 // Empfohlenes Spiel (mm pro Seite) fuer die Konstruktion/CAD je Passungsart, Material und Duese
@@ -2247,14 +2709,15 @@ function flankStats(flat, matrix) {
   if (!flat || !flat.length) return null;
   const n = transformNormals(flat, matrix);
   const cLo = Math.cos(FLANK.MAX_ANGLE * Math.PI / 180), cHi = Math.cos(FLANK.MIN_ANGLE * Math.PI / 180);
-  let total = 0, up = 0, down = 0;
+  let total = 0, up = 0, down = 0, flatUp = 0, flatDown = 0;
   for (let i = 0; i + 3 < n.length; i += 4) {
     const a = n[i + 3], cz = n[i + 2], ac = Math.abs(cz);
     total += a;
     if (ac >= cLo && ac <= cHi) { if (cz > 0) up += a; else down += a; }
+    else if (ac > cHi) { if (cz > 0) flatUp += a; else flatDown += a; } // (fast) waagerechte Deck-/Bodenflaechen
   }
   if (total <= 0) return null;
-  return { up: up / total, down: down / total, share: (up + down) / total };
+  return { up: up / total, down: down / total, share: (up + down) / total, flatUp: flatUp / total, flatDown: flatDown / total };
 }
 
 // Relevante Slicer-Werte aus einem Getter (Config oder Optimierer-Plan) einsammeln
@@ -2395,9 +2858,9 @@ if (typeof module !== 'undefined' && module.exports) {
     computeConvexHull, pointToSegmentDist, segmentsIntersect, pointInPolygon, hullDistance,
     ViewerGeometry2D, evaluatePlateLayout, detectMaterialCategory, computeAuditScore,
     crc32, patchZip, locateBuild, parseBuildItems, patchBuildItems, meanThickness, isFiligree, FLANK, transformNormals, flankStats, flankInputs, flankRisk, planFlankFix,
-    MATERIAL_PROPS, estimatePrint, fitClearance, shrinkPercent, transformDet,
+    MATERIAL_PROPS, estimatePrint, hullCircularity, INFILL_PATTERNS, SURFACE_PATTERNS, patternLabel, chooseInfillPattern, ROUND, radialSurfaceFit, bedTempKey, BED_TEMP_KEYS, goalRatings, fitClearance, shrinkPercent, transformDet,
     scaledObjectCopy, maxFitScalePercent, computeScaledWalls, computeScaledShell, estimateScaleEffort,
-    PURPOSES, computeVerdict, findingKey, annotateFindings, suggestPurpose, shortValue, friendlyParamName, paramRank
+    PURPOSES, GOAL_LOOKS, GOAL_STRENGTHS, normalizeProfile, goalAxes, profileFromAxes, computeVerdict, findingKey, annotateFindings, suggestPurpose, shortValue, friendlyParamName, paramRank
   };
 }
 
@@ -2615,7 +3078,7 @@ const PARAM_KB = {
     what: 'Bestimmt die geometrische Innenstruktur, mit der Hohlräume zwischen den Wänden ausgefüllt werden.',
     effect: 'Beeinflusst Druckzeit, Vibrationsverhalten bei hohen CoreXY-Geschwindigkeiten, gleichmäßige Lastverteilung (Isotropie) und die Abstützung der Deckschichten.',
     pitfalls: 'Kreuzende Muster wie "grid", "triangles" oder "cubic" kreuzen sich auf derselben Schichthöhe. Bei hohen P2S-Geschwindigkeiten rattert die Düse über diese Kreuzungspunkte – Gefahr von Schrittverlusten oder abgerissenen Teilen!',
-    bestPractice: '"gyroid" für maximale Festigkeit in alle Richtungen (kreuzungsfrei, schont die Düse) oder "crosshatch" für hohe Steifigkeit bei noch schnellerer Druckzeit.'
+    bestPractice: 'Belastete Teile: "gyroid" – gleich fest in alle Richtungen, aber durch kurze, kurvige Wege langsamer. Alltag: "crosshatch" – kreuzungsfrei und zügig. Unbelastete Deko/Testdrucke: "lightning" – stützt nur die Oberseiten und spart rund zwei Drittel Infill, trägt aber keine Last. "adaptivecubic" spart Material, stützt bei komplexer Geometrie aber teils schlecht.'
   },
   sparse_infill_density: {
     key: 'sparse_infill_density',
@@ -2845,7 +3308,17 @@ const PARAM_KB = {
     what: 'Legt das Linienmuster der sichtbaren obersten Schicht fest.',
     effect: 'Bestimmt, wie das Licht auf der Oberseite reflektiert wird und ob an Aussparungen/Löchern sichtbare Übergangsnähte entstehen.',
     pitfalls: 'Normales "rectilinear" druckt Teilbereiche aus unterschiedlichen Richtungen – dadurch entstehen hässliche Glanz-Stufen rund um Schraubenlöcher.',
-    bestPractice: '"monotonicline" druckt alle Bahnen konsequent in derselben Richtung und liefert ein absolut homogenes Oberflächenbild.'
+    bestPractice: '"monotonicline" druckt alle Bahnen konsequent in derselben Richtung und liefert ein homogenes Oberflächenbild. Bei runden Teilen mit einer flachen Deckfläche (Deckel, Untersetzer, Dosen) folgt "archimedeanchords" (Spirale) der Rundung – ohne Richtungsstreifen. Radiale Muster zentrieren sich je Teilfläche, für mehrere getrennte Flächen deshalb nicht geeignet.'
+  },
+  bottom_surface_pattern: {
+    key: 'bottom_surface_pattern',
+    title: 'Unterseiten-Muster (Bottom Surface Pattern)',
+    category: 'speed_quality',
+    catLabel: 'Speed & Oberfläche',
+    what: 'Legt das Linienmuster der untersten, auf der Platte liegenden Schicht fest.',
+    effect: 'Auf glatten Platten (Smooth PEI, Cool Plate) ist die Unterseite glänzend und zeigt das Muster deutlich; auf Textured PEI überdeckt die Plattenstruktur das Muster.',
+    pitfalls: 'Auf Textured PEI bringt ein anderes Muster optisch nichts. Radiale Muster bei eckigen oder mehrteiligen Unterseiten erzeugen mehrere unruhige Zentren.',
+    bestPractice: '"monotonic" für eckige Teile. Für runde Unterseiten auf glatter Platte "archimedeanchords" (Spirale) – sieht aus wie gedreht.'
   },
   avoid_crossing_wall: {
     key: 'avoid_crossing_wall',
@@ -3341,7 +3814,8 @@ let appState = {
   showAllFindings: false,
   showAllRecos: false,
   layoutView: 'original', // 'original' | 'optimized'
-  selectedProfile: 'balanced',
+  selectedProfile: 'balanced', // eines der 9 Ziele (PURPOSES): Optik × Festigkeit
+  precise: false,              // Schalter „Passgenau“
   selectedMaterial: 'auto',
   guideCategory: 'all',
   fileName: '',
@@ -3420,6 +3894,12 @@ function resolveKbEntry(kbKey) {
     nozzle_temperature_initial_layer: 'nozzle_temperature',
     bed_temperature: 'bed_temperature',
     bed_temperature_initial_layer: 'bed_temperature',
+    textured_plate_temp: 'bed_temperature', textured_plate_temp_initial_layer: 'bed_temperature',
+    hot_plate_temp: 'bed_temperature', hot_plate_temp_initial_layer: 'bed_temperature',
+    eng_plate_temp: 'bed_temperature', eng_plate_temp_initial_layer: 'bed_temperature',
+    cool_plate_temp: 'bed_temperature', cool_plate_temp_initial_layer: 'bed_temperature',
+    supertack_plate_temp: 'bed_temperature', supertack_plate_temp_initial_layer: 'bed_temperature',
+    reduce_crossing_wall: 'avoid_crossing_wall',
     chamber_temperature: 'chamber_enclosure',
     scarf_joint_speed: 'scarf_seam',
     scarf_seam: 'scarf_seam',
@@ -3600,11 +4080,24 @@ layoutViewToggle.querySelectorAll('button').forEach(btn => {
   });
 });
 
-profileCards.querySelectorAll('.purpose-card').forEach(card => {
-  card.addEventListener('click', () => {
-    appState.selectedProfile = card.dataset.profile;
-    recomputeAndRefresh();
-  });
+// Ziel-Matrix: Spalten = Optik, Zeilen = Festigkeit (aus PURPOSES, eine Quelle fuer Labels)
+profileCards.innerHTML = '<div class="gm-corner"><span>Festigkeit ↓</span><span>Optik →</span></div>'
+  + GOAL_LOOKS.map(l => `<div class="gm-head gm-col" data-look="${l.id}"><b>${escapeHtml(l.label)}</b><span>${escapeHtml(l.hint)}</span></div>`).join('')
+  + GOAL_STRENGTHS.map(st => `<div class="gm-head gm-row" data-strength="${st.id}"><b>${escapeHtml(st.label)}</b><span>${escapeHtml(st.hint)}</span></div>`
+    + GOAL_LOOKS.map(l => {
+      const id = profileFromAxes(l.id, st.id), pu = PURPOSES[id];
+      return `<button class="purpose-card" data-profile="${id}" data-look="${l.id}" data-strength="${st.id}" title="Optik ${escapeHtml(l.label)} · Festigkeit ${escapeHtml(st.label)}"><b>${escapeHtml(pu.label)}</b><span>${escapeHtml(pu.desc)}</span><em class="cell-time"></em></button>`;
+    }).join('')).join('');
+profileCards.addEventListener('click', (e) => {
+  const card = e.target.closest('.purpose-card');
+  if (!card) return;
+  appState.selectedProfile = card.dataset.profile;
+  recomputeAndRefresh();
+});
+const preciseToggle = document.getElementById('preciseToggle');
+preciseToggle.addEventListener('change', () => {
+  appState.precise = preciseToggle.checked;
+  recomputeAndRefresh();
 });
 
 materialPills.querySelectorAll('.chip').forEach(pill => {
@@ -4161,7 +4654,7 @@ async function parse3mfPlates(zip, rootModelXml, modelMeta, sliceInfo, settings)
 
 
 // --- MULTI-CRITERIA OPTIMIZER ---
-function runOptimization(dry) {
+function runOptimization(dry, opts) {
   const orig = appState.settings;
   const sf = Math.max(0.1, Math.min(5, (appState.scalePercent || 100) / 100));
   const scaled = Math.abs(sf - 1) >= 0.005;
@@ -4170,7 +4663,9 @@ function runOptimization(dry) {
     : appState.originalPlates;
   appState.workPlates = workPlates;
   appState.scaleInfo = null;
-  const profile = appState.selectedProfile;
+  const { profile, precise: legacyPrecise } = normalizeProfile(appState.selectedProfile);
+  const { look: lookAx, strength: strengthAx } = goalAxes(profile);
+  const precise = !!appState.precise || legacyPrecise;
   const matChoice = appState.selectedMaterial === 'auto'
     ? detectMaterialCategory(orig).code
     : appState.selectedMaterial;
@@ -4204,9 +4699,22 @@ function runOptimization(dry) {
     return strVal;
   };
 
-  const applyRule = (key, targetVal, reason, mode = 'set') => {
+  // Bambu Studio kennt "bed_temperature" und "avoid_crossing_wall" nicht – Regeln schreiben in die echten Schluessel
+  const bedTypeEff = plateChoice !== 'auto' ? plateChoice : null;
+  const KEY_ALIAS = {
+    bed_temperature: bedTempKey(orig, bedTypeEff, false),
+    bed_temperature_initial_layer: bedTempKey(orig, bedTypeEff, true),
+    avoid_crossing_wall: 'reduce_crossing_wall'
+  };
+  const realKey = (k) => KEY_ALIAS[k] || k;
+  // Obergrenzen aus Material-, Sicherheits- und Physik-Regeln: ein Ziel darf sie beim Anheben nie ueberschreiten
+  const caps = {};
+
+  const applyRule = (key0, targetVal, reason, mode = 'set') => {
+    const key = realKey(key0);
     const curNum = toNum(plan[key] ? plan[key].scalar : getScalarOrig(key, targetVal), NaN);
     const tgtNum = toNum(targetVal, NaN);
+    if (mode === 'max' && !isNaN(tgtNum)) caps[key] = Math.min(caps[key] === undefined ? Infinity : caps[key], tgtNum);
 
     let finalVal = targetVal;
     if (mode === 'min' && !isNaN(curNum) && !isNaN(tgtNum)) {
@@ -4227,52 +4735,90 @@ function runOptimization(dry) {
     }
   };
 
-  // 1. Anforderungsprofil
-  if (profile === 'balanced') {
-    applyRule('wall_loops', '3', 'Allround-Profil: 3 Wände für gute Alltagstabilität.', 'min');
-    const pat = String(getScalarOrig('sparse_infill_pattern', 'grid')).toLowerCase();
-    if (['grid', 'triangles', 'stars', 'cubic'].includes(pat)) {
-      applyRule('sparse_infill_pattern', 'gyroid', 'Kreuzungsfreies Muster verhindert Düsenrattern bei CoreXY-Speed.');
+  // 1. Einsatzziel = zwei Achsen: Optik (Schichthöhe, Außenwand, Naht, Bügeln) × Festigkeit (Wände, Infill, Schalen, Temperatur)
+  const goalName = (PURPOSES[profile] || PURPOSES.balanced).label;
+  // Optik
+  if (lookAx === 'rough') {
+    applyRule('layer_height', '0.28', `${goalName}: dicke Schichten (0,28 mm) – rund 25 % weniger Schichten als 0,20 mm, sichtbare Treppenstufen sind egal.`, 'min');
+    if (String(getScalarOrig('ironing_type', 'no ironing')) !== 'no ironing') {
+      applyRule('ironing_type', 'no ironing', `${goalName}: Bügeln kostet viel Zeit und bringt hier nichts.`);
     }
-    applyRule('sparse_infill_density', '15%', 'Solide Basis-Fülldichte.', 'min');
+    if (strengthAx !== 'strong' && getScalarOrig('infill_combination', undefined) !== undefined) {
+      applyRule('infill_combination', '1', `${goalName}: Infill nur jede zweite Schicht (doppelt hoch) – spart Zeit, Wände und Oberflächen bleiben gleich.`);
+    }
+  } else if (lookAx === 'normal') {
+    applyRule('layer_height', '0.2', `${goalName}: Standard-Schichthöhe 0,20 mm – guter Kompromiss aus Optik und Zeit.`, 'max');
     if (String(getScalarOrig('seam_position', 'aligned')) === 'random') {
       applyRule('seam_position', 'aligned', 'Bündelt die Z-Naht sauber entlang einer Kante.');
     }
-  } else if (profile === 'strength') {
-    applyRule('wall_loops', '5', 'Maximale Festigkeit: 5 Wandlinien tragen Zug- und Biegekräfte deutlich besser als Infill.', 'min');
-    applyRule('sparse_infill_density', '25%', 'Gleichmäßige innere Abstützung unter hoher Last.', 'min');
-    applyRule('sparse_infill_pattern', 'gyroid', 'Isotrope 3D-Festigkeit in alle Belastungsrichtungen.');
+  } else {
+    applyRule('layer_height', '0.16', `${goalName}: feinere Schichten (0,16 mm) machen Treppenstufen an Rundungen kaum sichtbar.`, 'max');
+    applyRule('outer_wall_speed', '90', `${goalName}: ruhige Außenwand (≤ 90 mm/s) gegen Ringing und feine Wellen (VFA).`, 'max');
+    applyRule('outer_wall_acceleration', '3000', `${goalName}: sanfte Außenwand-Beschleunigung – weniger Nachschwingen an Kanten.`, 'max');
+    applyRule('top_surface_speed', '100', `${goalName}: gleichmäßiger Glanz auf Deckflächen.`, 'max');
+    // Deck-/Bodenmuster: runde Teile mit flacher Flaeche bekommen ein Spiralmuster, alles andere Monoton (keine Streifen)
+    const objsNow = workPlates.flatMap(p => p.objects);
+    if (radialSurfaceFit(objsNow, 'top')) {
+      applyRule('top_surface_pattern', 'archimedeanchords', `${goalName}: runde Deckfläche – das Spiralmuster (Archimedes) folgt der Rundung, ohne Richtungsstreifen und mit gleichmäßigem Glanz.`);
+    } else {
+      applyRule('top_surface_pattern', 'monotonicline', 'Einheitliche Extrusionsrichtung ohne Streifenbildung.');
+    }
+    const bedNow = plateChoice !== 'auto' ? plateChoice : String(getScalarOrig('curr_bed_type', ''));
+    if (!/textured/i.test(bedNow) && getScalarOrig('bottom_surface_pattern', undefined) !== undefined && radialSurfaceFit(objsNow, 'bottom')) {
+      applyRule('bottom_surface_pattern', 'archimedeanchords', `${goalName}: runde Unterseite auf glatter Platte – die Unterseite glänzt und zeigt das Spiralmuster statt Linien.`);
+    }
+    applyRule('ironing_type', 'top', 'Glättet die oberste Deckfläche mit heißer Düse.');
+    applyRule('seam_position', 'aligned', 'Versteckt die Z-Naht an einer Bauteilkante.');
+    if (String(getScalarOrig('seam_slope_type', '')) === 'none') {
+      applyRule('seam_slope_type', 'external', 'Scarf-Naht: Anfang und Ende der Außenwand überlappen schräg – die Z-Naht ist kaum noch sichtbar.');
+    }
+  }
+  // Festigkeit
+  if (strengthAx === 'light') {
+    applyRule('wall_loops', '2', `${goalName}: 2 Wände genügen für unbelastete Teile.`, 'max');
+    applyRule('sparse_infill_density', '10%', `${goalName}: 10 % Infill spart Material und Zeit.`, 'max');
+    if (chooseInfillPattern('light', getScalarOrig('sparse_infill_pattern', 'grid'), { precise }) === 'lightning') {
+      applyRule('sparse_infill_pattern', 'lightning', `${goalName}: Blitz-Infill (Lightning) stützt nur die Oberseiten – rund zwei Drittel weniger Infill. Für unbelastete Teile ideal, trägt aber keine Last.`);
+    } else {
+      applyRule('sparse_infill_pattern', 'crosshatch', `${goalName} + Passgenau: Crosshatch statt Lightning – die Wände brauchen für Maßhaltigkeit Halt von innen.`);
+    }
+    applyRule('top_shell_layers', '4', `${goalName}: 4 Deckschichten schließen die Oberseite.`, 'max');
+    applyRule('top_shell_thickness', '0.8', `${goalName}: Mindest-Deckschichtdicke 0,8 mm statt mehr Schichten.`, 'max');
+    applyRule('bottom_shell_layers', '3', `${goalName}: 3 Bodenschichten.`, 'max');
+  } else if (strengthAx === 'normal') {
+    applyRule('wall_loops', '3', `${goalName}: 3 Wände – Wände bringen pro Gramm mehr Stabilität als Infill.`, 'min');
+    applyRule('sparse_infill_density', '15%', `${goalName}: solide Basis-Fülldichte.`, 'min');
+    const patN = chooseInfillPattern('normal', getScalarOrig('sparse_infill_pattern', 'grid'));
+    if (patN !== String(getScalarOrig('sparse_infill_pattern', 'grid')).toLowerCase()) {
+      applyRule('sparse_infill_pattern', patN, `${goalName}: Crosshatch statt kreuzendem Muster – die Düse rattert nicht über eigene Linien und bleibt zügiger als Gyroid.`);
+    }
+  } else {
+    applyRule('wall_loops', '5', `${goalName}: 5 Wände – der wirksamste Hebel für Festigkeit (mehr als Infill).`, 'min');
+    applyRule('sparse_infill_density', '25%', `${goalName}: 25 % Infill stützt die Wände; mehr bringt kaum zusätzliche Festigkeit.`, 'min');
+    applyRule('sparse_infill_pattern', 'gyroid', `${goalName}: Gyroid ist in alle Richtungen gleich fest – kostet aber etwas Zeit (kurze, kurvige Wege).`);
     applyRule('top_shell_layers', '5', 'Verstärkte Deckschichten gegen Durchbiegen.', 'min');
     applyRule('bottom_shell_layers', '4', 'Verstärkte Bodenschichten.', 'min');
-    applyRule('outer_wall_speed', '120', 'Längere Schmelzzeit verbessert die Layerhaftung.', 'max');
-    applyRule('inner_wall_speed', '160', 'Stabile innere Wandverschmelzung.', 'max');
-  } else if (profile === 'stiffness') {
-    applyRule('wall_loops', '4', 'Hohe Struktursteifigkeit für Halterungen & Gehäuse.', 'min');
-    applyRule('sparse_infill_density', '35%', 'Erhöht die Verwindungssteifigkeit.', 'min');
-    applyRule('sparse_infill_pattern', 'crosshatch', 'Hohe 3D-Steifigkeit ohne Düsenkollisionen.');
-    applyRule('outer_wall_speed', '140', 'Reduziert Maßabweichungen an Ecken und Radien.', 'max');
-    applyRule('precise_outer_wall', '1', 'Aktiviert präzise Außenwand-Berechnung.');
-    applyRule('xy_hole_compensation', '0.1', 'Gleicht FDM-Schrumpfung bei Innenbohrungen (+0,1 mm) aus.', 'min');
-  } else if (profile === 'quality') {
-    applyRule('layer_height', '0.16', 'Feinere Schichthöhe reduziert Treppenstufen sichtbar.', 'max');
-    applyRule('wall_loops', '3', 'Verhindert Durchscheinen des Infills auf Außenflächen.', 'min');
-    applyRule('outer_wall_speed', '90', 'Minimiert Ringing und Vertical Fine Artifacts (VFA) auf dem P2S.', 'max');
-    applyRule('top_surface_speed', '100', 'Gleichmäßiger Glanz und glatte Deckflächen.', 'max');
-    applyRule('top_surface_pattern', 'monotonicline', 'Einheitliche Extrusionsrichtung ohne Streifenbildung.');
-    applyRule('ironing_type', 'top', 'Glättet oberste Deckflächen mit heißer Düse.');
-    applyRule('seam_position', 'aligned', 'Versteckt die Z-Naht an Bauteilkanten.');
-  } else if (profile === 'speed') {
-    applyRule('layer_height', '0.24', 'Schnelles Prototyping (~20–30 % Zeitersparnis).', 'min');
-    applyRule('wall_loops', '2', 'Ausreichend für Passform- und Konzept-Prototypen.', 'max');
-    applyRule('sparse_infill_density', '10%', 'Spart Material und Druckzeit.', 'max');
-    applyRule('sparse_infill_pattern', 'crosshatch', 'Schnelles, kreuzungsfreies Füllmuster.');
+    applyRule('outer_wall_speed', '120', 'Etwas langsamer: längere Schmelzzeit verbessert die Schichthaftung.', 'max');
+    applyRule('inner_wall_speed', '160', 'Stabile Verschmelzung der Innenwände.', 'max');
+    advisories.push({
+      level: 'info', badge: 'Festigkeit', title: 'Ausrichtung beachten: Teile brechen zwischen den Schichten',
+      desc: 'Die Druckrichtung ist oft wichtiger als jede Einstellung. Bauteil in Bambu Studio so drehen, dass die Hauptlast entlang der Schichten wirkt – nicht so, dass sie die Schichten auseinanderzieht (z. B. Haken liegend statt stehend drucken).'
+    });
+  }
+  // Passgenau (Schalter, mit jedem Ziel kombinierbar)
+  if (precise) {
+    applyRule('precise_outer_wall', '1', 'Passgenau: präzise Außenwand – Außenmaße werden genauer.');
+    applyRule('xy_hole_compensation', '0.1', 'Passgenau: Bohrungen werden gedruckt etwas zu klein – +0,1 mm Ausgleich.', 'min');
+    applyRule('elefant_foot_compensation', '0.15', 'Passgenau: gleicht den Elefantenfuß der ersten Schicht aus.', 'min');
+    applyRule('outer_wall_speed', '140', 'Passgenau: ruhigere Außenwand verringert Maßabweichungen an Ecken.', 'max');
+    applyRule('wall_loops', '3', 'Passgenau: mindestens 3 Wände halten das Maß stabil.', 'min');
   }
 
   // Kreuzende Füllmuster rattern bei CoreXY-Speed – profilunabhängig entschärfen
   {
     const pat0 = String(getScalarOrig('sparse_infill_pattern', 'grid')).toLowerCase();
     if (['grid', 'triangles', 'stars', 'cubic'].includes(pat0) && !plan['sparse_infill_pattern']) {
-      applyRule('sparse_infill_pattern', 'gyroid', 'Kreuzungsfreies Muster verhindert Düsenrattern bei CoreXY-Speed.');
+      applyRule('sparse_infill_pattern', 'crosshatch', 'Kreuzungsfreies Muster verhindert Düsenrattern bei CoreXY-Speed.');
     }
   }
 
@@ -4288,6 +4834,20 @@ function runOptimization(dry) {
 
   let forceAuxFanProtection = false;
 
+  // Volumenstrom: der Wert stammt aus dem Filament-Profil der Datei (von Bambu je Filament kalibriert) und wird nur
+  // gesetzt, wenn er fehlt oder das Material gewechselt wurde – sonst nur gedeckelt, wenn er unrealistisch hoch ist.
+  const MVS_CEIL = { pla: 24, pla_cf: 16, petg: 18, petg_cf: 12, abs_asa: 24, tpu: 3.6, pa_cf: 10, pc: 16 };
+  const fileMatCode = detectMaterialCategory(orig).code;
+  const limitMvs = (generic, label) => {
+    const cur = toNum(getScalarOrig('filament_max_volumetric_speed', NaN), NaN);
+    if (isNaN(cur) || cur <= 0 || matChoice !== fileMatCode) {
+      applyRule('filament_max_volumetric_speed', String(generic), `${label}: Volumenstrom-Limit ${generic} mm³/s (Richtwert für das Material).`);
+    } else {
+      const ceil = MVS_CEIL[matChoice] || generic;
+      applyRule('filament_max_volumetric_speed', String(ceil), `${label}: ${cur} mm³/s liegt über dem sicheren Maximum – auf ${ceil} mm³/s gedeckelt gegen Unterextrusion.`, 'max');
+    }
+  };
+
   if (matChoice === 'pla') {
     applyRule('fan_max_speed', '100', 'PLA benötigt maximale Bauteilkühlung für saubere Überhänge & Kanten.', 'min');
     applyRule('fan_min_speed', '80', 'Hohe Dauerkühlung für scharfe Details.', 'min');
@@ -4299,7 +4859,7 @@ function runOptimization(dry) {
     applyRule('bed_temperature', '60', 'PLA: Bett 60 °C.');
     applyRule('bed_temperature_initial_layer', '65', 'PLA: erste Schicht Bett 65 °C.');
     applyRule('initial_layer_speed', '40', 'Solide erste Schicht.');
-    applyRule('filament_max_volumetric_speed', '12', 'Volumenstrom-Limit 12 mm³/s (PLA am P2S-Hotend).');
+    limitMvs(12, 'PLA');
   } else if (matChoice === 'pla_cf') {
     applyRule('fan_max_speed', '90', 'Starke Kühlung für PLA-CF bei gleichzeitig sauberer Layerbindung.');
     applyRule('outer_wall_speed', '110', 'Gleichmäßige Außenwand-Speed erzeugt eine homogene, matte Faser-Optik.', 'max');
@@ -4308,7 +4868,7 @@ function runOptimization(dry) {
     applyRule('nozzle_temperature_initial_layer', '235', 'PLA-CF: erste Schicht 235 °C.');
     applyRule('bed_temperature', '65', 'PLA-CF: Bett 65 °C.');
     applyRule('bed_temperature_initial_layer', '70', 'PLA-CF: erste Schicht Bett 70 °C.');
-    applyRule('filament_max_volumetric_speed', '10', 'Volumenstrom-Limit 10 mm³/s (PLA-CF ist zäher).');
+    limitMvs(10, 'PLA-CF');
     advisories.push({
       level: 'warn',
       badge: 'Düse & Material',
@@ -4327,7 +4887,7 @@ function runOptimization(dry) {
     applyRule('bed_temperature', '80', 'PETG: Bett 80 °C.');
     applyRule('bed_temperature_initial_layer', '85', 'PETG: erste Schicht Bett 85 °C.');
     applyRule('initial_layer_speed', '30', 'Langsame PETG-Erstschicht gegen Ablösen.');
-    applyRule('filament_max_volumetric_speed', '10', 'Volumenstrom-Limit 10 mm³/s (PETG).');
+    limitMvs(10, 'PETG');
     forceAuxFanProtection = true;
     advisories.push({
       level: 'info',
@@ -4344,7 +4904,7 @@ function runOptimization(dry) {
     applyRule('nozzle_temperature_initial_layer', '260', 'PETG-CF: erste Schicht 260 °C.');
     applyRule('bed_temperature', '85', 'PETG-CF: Bett 85 °C.');
     applyRule('bed_temperature_initial_layer', '90', 'PETG-CF: erste Schicht Bett 90 °C.');
-    applyRule('filament_max_volumetric_speed', '8', 'Volumenstrom-Limit 8 mm³/s (PETG-CF ist dickflüssig).');
+    limitMvs(8, 'PETG-CF');
     forceAuxFanProtection = true;
     advisories.push({
       level: 'warn',
@@ -4362,7 +4922,7 @@ function runOptimization(dry) {
     applyRule('nozzle_temperature_initial_layer', '255', 'ABS/ASA: erste Schicht 255 °C.');
     applyRule('bed_temperature', '100', 'ABS/ASA: Bett 100 °C (P2S-Bett vorheizen!).');
     applyRule('bed_temperature_initial_layer', '105', 'ABS/ASA: erste Schicht Bett 105 °C.');
-    applyRule('filament_max_volumetric_speed', '12', 'Volumenstrom-Limit 12 mm³/s (ABS/ASA).');
+    limitMvs(12, 'ABS/ASA');
     if (adhesionMode === 'auto') {
       applyRule('brim_type', 'outer_only', 'ABS/ASA neigt zu starkem Eck-Warping – Außen-Brim schützt die Ecken.');
       applyRule('brim_width', '8', '8 mm Brim-Breite für zuverlässige Bodenhaftung.', 'min');
@@ -4379,15 +4939,14 @@ function runOptimization(dry) {
     applyRule('inner_wall_speed', '50', 'Konstanter Düsendruck für elastisches Filament.', 'max');
     applyRule('sparse_infill_speed', '55', 'Gleichmäßige Extrusion im Infill.', 'max');
     applyRule('top_surface_speed', '45', 'Saubere Deckflächen ohne Fäden.', 'max');
-    applyRule('initial_layer_speed', '25', 'Kontrollierte erste Schicht.', 'max');
+    applyRule('initial_layer_speed', '20', 'TPU: langsame erste Schicht (20 mm/s) verhindert Dehnen und Ablösen.', 'max');
     applyRule('nozzle_temperature', '230', 'TPU: 230 °C.');
     applyRule('nozzle_temperature_initial_layer', '235', 'TPU: erste Schicht 235 °C.');
     applyRule('bed_temperature', '50', 'TPU: Bett 50 °C.');
     applyRule('bed_temperature_initial_layer', '55', 'TPU: erste Schicht Bett 55 °C.');
-    applyRule('initial_layer_speed', '20', 'TPU: sehr langsame erste Schicht.');
-    applyRule('filament_max_volumetric_speed', '3.5', 'TPU: hartes Limit 3,5 mm³/s gegen Staus/Unterextrusion.');
+    limitMvs(3.5, 'TPU');
     applyRule('avoid_crossing_wall', '1', 'Pflicht für TPU: Vermeidet Leerfahrten über Außenkonturen gegen starkes Stringing.');
-    applyRule('ironing_type', 'no_ironing', 'Ironing für TPU deaktiviert (würde die elastische Oberfläche verkleben).');
+    applyRule('ironing_type', 'no ironing', 'Ironing für TPU deaktiviert (würde die elastische Oberfläche verkleben).');
     if (adhesionMode === 'auto') {
       applyRule('brim_type', 'no_brim', 'TPU haftet extrem stark auf PEI – kein Brim nötig (lässt sich schwer abschneiden).');
     }
@@ -4408,7 +4967,7 @@ function runOptimization(dry) {
     applyRule('nozzle_temperature_initial_layer', '305', 'PA-CF: erste Schicht 305 °C.');
     applyRule('bed_temperature', '100', 'PA-CF: Bett 100 °C.');
     applyRule('bed_temperature_initial_layer', '105', 'PA-CF: erste Schicht Bett 105 °C.');
-    applyRule('filament_max_volumetric_speed', '6', 'PA-CF: Limit 6 mm³/s (dickflüssig, abrasiv).');
+    limitMvs(6, 'PA-CF');
     if (adhesionMode === 'auto') {
       applyRule('brim_type', 'outer_only', 'PA/PA-CF hat hohe Schwindung – breiter Brim verhindert Ablösen.');
       applyRule('brim_width', '10', '10 mm Brim-Breite für Nylon-Bauteile.', 'min');
@@ -4428,7 +4987,7 @@ function runOptimization(dry) {
     applyRule('nozzle_temperature_initial_layer', '285', 'PC: erste Schicht 285 °C.');
     applyRule('bed_temperature', '110', 'PC: Bett 110 °C (starkes Warping-Risiko ohne Hitze!).');
     applyRule('bed_temperature_initial_layer', '115', 'PC: erste Schicht Bett 115 °C.');
-    applyRule('filament_max_volumetric_speed', '8', 'PC: Limit 8 mm³/s.');
+    limitMvs(8, 'PC');
     if (adhesionMode === 'auto') {
       applyRule('brim_type', 'outer_only', 'PC erfordert einen breiten Brim gegen starkes Warping.');
       applyRule('brim_width', '10', '10 mm Brim-Breite.', 'min');
@@ -4436,7 +4995,16 @@ function runOptimization(dry) {
     forceAuxFanProtection = true;
   }
 
-  // 3. Düsendurchmesser
+  // 2b. Festigkeit: heißer drucken verbessert die Schichthaftung (innerhalb des Material-Fensters)
+  if (strengthAx === 'strong') {
+    const th = MATERIAL_THERMAL[matChoice] || MATERIAL_THERMAL.pla;
+    const curT = toNum(plan.nozzle_temperature ? plan.nozzle_temperature.scalar : getScalarOrig('nozzle_temperature', th.nozzleInit), th.nozzleInit);
+    const tgtT = Math.min(th.nozzle[1], curT + 10);
+    if (tgtT > curT) applyRule('nozzle_temperature', String(tgtT), `Festigkeit: +${tgtT - curT} °C – die Schichten verschmelzen besser (höhere Layerhaftung).`, 'min');
+    applyRule('infill_wall_overlap', '25%', 'Festigkeit: Infill greift tiefer in die Wände und verzahnt beides.', 'min');
+  }
+
+  // 3. Düsendurchmesser & physikalische Schichthöhen-Schranken
   const activeNozzle = nozzleChoice === 'auto'
     ? toNum(getScalarOrig('nozzle_diameter', 0.4), 0.4)
     : parseFloat(nozzleChoice);
@@ -4451,13 +5019,13 @@ function runOptimization(dry) {
     applyRule('outer_wall_line_width', '0.21', 'Präzise Außenkontur für 0,2-mm-Düse.');
     applyRule('wall_loops', '5', 'Kompensiert die dünnere Wandbreite bei 0,2-mm-Düse.', 'min');
   } else if (activeNozzle === 0.6) {
-    if (profile !== 'quality') {
+    if (lookAx !== 'fine') {
       applyRule('layer_height', '0.24', '0,6-mm-Düse: Nutzt den höheren Durchfluss für kürzere Druckzeiten.', 'min');
     }
     applyRule('line_width', '0.62', 'Optimale Extrusionsbreite für 0,6-mm-Düse.');
     applyRule('outer_wall_line_width', '0.60', 'Stabile Außenwand für 0,6-mm-Düse.');
     applyRule('inner_wall_line_width', '0.65', 'Schnelle Innenwände mit 0,6-mm-Düse.');
-    if (profile === 'strength') {
+    if (strengthAx === 'strong') {
       applyRule('wall_loops', '4', '4 Wände × 0,6 mm ergeben bereits ~2,4 mm massive Wandstärke.');
     }
   } else if (activeNozzle === 0.8) {
@@ -4465,6 +5033,31 @@ function runOptimization(dry) {
     applyRule('line_width', '0.84', 'Angepasste Extrusionsbreite für 0,8-mm-Düse.');
     applyRule('outer_wall_line_width', '0.82', 'Massive Außenwand.');
     applyRule('wall_loops', '3', '3 Wände × 0,8 mm = ~2,45 mm Wandstärke.');
+  }
+
+  // Harte Düsen-Grenzen für Schichthöhe (25 % – 75 % des Düsendurchmessers)
+  {
+    const minNozzleLh = +(activeNozzle * 0.25).toFixed(2);
+    const maxNozzleLh = +(activeNozzle * 0.75).toFixed(2);
+    const curLh = toNum(plan.layer_height ? plan.layer_height.scalar : getScalarOrig('layer_height', 0.2), 0.2);
+    if (curLh < minNozzleLh) {
+      applyRule('layer_height', String(minNozzleLh), `Mindest-Schichthöhe für ${activeNozzle}-mm-Düse (≥ 25 % Düsendurchmesser).`, 'min');
+    } else if (curLh > maxNozzleLh) {
+      applyRule('layer_height', String(maxNozzleLh), `Max. Schichthöhe für ${activeNozzle}-mm-Düse (≤ 75 % Düsendurchmesser für sichere Layerhaftung).`, 'max');
+    }
+  }
+
+  // 3b. Feinere Schichten: Deck-/Bodenschichten mitziehen, damit die Schalendicke in mm erhalten bleibt
+  {
+    const lhOrig = toNum(getScalarOrig('layer_height', 0.2), 0.2);
+    const lhNew = toNum(plan.layer_height ? plan.layer_height.scalar : lhOrig, lhOrig);
+    if (lhNew < lhOrig - 1e-6) {
+      [['top_shell_layers', 5, 'Deck'], ['bottom_shell_layers', 3, 'Boden']].forEach(([k, fb, name]) => {
+        const nOrig = toNum(getScalarOrig(k, fb), fb);
+        const need = Math.ceil(nOrig * lhOrig / lhNew - 1e-6);
+        applyRule(k, String(need), `Feinere Schichten (${lhNew} mm): ${need} ${name}schichten halten die bisherige ${name}dicke von ${(nOrig * lhOrig).toFixed(2).replace('.', ',')} mm.`, 'min');
+      });
+    }
   }
 
   // 4. Mechanik- & Geometrie-Fokus
@@ -4515,7 +5108,7 @@ function runOptimization(dry) {
     // Schichthöhe: kleine Teile feiner (Details), sehr große Teile gröber (Zeit)
     if (sf <= 0.6 && activeNozzle <= 0.4) {
       applyRule('layer_height', '0.16', `Auf ${pct} % verkleinert: feinere Schichten erhalten Details und Rundungen.`, 'max');
-    } else if (sf >= 1.6 && activeNozzle >= 0.4 && ['balanced', 'speed', 'strength'].includes(profile)) {
+    } else if (sf >= 1.6 && activeNozzle >= 0.4 && lookAx !== 'fine') {
       applyRule('layer_height', String(Math.min(0.24, +(activeNozzle * 0.6).toFixed(2))), `Auf ${pct} % vergrößert: gröbere Schichten sparen Druckzeit, ohne sichtbar zu leiden.`, 'min');
     }
     const layerH = planned('layer_height', 0.2);
@@ -4539,7 +5132,7 @@ function runOptimization(dry) {
     if (botNew !== botBase) applyRule('bottom_shell_layers', String(botNew), `Auf ${pct} % skaliert: Bodenschicht ~${(botNew * layerH).toFixed(1)} mm.`);
 
     // Infill: große Teile sparen Material, sehr kleine brauchen Mindest-Stabilität
-    if (sf >= 1.5 && ['balanced', 'quality', 'speed'].includes(profile)) {
+    if (sf >= 1.5 && strengthAx !== 'strong') {
       applyRule('sparse_infill_density', '12%', `Auf ${pct} % vergrößert: Materialverbrauch wächst ~hoch drei – 12 % Infill genügt für Sicht-/Alltagsteile.`, 'max');
     } else if (sf <= 0.5) {
       applyRule('sparse_infill_density', '15%', `Auf ${pct} % verkleinert: kleine Teile haben wenig Volumen – 15 % Infill sichert Stabilität.`, 'min');
@@ -4612,7 +5205,7 @@ function runOptimization(dry) {
     const therm = MATERIAL_THERMAL[matChoice] || MATERIAL_THERMAL.pla;
     const dctx = {
       mat: matChoice, nozzle: activeNozzle, therm,
-      get: (key, fb) => toNum(plan[key] ? plan[key].scalar : getScalarOrig(key, fb), fb),
+      get: (key0, fb) => { const key = realKey(key0); return toNum(plan[key] ? plan[key].scalar : getScalarOrig(key, fb), fb); },
       temp: (delta) => {
         const cur = toNum(plan.nozzle_temperature ? plan.nozzle_temperature.scalar : getScalarOrig('nozzle_temperature', therm.nozzleInit), therm.nozzleInit);
         return Math.round(Math.max(therm.nozzle[0], Math.min(therm.nozzle[1] + 5, cur + delta)));
@@ -4659,8 +5252,18 @@ function runOptimization(dry) {
       const inp = flankInputs(cur);
       const risk = flankRisk(o, inp);
       if (!risk || !risk.risky) return;
-      const fix = planFlankFix(o, inp, { keepDensity: profile === 'speed' });
       const tag = `Flanken (${Math.round(risk.share * 100)} % der Oberfläche gerundet/geneigt)`;
+      if (lookAx === 'rough') {
+        // Rein optisch – bei Optik „egal“ nur hinweisen statt Waende/Schichten aufzustocken
+        if (!advisories.some(a => a.badge === 'Flanken')) advisories.push({
+          level: 'info', badge: 'Flanken',
+          title: `${goalName}: Infill kann an gerundeten Flanken durchscheinen`,
+          desc: `${tag}. Bei Optik „egal“ meist unwichtig. Für Sichtteile Optik „ordentlich“ oder „schön“ wählen – dann werden Wände und Deckschichten passend erhöht.`
+        });
+        return;
+      }
+      // Lightning stuetzt Flanken nicht flaechig – dort helfen nur Waende/Schichten, nicht mehr Dichte
+      const fix = planFlankFix(o, inp, { keepDensity: String(cur('sparse_infill_pattern', '')).toLowerCase() === 'lightning' });
       applyRule('wall_loops', String(fix.wall_loops), `${tag}: mehr Wände machen die Haut über dem Infill dicker – das Füllmuster scheint nicht mehr durch.`, 'min');
       applyRule('top_shell_layers', String(fix.top_shell_layers), `${tag}: mehr Deckschichten schließen geneigte Flächen nach oben.`, 'min');
       applyRule('bottom_shell_layers', String(fix.bottom_shell_layers), `${tag}: mehr Bodenschichten schließen geneigte Flächen nach unten (Unterseite der Rundungen).`, 'min');
@@ -4668,12 +5271,16 @@ function runOptimization(dry) {
     });
   }
 
-  // 6. Druckbetthaftung & Anti-Warping
+  // 6. Druckbetthaftung, Anti-Warping & Schlankheits-Kühlung
   const allOrigObjects = workPlates.flatMap(p => p.objects);
   const hasTallSlenderPart = allOrigObjects.some(o => {
     const minFoot = Math.min(o.footprint.x, o.footprint.y);
     return o.size.z > 25 && (o.size.z / minFoot) > 3.0;
   });
+
+  if (hasTallSlenderPart) {
+    applyRule('slow_down_layer_time', '8', 'Hohe/schlanke Geometrie: mindestens 8 s pro Schicht, damit schmale Querschnitte vor der nächsten Schicht auskühlen.', 'min');
+  }
 
   if (adhesionMode === 'none') {
     applyRule('brim_type', 'no_brim', 'Brim auf Benutzerwunsch deaktiviert.');
@@ -4693,7 +5300,7 @@ function runOptimization(dry) {
     }
   }
 
-  // 7. Druckplatten-Typ
+  // 7. Druckplatten-Typ & Stütz-Z-Abstand
   if (plateChoice !== 'auto') {
     applyRule('curr_bed_type', plateChoice, `Druckplatte auf "${plateChoice}" gesetzt.`);
     if (plateChoice === 'High Temp Plate' && ['petg', 'petg_cf', 'tpu'].includes(matChoice)) {
@@ -4707,7 +5314,52 @@ function runOptimization(dry) {
   }
 
   if (strategy === 'sequential') {
-    applyRule('print_sequence', 'by object', 'Sequenzieller Druck Objekt-für-Objekt (weniger Leerfahrten & Stringing).');
+    applyRule('print_sequence', 'by object', 'Sequenzieller Druck Objekt-für-Objekt (weniger Leerfahrten & Stringing; Teile nach Höhe sortiert).');
+  }
+
+  // 7b. Optik „egal“: zu langsam eingestellte Dateien auf P2S-Standardtempo anheben – nie über eine Obergrenze
+  //     (Material, Filigran-Schutz, Passung …); den Rest begrenzt danach der Volumenstrom-Deckel.
+  if (lookAx === 'rough') {
+    const P2S_STD = { outer_wall_speed: 200, inner_wall_speed: 300, sparse_infill_speed: 270, internal_solid_infill_speed: 250, top_surface_speed: 200 };
+    Object.entries(P2S_STD).forEach(([k, v]) => {
+      const tgt = Math.min(v, caps[k] === undefined ? Infinity : caps[k]);
+      const cur = toNum(plan[k] ? plan[k].scalar : getScalarOrig(k, v), v);
+      if (cur < tgt) applyRule(k, String(tgt), `${goalName}: Tempo von ${cur} auf ${tgt} mm/s (P2S-Standard) – die Datei war langsamer eingestellt.`, 'min');
+    });
+  }
+
+  // 8. Physikalische Kopplung: Stütz-Z-Abstand & Volumenstrom-Speed-Deckel
+  {
+    const effLh = toNum(plan.layer_height ? plan.layer_height.scalar : getScalarOrig('layer_height', 0.2), 0.2);
+    const effLw = toNum(plan.line_width ? plan.line_width.scalar : getScalarOrig('line_width', +(activeNozzle * 1.05).toFixed(2)), +(activeNozzle * 1.05).toFixed(2));
+    const supportActive = String(plan.enable_support ? plan.enable_support.scalar : getScalarOrig('enable_support', '0')) === '1';
+
+    if (supportActive) {
+      const baseZ = ['petg', 'petg_cf', 'tpu', 'pa_cf'].includes(matChoice) ? 0.24 : 0.20;
+      const zDist = Math.max(effLh, baseZ).toFixed(2);
+      applyRule('support_top_z_distance', zDist, `Stütz-Z-Abstand (${zDist} mm, abgestimmt auf Schichthöhe & ${matChoice.toUpperCase().replace('_', '-')}): verhindert Verschweißen der Stützen.`, 'min');
+    }
+
+    const activeMvs = toNum(
+      plan.filament_max_volumetric_speed
+        ? plan.filament_max_volumetric_speed.scalar
+        : getScalarOrig('filament_max_volumetric_speed', (MATERIAL_THERMAL[matChoice] || MATERIAL_THERMAL.pla).mvs),
+      (MATERIAL_THERMAL[matChoice] || MATERIAL_THERMAL.pla).mvs
+    );
+    if (activeMvs > 0 && effLh > 0 && effLw > 0) {
+      // Jede Linienart mit ihrer eigenen Breite (Infill/Innenwand sind meist breiter als die Außenwand)
+      const lwOf = (k) => {
+        const raw = plan[k] ? plan[k].scalar : getScalarOrig(k, 0);
+        const v = String(raw).endsWith('%') ? activeNozzle * toNum(raw, 0) / 100 : toNum(raw, 0);
+        return v > 0 ? v : effLw;
+      };
+      [['sparse_infill_speed', 'sparse_infill_line_width', 'Infill'], ['inner_wall_speed', 'inner_wall_line_width', 'Innenwand'],
+       ['outer_wall_speed', 'outer_wall_line_width', 'Außenwand']].forEach(([k, lk, name]) => {
+        const w = lwOf(lk);
+        const vCap = Math.max(25, Math.floor(activeMvs / (effLh * w)));
+        applyRule(k, String(vCap), `Volumenstrom-Deckel (${activeMvs} mm³/s bei ${effLh}×${w} mm): begrenzt ${name}-Tempo auf ${vCap} mm/s – schneller kann die Düse nicht schmelzen.`, 'max');
+      });
+    }
   }
 
   const proposals = [];
@@ -4735,7 +5387,7 @@ function runOptimization(dry) {
 
   const effCfg = buildEffectiveSettings();
   const effectiveAvoidAux = avoidAux || forceAuxFanProtection;
-  appState.optimizedPlates = optimizePlatesLayout(
+  appState.optimizedPlates = (opts && opts.skipLayout) ? workPlates : optimizePlatesLayout(
     workPlates,
     effCfg,
     { strategy, gap, allowRot, avoidAux: effectiveAvoidAux }
@@ -4776,7 +5428,7 @@ function buildEffectiveSettings() {
   return merged;
 }
 
-// --- 2D PLATE PACKER ---
+// --- 2D PLATE PACKER (Multi-Start Convex-Hull Nesting + Brim/Seq-aware Gap) ---
 function cloneObjectForPacking(obj) {
   return {
     objectId: obj.objectId,
@@ -4895,9 +5547,24 @@ function optimizePlatesLayout(originalPlates, effCfg, opts) {
   const primeEnabled = String(getVal(effCfg, 'prime_tower_enable', '0')) === '1' && filaments.length > 1;
   const primeW = toNum(getVal(effCfg, 'prime_tower_width'), 35);
 
+  // Effektiver Sicherheitsabstand: berücksichtigt Brim-Breite (2× Brim + 1.5 mm) und sequenziellen Druckkopf-Abstand
+  const brimType = String(getVal(effCfg, 'brim_type', 'auto_brim'));
+  const brimWidth = toNum(getVal(effCfg, 'brim_width'), 5);
+  const hasExplicitBrim = brimType !== 'no_brim' && brimType !== 'auto_brim';
+  const isSequential = opts.strategy === 'sequential' || String(getVal(effCfg, 'print_sequence', 'by layer')) === 'by object';
+  const effectiveGap = Math.max(
+    opts.gap,
+    hasExplicitBrim ? (brimWidth * 2 + 1.5) : 2.5,
+    isSequential ? 48 : 0
+  );
+
   const safeMinY = PURGE_ZONE_Y + 2;
   const safeMaxY = P2S_BED_Y - 4;
   const safeMaxX = P2S_BED_X - 4;
+
+  const primeBox = primeEnabled
+    ? { x0: P2S_BED_X - primeW - 14, y0: P2S_BED_Y - primeW - 14, x1: P2S_BED_X, y1: P2S_BED_Y }
+    : null;
 
   const hullAtCandidate = (item, x, y, rot) => {
     if (!rot) {
@@ -4910,31 +5577,21 @@ function optimizePlatesLayout(originalPlates, effCfg, opts) {
     return item.hull.map(p => [-p[1] + hdx, p[0] + hdy]);
   };
 
-  const packItemsOntoPlates = (items, startPlateId = 1, centerBias = false) => {
-    const sorted = [...items].sort((a, b) => {
-      const maxA = Math.max(a.size.x, a.size.y);
-      const maxB = Math.max(b.size.x, b.size.y);
-      if (Math.abs(maxB - maxA) > 5) return maxB - maxA;
-      return (b.size.x * b.size.y) - (a.size.x * a.size.y);
-    });
+  const overlapsPrimeBox = (x, y, w, d, margin) => {
+    if (!primeBox) return false;
+    return (x - margin < primeBox.x1 && x + w + margin > primeBox.x0 &&
+            y - margin < primeBox.y1 && y + d + margin > primeBox.y0);
+  };
 
+  // Packt eine sortierte Liste auf eine oder mehrere Platten mit echtem Convex-Hull-Nesting
+  const packOrderedItems = (sortedItems, startPlateId, centerBias) => {
     const platesOut = [];
-    let remaining = sorted;
+    let remaining = sortedItems;
     let plateNum = startPlateId;
 
     while (remaining.length > 0) {
       const notPlaced = [];
       const placedOnThisPlate = [];
-      const occupiedRects = [];
-
-      if (primeEnabled) {
-        occupiedRects.push({
-          x0: P2S_BED_X - primeW - 14,
-          y0: P2S_BED_Y - primeW - 14,
-          x1: P2S_BED_X,
-          y1: P2S_BED_Y
-        });
-      }
 
       for (const item of remaining) {
         const w0 = item.origWorldBounds.maxX - item.origWorldBounds.minX;
@@ -4948,51 +5605,54 @@ function optimizePlatesLayout(originalPlates, effCfg, opts) {
           orientations.push({ rot: true, w: d0, d: w0 });
         }
 
-        const candX = new Set([itemMinX, Math.max(itemMinX, (P2S_BED_X - w0) / 2)]);
-        const candY = new Set([safeMinY, Math.max(safeMinY, (P2S_BED_Y - d0) / 2)]);
-        occupiedRects.forEach(r => {
-          if (r.x1 + opts.gap >= itemMinX) candX.add(r.x1 + opts.gap);
-          if (r.y1 + opts.gap >= safeMinY) candY.add(r.y1 + opts.gap);
-        });
-        for (let gx = itemMinX; gx <= safeMaxX - Math.min(w0, d0); gx += 3) candX.add(gx);
-        for (let gy = safeMinY; gy <= safeMaxY - Math.min(w0, d0); gy += 3) candY.add(gy);
-
-        const xs = Array.from(candX).sort((a, b) => a - b);
-        const ys = Array.from(candY).sort((a, b) => a - b);
-
         const candidates = [];
+        const scanStep = Math.max(2, Math.min(4, Math.floor(effectiveGap / 2)));
 
         for (const ori of orientations) {
           if (itemMinX + ori.w > safeMaxX || safeMinY + ori.d > safeMaxY) continue;
 
+          // Exakte Tangenten-Koordinaten platzierter Bauteile + Ankerpunkte + feines Nesting-Raster
+          const candX = new Set([
+            itemMinX,
+            Math.max(itemMinX, Math.min(safeMaxX - ori.w, (P2S_BED_X - ori.w) / 2)),
+            safeMaxX - ori.w
+          ]);
+          const candY = new Set([
+            safeMinY,
+            Math.max(safeMinY, Math.min(safeMaxY - ori.d, (P2S_BED_Y - ori.d) / 2)),
+            safeMaxY - ori.d
+          ]);
+
+          placedOnThisPlate.forEach(p => {
+            if (p.bounds.maxX + effectiveGap <= safeMaxX - ori.w) candX.add(p.bounds.maxX + effectiveGap);
+            if (p.bounds.minX - ori.w - effectiveGap >= itemMinX) candX.add(p.bounds.minX - ori.w - effectiveGap);
+            if (p.bounds.maxY + effectiveGap <= safeMaxY - ori.d) candY.add(p.bounds.maxY + effectiveGap);
+            if (p.bounds.minY - ori.d - effectiveGap >= safeMinY) candY.add(p.bounds.minY - ori.d - effectiveGap);
+          });
+
+          for (let gx = itemMinX; gx <= safeMaxX - ori.w; gx += scanStep) candX.add(gx);
+          for (let gy = safeMinY; gy <= safeMaxY - ori.d; gy += scanStep) candY.add(gy);
+
+          const xs = Array.from(candX).sort((a, b) => a - b);
+          const ys = Array.from(candY).sort((a, b) => a - b);
+
           for (const y of ys) {
-            if (y + ori.d > safeMaxY) continue;
+            if (y < safeMinY || y + ori.d > safeMaxY) continue;
             for (const x of xs) {
               if (x < itemMinX || x + ori.w > safeMaxX) continue;
-              if (x < CUTTER_ZONE.x1 && y < CUTTER_ZONE.y1) continue; // Filament-Cutter-Sperrzone vorne links
-
-              const halfGap = opts.gap / 2;
-              const rx0 = x - halfGap, ry0 = y - halfGap;
-              const rx1 = x + ori.w + halfGap, ry1 = y + ori.d + halfGap;
-
-              let collides = false;
-              for (const occ of occupiedRects) {
-                if (rx0 < occ.x1 && rx1 > occ.x0 && ry0 < occ.y1 && ry1 > occ.y0) {
-                  collides = true;
-                  break;
-                }
-              }
-              if (collides) continue;
+              if (x < CUTTER_ZONE.x1 && y < CUTTER_ZONE.y1) continue;
+              if (overlapsPrimeBox(x, y, ori.w, ori.d, effectiveGap / 2)) continue;
 
               const cx = x + ori.w / 2;
               const cy = y + ori.d / 2;
               let score;
               if (centerBias) {
                 score = Math.hypot(cx - 145, cy - 136);
-              } else if (opts.strategy === 'sequential') {
+              } else if (isSequential) {
                 score = y * 10 + x;
               } else {
-                score = y * 2.2 + x;
+                // Kompakt nach vorne-links packen (anschließende Gruppen-Zentrierung rückt das Paket in die Bettmitte)
+                score = y * 1.8 + x;
               }
 
               candidates.push({ x, y, rot: ori.rot, w: ori.w, d: ori.d, score });
@@ -5000,60 +5660,92 @@ function optimizePlatesLayout(originalPlates, effCfg, opts) {
           }
         }
 
+        // Nach Score sortieren -> der erste kollisionsfreie Treffer ist global optimal
         candidates.sort((a, b) => a.score - b.score);
+
         let bestFit = null;
         for (const cand of candidates) {
-          const testHull = hullAtCandidate(item, cand.x, cand.y, cand.rot);
           let hullOk = true;
+          let testHull = null;
+
           for (const placed of placedOnThisPlate) {
-            if (hullDistance(testHull, placed.hull) < opts.gap) { hullOk = false; break; }
+            // Schnelles Bounding-Box-Pruning: bei AABB-Abstand >= effectiveGap ist keine Hull-Prüfung nötig
+            const dx = Math.max(0, cand.x - placed.bounds.maxX, placed.bounds.minX - (cand.x + cand.w));
+            const dy = Math.max(0, cand.y - placed.bounds.maxY, placed.bounds.minY - (cand.y + cand.d));
+            if (Math.hypot(dx, dy) >= effectiveGap) continue;
+
+            // Exakte Convex-Hull-Distanz erlaubt echtes Verschachteln diagonaler/L-förmiger Bauteile
+            if (!testHull) testHull = hullAtCandidate(item, cand.x, cand.y, cand.rot);
+            if (hullDistance(testHull, placed.hull) < effectiveGap) {
+              hullOk = false;
+              break;
+            }
           }
-          if (hullOk) { bestFit = cand; break; }
+
+          if (hullOk) {
+            bestFit = cand;
+            break;
+          }
         }
-        if (!bestFit && candidates.length > 0) bestFit = candidates[0];
 
         if (bestFit) {
           const clone = cloneObjectForPacking(item);
           placeCloneAt(clone, bestFit.x, bestFit.y, bestFit.rot, plateNum);
           placedOnThisPlate.push(clone);
-          occupiedRects.push({
-            x0: bestFit.x - opts.gap / 2,
-            y0: bestFit.y - opts.gap / 2,
-            x1: bestFit.x + bestFit.w + opts.gap / 2,
-            y1: bestFit.y + bestFit.d + opts.gap / 2
-          });
+        } else if (placedOnThisPlate.length === 0) {
+          // Einzelbauteil größer als sicherer Innenbereich -> mittig platzieren (wird durch evaluatePlateLayout markiert)
+          const clone = cloneObjectForPacking(item);
+          const fallbackX = Math.max(CUTTER_ZONE.x1 + 1, (P2S_BED_X - w0) / 2);
+          const fallbackY = Math.max(safeMinY, (P2S_BED_Y - d0) / 2);
+          placeCloneAt(clone, fallbackX, fallbackY, false, plateNum);
+          placedOnThisPlate.push(clone);
         } else {
-          if (placedOnThisPlate.length === 0 && notPlaced.length === 0) {
-            const clone = cloneObjectForPacking(item);
-            placeCloneAt(clone, Math.max(4, (P2S_BED_X - w0) / 2), Math.max(18, (P2S_BED_Y - d0) / 2), false, plateNum);
-            placedOnThisPlate.push(clone);
-          } else {
-            notPlaced.push(item);
-          }
+          // Passt nicht kollisionsfrei auf diese Platte -> sauber auf nächste Platte verschieben
+          notPlaced.push(item);
         }
       }
 
-      // Einzelnes Bauteil gehört in die Mitte (gleichmäßige Wärme, Abstand zu Cutter/Zusatzlüfter)
-      if ((centerBias || placedOnThisPlate.length === 1) && placedOnThisPlate.length > 0) {
+      // Gesamte Bauteilgruppe auf der Platte richtung Bett-Mitte zentrieren (unter Wahrung aller Sperrzonen)
+      if (placedOnThisPlate.length > 0 && !isSequential) {
         const grpMinX = arrMin(placedOnThisPlate, o => o.bounds.minX);
         const grpMaxX = arrMax(placedOnThisPlate, o => o.bounds.maxX);
         const grpMinY = arrMin(placedOnThisPlate, o => o.bounds.minY);
         const grpMaxY = arrMax(placedOnThisPlate, o => o.bounds.maxY);
-        const targetCenterX = 144;
+
+        const targetCenterX = opts.avoidAux ? 144 : 128;
         const targetCenterY = 136;
         let shiftX = targetCenterX - (grpMinX + grpMaxX) / 2;
         let shiftY = targetCenterY - (grpMinY + grpMaxY) / 2;
 
-        const minAllowedX = opts.avoidAux ? 40 : 12;
-        if (grpMinX + shiftX < minAllowedX) shiftX = minAllowedX - grpMinX;
-        if (grpMaxX + shiftX > safeMaxX) shiftX = safeMaxX - grpMaxX;
-        if (grpMinY + shiftY < safeMinY) shiftY = safeMinY - grpMinY;
-        if (grpMaxY + shiftY > safeMaxY) shiftY = safeMaxY - grpMaxY;
+        // Alle individuellen Schutzabstände jedes Bauteils einhalten
+        let minAllowedShiftX = -Infinity;
+        let maxAllowedShiftX = safeMaxX - grpMaxX;
+        let minAllowedShiftY = safeMinY - grpMinY;
+        let maxAllowedShiftY = safeMaxY - grpMaxY;
+
+        placedOnThisPlate.forEach(o => {
+          const partMinX = (opts.avoidAux && (hasWarpProne || Math.max(o.size.x, o.size.y) > 75))
+            ? (AUX_FAN_ZONE_X + 2)
+            : 10;
+          minAllowedShiftX = Math.max(minAllowedShiftX, partMinX - o.bounds.minX);
+        });
+
+        shiftX = Math.max(minAllowedShiftX, Math.min(maxAllowedShiftX, shiftX));
+        shiftY = Math.max(minAllowedShiftY, Math.min(maxAllowedShiftY, shiftY));
 
         if (Math.abs(shiftX) > 0.5 || Math.abs(shiftY) > 0.5) {
-          placedOnThisPlate.forEach(o => {
-            placeCloneAt(o, o.bounds.minX + shiftX, o.bounds.minY + shiftY, o.rotated90, plateNum);
+          const validShift = placedOnThisPlate.every(o => {
+            const nx0 = o.bounds.minX + shiftX;
+            const ny0 = o.bounds.minY + shiftY;
+            if (nx0 < CUTTER_ZONE.x1 && ny0 < CUTTER_ZONE.y1) return false;
+            if (overlapsPrimeBox(nx0, ny0, o.size.x, o.size.y, effectiveGap / 2)) return false;
+            return true;
           });
+          if (validShift) {
+            placedOnThisPlate.forEach(o => {
+              placeCloneAt(o, o.bounds.minX + shiftX, o.bounds.minY + shiftY, o.rotated90, plateNum);
+            });
+          }
         }
       }
 
@@ -5071,6 +5763,61 @@ function optimizePlatesLayout(originalPlates, effCfg, opts) {
     }
 
     return platesOut;
+  };
+
+  // Multi-Start Best-of-3 Bin-Packing: vergleicht verschiedene Sortier-Heuristiken und wählt das beste Layout
+  const packItemsOntoPlates = (items, startPlateId = 1, centerBias = false) => {
+    if (items.length <= 1) {
+      return packOrderedItems([...items], startPlateId, centerBias);
+    }
+
+    if (isSequential) {
+      // Sequenzieller Druck („Nach Objekt“): zwingend nach aufsteigender Höhe Z sortieren (verhindert X-Achsen-Kollision)
+      const seqSorted = [...items].sort((a, b) => {
+        if (Math.abs(a.size.z - b.size.z) > 1) return a.size.z - b.size.z;
+        return (b.size.x * b.size.y) - (a.size.x * a.size.y);
+      });
+      return packOrderedItems(seqSorted, startPlateId, false);
+    }
+
+    const sorters = [
+      // 1. Längste Kante absteigend (Longest Edge First)
+      (a, b) => {
+        const diff = Math.max(b.size.x, b.size.y) - Math.max(a.size.x, a.size.y);
+        return Math.abs(diff) > 3 ? diff : (b.size.x * b.size.y) - (a.size.x * a.size.y);
+      },
+      // 2. Standfläche absteigend (Largest Area First)
+      (a, b) => (b.size.x * b.size.y) - (a.size.x * a.size.y),
+      // 3. Umfang absteigend (Perimeter First)
+      (a, b) => (b.size.x + b.size.y) - (a.size.x + a.size.y)
+    ];
+
+    const scoreSolution = (plates) => {
+      let issuesCount = 0;
+      let spread = 0;
+      plates.forEach(pl => {
+        if (!pl.objects.length) return;
+        pl.objects.forEach(o => { issuesCount += o.issues.length; });
+        const spanX = arrMax(pl.objects, o => o.bounds.maxX) - arrMin(pl.objects, o => o.bounds.minX);
+        const spanY = arrMax(pl.objects, o => o.bounds.maxY) - arrMin(pl.objects, o => o.bounds.minY);
+        spread += spanX + spanY;
+      });
+      return plates.length * 10000 + issuesCount * 500 + spread;
+    };
+
+    let bestPlates = null;
+    let bestCost = Infinity;
+
+    for (const cmp of sorters) {
+      const candidatePlates = packOrderedItems([...items].sort(cmp), startPlateId, centerBias);
+      const cost = scoreSolution(candidatePlates);
+      if (cost < bestCost) {
+        bestCost = cost;
+        bestPlates = candidatePlates;
+      }
+    }
+
+    return bestPlates;
   };
 
   if (opts.strategy === 'fix_in_place') {
@@ -5597,7 +6344,8 @@ function buildSlicerChecks(cfg) {
   const th = MATERIAL_THERMAL[det.code];
   if (th) {
     const nt = toNum(asArray(getVal(cfg, 'nozzle_temperature'))[0], 0);
-    const bt = toNum(asArray(getVal(cfg, 'bed_temperature'))[0], 0);
+    const btKey = bedTempKey(cfg, null, false);
+    const bt = toNum(asArray(getVal(cfg, btKey))[0], 0);
     const matLabel = det.code.toUpperCase().replace('_', '-');
     if (nt > 0 && (nt < th.nozzle[0] || nt > th.nozzle[1])) {
       slicerChecks.push({
@@ -5616,7 +6364,7 @@ function buildSlicerChecks(cfg) {
         kbKey: 'bed_temperature',
         title: `Betttemperatur ${bt} °C außerhalb des ${matLabel}-Fensters (${th.bed[0]}–${th.bed[1]} °C)`,
         desc: 'Zu kalt: schlechte Haftung, Warping. Zu heiß: Elefantenfuß, Ablöseprobleme.',
-        meta: `bed_temperature = ${bt}, Material erkannt: ${det.label}`
+        meta: `${btKey} = ${bt}, Material erkannt: ${det.label}`
       });
     }
     if (th.enclosure) {
@@ -5730,6 +6478,29 @@ function applyPurposeSuggestion() {
   const sug = suggestPurpose(appState.fileName, names, detectMaterialCategory(appState.settings).code);
   appState.purposeSuggestion = sug;
   appState.selectedProfile = sug.profile;
+  appState.precise = !!sug.precise;
+}
+
+// Geschaetzte Druckzeit je Ziel-Feld (ohne Platten-Packen – das aendert die Zeit nicht)
+function goalCellEstimates() {
+  const mat = currentMaterialCode(appState.settings);
+  const snap = { profile: appState.selectedProfile, diffs: appState.paramDiffs, adv: appState.materialAdvisories,
+    opt: appState.optimizedPlates, work: appState.workPlates, si: appState.scaleInfo };
+  const out = {};
+  try {
+    const cal = slicerCalibration(estimateState(appState.settings, appState.originalPlates, 'balanced', mat));
+    for (const id of Object.keys(PURPOSES)) {
+      appState.selectedProfile = id;
+      runOptimization(true, { skipLayout: true });
+      const est = estimateState(buildEffectiveSettings(), appState.optimizedPlates, id, mat);
+      if (!est.any) return null;
+      out[id] = { seconds: est.total.seconds * cal.t, grams: est.total.grams * cal.g };
+    }
+  } finally {
+    appState.selectedProfile = snap.profile; appState.paramDiffs = snap.diffs; appState.materialAdvisories = snap.adv;
+    appState.optimizedPlates = snap.opt; appState.workPlates = snap.work; appState.scaleInfo = snap.si;
+  }
+  return out;
 }
 
 // --- Rendering ---
@@ -5812,18 +6583,43 @@ function renderVerdict(annotated, sBefore, sAfter) {
 
 function renderPurposeAndChoices() {
   const sug = appState.purposeSuggestion;
+  const selAx = goalAxes(appState.selectedProfile);
+  profileCards.querySelectorAll('.gm-col').forEach(h => h.classList.toggle('active', h.dataset.look === selAx.look));
+  profileCards.querySelectorAll('.gm-row').forEach(h => h.classList.toggle('active', h.dataset.strength === selAx.strength));
+  const preciseEl = document.getElementById('preciseToggle');
+  if (preciseEl) preciseEl.checked = !!appState.precise;
+  let cells = null;
+  try { cells = appState.fileName ? goalCellEstimates() : null; } catch (_) { cells = null; }
+  const times = cells ? Object.values(cells).map(c => c.seconds) : [];
+  const tMin = times.length ? Math.min(...times) : 0, tMax = times.length ? Math.max(...times) : 0;
   profileCards.querySelectorAll('.purpose-card').forEach(card => {
     const prof = card.dataset.profile;
-    card.classList.toggle('selected', prof === appState.selectedProfile);
+    card.classList.toggle('selected', prof === normalizeProfile(appState.selectedProfile).profile);
+    const tEl = card.querySelector('.cell-time');
+    if (tEl) {
+      const c = cells && cells[prof];
+      tEl.textContent = c ? `≈ ${formatDuration(c.seconds)}` : '';
+      // 0 = schnellstes, 1 = langsamstes Feld (Farbverlauf)
+      const rel = c && tMax > tMin ? (c.seconds - tMin) / (tMax - tMin) : 0;
+      tEl.style.setProperty('--t', rel.toFixed(2));
+      tEl.title = c ? `Geschätzte Druckzeit mit diesem Ziel, ca. ${Math.round(c.grams)} g Filament` : '';
+    }
     const old = card.querySelector('.tag');
     if (old) old.remove();
     if (sug && sug.reason && sug.profile === prof) {
       card.insertAdjacentHTML('afterbegin', '<span class="tag">Vorschlag</span>');
     }
   });
-  purposeHint.innerHTML = sug && sug.reason
-    ? `<strong>Vorschlag:</strong> ${esc(PURPOSES[sug.profile].label)} – ${esc(sug.reason)}. Du kannst jederzeit ein anderes Ziel wählen.`
+  let hint = sug && sug.reason
+    ? `<strong>Vorschlag:</strong> ${esc(PURPOSES[sug.profile].label)}${sug.precise ? ' + Passgenau' : ''} – ${esc(sug.reason)}. Du kannst jederzeit ein anderes Feld wählen.`
     : '';
+  // Volumenstrom-Engpass: dickere Schichten sparen kaum Zeit, wenn das Filament-Profil den Durchfluss begrenzt
+  if (cells && cells.quick && cells.saver && cells.saver.seconds > 0 && (cells.saver.seconds - cells.quick.seconds) / cells.saver.seconds < 0.08) {
+    const mvs = toNum(asArray(getVal(appState.settings, 'filament_max_volumetric_speed'))[0], 0);
+    const prof = String(asArray(getVal(appState.settings, 'filament_settings_id'))[0] || '');
+    hint += `${hint ? '<br>' : ''}<strong>Warum „egal“ hier kaum schneller ist:</strong> dein Filament-Profil${prof ? ` (${esc(prof)})` : ''} begrenzt den Durchfluss auf ${mvs ? String(mvs).replace('.', ',') + ' mm³/s' : 'einen niedrigen Wert'} – die Düse schmilzt nicht schneller, egal wie dick die Schicht ist. Mit einem schnelleren Profil (z. B. Bambu PLA Basic, ca. 21 mm³/s) bringen dicke Schichten deutlich mehr.`;
+  }
+  purposeHint.innerHTML = hint;
 
   materialPills.querySelectorAll('.chip').forEach(c => c.classList.toggle('selected', c.dataset.mat === appState.selectedMaterial));
   optMaterialExpert.value = appState.selectedMaterial;
@@ -5863,7 +6659,24 @@ function renderGoalGauges() {
     </div>`;
   }).join('');
 
+  // Muster: Infill, Deckflaeche, Unterseite – mit Bild, vorher → nachher
+  const patRows = [['sparse_infill_pattern', 'Infill-Muster', 'Füllung innen: bestimmt Festigkeit, Zeit und Material'],
+    ['top_surface_pattern', 'Deckfläche', 'Muster der obersten Schicht: bestimmt Glanz und Struktur'],
+    ['bottom_surface_pattern', 'Unterseite', 'Muster der ersten Schicht (auf glatter Platte sichtbar)']]
+    .filter(([k]) => getVal(a, k) !== null || getVal(b, k) !== null)
+    .map(([k, label, hint]) => {
+      const o = asArray(getVal(a, k))[0], n = asArray(getVal(b, k))[0], changed = String(o) !== String(n);
+      return `<div class="gauge-row pat-row" title="${esc(hint)}"><span>${esc(label)}</span>
+        <div class="pat-pair">${changed ? `<span class="pat-old">${patternIcon(o)}</span><span class="pat-arrow">→</span>` : ''}<span class="pat-new">${patternIcon(n)}</span></div>
+        <span class="gauge-val">${changed ? `${esc(patternLabel(o))} → <b>${esc(patternLabel(n))}</b>` : `<b>${esc(patternLabel(n))}</b> (gleich)`}</span></div>`;
+    }).join('');
   let eff = '';
+  const ra = ratingsOf(a), rb = ratingsOf(b);
+  const rChip = (label, x, y, hint) => {
+    const d = y - x, cls = Math.abs(d) < 0.15 ? '' : (d > 0 ? 'good' : 'bad');
+    return `<span class="metric-chip ${cls}" title="${esc(hint)}">${label}: ${ratingDots(y)} <strong>${x.toFixed(1).replace('.', ',')} → ${y.toFixed(1).replace('.', ',')}</strong></span>`;
+  };
+  const ratingsHtml = `<div class="gauge-eff">${rChip('Oberfläche', ra.surface, rb.surface, 'Aus Schichthöhe, Außenwand-Tempo und -Beschleunigung, Bügeln und Naht (1–5)')}${rChip('Festigkeit', ra.strength, rb.strength, 'Aus Wandstärke, Infill und Deck-/Bodenschichten (1–5)')}</div>`;
   try {
     const mat = currentMaterialCode(a);
     const eo = estimateState(a, appState.originalPlates, 'balanced', mat);
@@ -5878,7 +6691,7 @@ function renderGoalGauges() {
     }
   } catch (_) { /* Schaetzung optional */ }
 
-  box.innerHTML = `<h3><span>So verändert dein Ziel die Einstellungen</span><span>○ Original &nbsp;● Vorschlag</span></h3>${rows}${eff}`;
+  box.innerHTML = `<h3><span>So verändert dein Ziel die Einstellungen</span><span>○ Original &nbsp;● Vorschlag</span></h3>${rows}${patRows}${ratingsHtml}${eff}`;
 }
 
 function findingHtml(f) {
@@ -6091,6 +6904,50 @@ function currentMaterialCode(cfgOriginal) {
   return appState.selectedMaterial === 'auto' ? detectMaterialCategory(cfgOriginal).code : appState.selectedMaterial;
 }
 
+// Kleine Musterbilder (24×24) fuer Infill- und Deckflaechen-Muster
+function patternIcon(key) {
+  const k = String(key || '').toLowerCase();
+  const L = (d) => `<path d="${d}" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/>`;
+  let body;
+  if (k === 'grid' || k === 'cubic' || k === 'triangles' || k === 'stars') body = L('M2 8H22M2 16H22M8 2V22M16 2V22');
+  else if (k === 'crosshatch' || k === 'crosszag') body = L('M2 6L6 2M2 12L12 2M2 18L18 2M6 22L22 6M12 22L22 12') + L('M2 2L22 22');
+  else if (k === 'gyroid' || k === 'tpms-d') body = L('M2 6C6 2 8 10 12 6S18 2 22 6M2 12C6 8 8 16 12 12S18 8 22 12M2 18C6 14 8 22 12 18S18 14 22 18');
+  else if (k === 'lightning') body = L('M12 22V13M12 13L6 7M12 13L18 6M6 7L4 2M6 7L9 3M18 6L16 2M18 6L22 4');
+  else if (k === 'honeycomb' || k === '3dhoneycomb' || k === 'tri-hexagon') body = L('M7 3L12 3L14.5 7.5L12 12L7 12L4.5 7.5ZM12 12L14.5 16.5L12 21L7 21L4.5 16.5L7 12M14.5 7.5L19.5 7.5L22 12L19.5 16.5L14.5 16.5');
+  else if (k === 'adaptivecubic') body = L('M2 12H22M12 2V22M2 6H12M6 2V12M12 17H22M17 12V22');
+  else if (k === 'concentric') body = L('M3 3H21V21H3ZM7 7H17V17H7ZM11 11H13V13H11Z');
+  else if (k === 'archimedeanchords') body = L('M12 12m-1 0a1 1 0 1 1 2 0a3 3 0 1 1 -6 0a5 5 0 1 1 10 0a7 7 0 1 1 -14 0a9 9 0 1 1 18 0');
+  else if (k === 'octagramspiral') body = L('M12 2L14 9L21 7L16 12L21 17L14 15L12 22L10 15L3 17L8 12L3 7L10 9Z');
+  else if (k === 'hilbertcurve') body = L('M3 21V15H9V21M15 21V15H21V21M3 3V9H9V3M15 3V9H21V3M9 15H15M9 9H15');
+  else if (k === 'monotonic' || k === 'monotonicline') body = L('M2 5H22M2 10H22M2 15H22M2 20H22') + L('M19 2L22 5L19 8');
+  else body = L('M2 4L22 4M2 9L22 9M2 14L22 14M2 19L22 19');
+  return `<svg class="pat-ico" viewBox="0 0 24 24" width="22" height="22" aria-hidden="true">${body}</svg>`;
+}
+
+// Oberflaeche/Festigkeit (1–5) aus den effektiven Parametern – macht den Tausch Qualitaet ↔ Zeit sichtbar
+function ratingsOf(cfg) {
+  const first = (k, fb) => toNum(asArray(getVal(cfg, k))[0], fb);
+  const nozzle = first('nozzle_diameter', 0.4);
+  const lw = (k) => { const v = first(k, 0); return v > 0 ? v : first('line_width', nozzle * 1.05); };
+  const lh = first('layer_height', 0.2);
+  const loops = toNum(getVal(cfg, 'wall_loops'), 2);
+  return goalRatings({
+    layerHeight: lh, nozzle,
+    outerSpeed: first('outer_wall_speed', 200), outerAccel: first('outer_wall_acceleration', 0),
+    ironing: String(asArray(getVal(cfg, 'ironing_type'))[0] || 'no ironing') !== 'no ironing',
+    scarf: !['', 'none'].includes(String(asArray(getVal(cfg, 'seam_slope_type'))[0] || 'none')),
+    wallMm: lw('outer_wall_line_width') + Math.max(0, loops - 1) * lw('inner_wall_line_width'),
+    topMm: Math.max(toNum(getVal(cfg, 'top_shell_layers'), 5) * lh, first('top_shell_thickness', 0)),
+    bottomMm: Math.max(toNum(getVal(cfg, 'bottom_shell_layers'), 3) * lh, first('bottom_shell_thickness', 0)),
+    infill: toNum(getVal(cfg, 'sparse_infill_density'), 15),
+    pattern: asArray(getVal(cfg, 'sparse_infill_pattern'))[0]
+  });
+}
+function ratingDots(v) {
+  const full = Math.round(v);
+  return `<span class="rating-dots" aria-label="${v.toFixed(1).replace('.', ',')} von 5">${'●'.repeat(full)}${'○'.repeat(5 - full)}</span>`;
+}
+
 // Verbrauch/Zeit fuer einen Plattensatz aus Mesh-Volumen und Slicer-Parametern
 function estimateState(cfg, plates, profile, matCode) {
   const nozzle = toNum(asArray(getVal(cfg, 'nozzle_diameter'))[0], 0.4);
@@ -6100,19 +6957,43 @@ function estimateState(cfg, plates, profile, matCode) {
   const bot = toNum(getVal(cfg, 'bottom_shell_layers'), 4);
   const lh = toNum(asArray(getVal(cfg, 'layer_height'))[0], 0.2);
   const dens = toNum(getVal(cfg, 'sparse_infill_density'), 15) / 100;
-  const speedFactor = { quality: 0.75, speed: 1.35, strength: 0.9, stiffness: 0.9, balanced: 1 }[profile] || 1;
+  // Zeit aus den echten Parametern (Tempo je Linienart, Volumenstrom, Beschleunigung, Bügeln, Mindest-Schichtzeit) –
+  // kein pauschaler Ziel-Faktor mehr: Schnell/Optik zeigen genau das, was ihre Einstellungen bewirken.
+  const first = (k, fb) => toNum(asArray(getVal(cfg, k))[0], fb);
+  const lwOf = (k) => {
+    const raw = asArray(getVal(cfg, k))[0];
+    const v = String(raw).endsWith('%') ? nozzle * toNum(raw, 0) / 100 : toNum(raw, 0);
+    return v > 0 ? v : lw;
+  };
+  const ironing = String(asArray(getVal(cfg, 'ironing_type'))[0] || 'no ironing') !== 'no ironing';
+  const common = {
+    wallLoops, lineWidth: lw, topLayers: top, bottomLayers: bot, layerHeight: lh, infillDensity: dens, materialCode: matCode,
+    pattern: asArray(getVal(cfg, 'sparse_infill_pattern'))[0],
+    speeds: { outer: first('outer_wall_speed', 200), inner: first('inner_wall_speed', 300), infill: first('sparse_infill_speed', 270),
+      top: first('top_surface_speed', 200), solid: first('internal_solid_infill_speed', 250) },
+    lineWidths: { outer: lwOf('outer_wall_line_width'), inner: lwOf('inner_wall_line_width'), infill: lwOf('sparse_infill_line_width'),
+      top: lwOf('top_surface_line_width'), solid: lwOf('internal_solid_infill_line_width') },
+    mvs: first('filament_max_volumetric_speed', 0),
+    accel: { def: first('default_acceleration', 10000), outer: first('outer_wall_acceleration', 0), top: first('top_surface_acceleration', 0),
+      infill: (() => { const raw = asArray(getVal(cfg, 'sparse_infill_acceleration'))[0]; const d = first('default_acceleration', 10000);
+        return String(raw).endsWith('%') ? d * toNum(raw, 100) / 100 : (toNum(raw, 0) > 0 ? toNum(raw, 0) : d); })() },
+    topThickness: first('top_shell_thickness', 0), bottomThickness: first('bottom_shell_thickness', 0),
+    ironing: ironing ? { speed: first('ironing_speed', 30), spacing: first('ironing_spacing', 0.15) } : null
+  };
+  const minLayerTime = first('slow_down_layer_time', 0);
   let any = false;
   const per = plates.map(pl => {
     let grams = 0, meters = 0, sec = 0, maxLayers = 0;
     pl.objects.forEach(o => {
       if (!o.volumeMm3) return;
       any = true;
-      const e = estimatePrint({ volume: o.volumeMm3, area: o.areaMm2 || o.volumeMm3 / 5, height: o.size.z, wallLoops, lineWidth: lw,
-        topLayers: top, bottomLayers: bot, layerHeight: lh, infillDensity: dens, materialCode: matCode, speedFactor });
+      const e = estimatePrint(Object.assign({ volume: o.volumeMm3, area: o.areaMm2 || o.volumeMm3 / 5, height: o.size.z }, common));
       const layers = o.size.z / lh;
       grams += e.grams; meters += e.meters; sec += e.seconds - layers * 2.5; maxLayers = Math.max(maxLayers, layers);
     });
-    return { grams, meters, seconds: sec + maxLayers * 2.5 };
+    // Mindest-Schichtzeit: kleine Querschnitte werden gebremst, bis jede Schicht so lange dauert
+    const seconds = Math.max(sec + maxLayers * 2.5, maxLayers * minLayerTime * 0.6);
+    return { grams, meters, seconds };
   });
   const total = per.reduce((a, p) => ({ grams: a.grams + p.grams, meters: a.meters + p.meters, seconds: a.seconds + p.seconds }), { grams: 0, meters: 0, seconds: 0 });
   return { any, per, total };
@@ -6173,7 +7054,7 @@ function renderCostTool() {
 }
 
 // --- Varianten-Vergleich ---
-const VARIANT_ORDER = ['balanced', 'strength', 'stiffness', 'quality', 'speed'];
+const VARIANT_ORDER = ['quick', 'proto', 'saver', 'balanced', 'workshop', 'deco', 'quality', 'strength', 'premium'];
 function evaluateVariant(profile) {
   const snap = { profile: appState.selectedProfile, diffs: appState.paramDiffs, adv: appState.materialAdvisories,
     opt: appState.optimizedPlates, work: appState.workPlates, si: appState.scaleInfo };
@@ -6199,13 +7080,13 @@ function renderVariants() {
   const hasEst = vars[0].est.any;
   const minT = Math.min(...vars.map(v => v.est.total.seconds));
   const minG = Math.min(...vars.map(v => v.est.total.grams));
-  const maxS = Math.max(...vars.map(v => v.score.score));
-  const scoreTie = vars.every(v => v.score.score === maxS);
+  vars.forEach(v => { v.rating = ratingsOf(v.cfg); });
+  const maxSurf = Math.max(...vars.map(v => v.rating.surface)), maxStr = Math.max(...vars.map(v => v.rating.strength));
   const tTie = vars.every(v => v.est.total.seconds === minT);
   const gTie = vars.every(v => v.est.total.grams === minG);
   const price = appState.costPrefs.pricePerKg;
   variantsBody.innerHTML = `<div class="tbl-scroll"><table class="tbl">
-    <thead><tr><th>Ziel</th><th>Wände / Infill / Schicht</th>${hasEst ? '<th>Zeit</th><th>Filament</th><th>Kosten</th>' : ''}<th>Qualität</th><th></th></tr></thead><tbody>
+    <thead><tr><th>Ziel</th><th>Wände / Infill / Schicht</th>${hasEst ? '<th>Zeit</th><th>Filament</th><th>Kosten</th>' : ''}<th>Oberfläche</th><th>Festigkeit</th><th></th></tr></thead><tbody>
     ${vars.map(v => {
       const c = v.cfg;
       const feat = `${toNum(getVal(c, 'wall_loops'), 2)} / ${toNum(getVal(c, 'sparse_infill_density'), 15)} % / ${asArray(getVal(c, 'layer_height'))[0] || '?'} mm`;
@@ -6214,10 +7095,11 @@ function renderVariants() {
       return `<tr class="${sel ? 'sel' : ''}"><td><b>${esc(PURPOSES[v.profile].label)}</b></td><td>${esc(feat)}</td>
         ${hasEst ? `<td>${formatDuration(t)}${!tTie && v.est.total.seconds === minT ? '<span class="mini-tag">schnellste</span>' : ''}</td>
         <td>${fmtG(g)}${!gTie && v.est.total.grams === minG ? '<span class="mini-tag">sparsamste</span>' : ''}</td><td>${fmtEuro(g / 1000 * price)}</td>` : ''}
-        <td>${v.score.score}/100${!scoreTie && v.score.score === maxS ? '<span class="mini-tag">beste</span>' : ''}</td>
+        <td>${ratingDots(v.rating.surface)} ${v.rating.surface.toFixed(1).replace('.', ',')}${v.rating.surface === maxSurf ? '<span class="mini-tag">beste</span>' : ''}</td>
+        <td>${ratingDots(v.rating.strength)} ${v.rating.strength.toFixed(1).replace('.', ',')}${v.rating.strength === maxStr ? '<span class="mini-tag">stärkste</span>' : ''}</td>
         <td>${sel ? '✓ gewählt' : `<button class="btn btn-secondary btn-sm" data-act="pick-profile" data-profile="${v.profile}">Wählen</button>`}</td></tr>`;
     }).join('')}</tbody></table></div>
-    <p class="tool-note">Gleiche Datei, gleiches Material – nur das Ziel wechselt. Zeit und Filament sind ${cal.real ? 'auf deine Slicer-Werte kalibriert' : 'Schätzwerte aus dem Bauteilvolumen'}; „Qualität“ ist der Prüf-Score nach der Optimierung.</p>`;
+    <p class="tool-note">Gleiche Datei, gleiches Material – nur das Ziel wechselt. Zeit und Filament sind ${cal.real ? 'auf deine Slicer-Werte kalibriert' : 'Schätzwerte aus dem Bauteilvolumen'}; „Oberfläche“ und „Festigkeit“ (1–5) folgen aus Schichthöhe, Tempo, Wänden und Infill; die Prüfung (gefundene Probleme) steht im Schritt „Prüfung“.</p>`;
 }
 
 // --- Problem-Doktor ---
@@ -6941,5 +7823,109 @@ class BuildPlateViewer extends HTMLElement {
 
 customElements.define('build-plate-viewer', BuildPlateViewer);
 
+  </script>
+
+  <script>
+/* =====================================================================
+   SIDEBAR-NAVIGATION & FIXIERTE DRUCKPLATTE
+   ===================================================================== */
+(function initShellNavigation() {
+  const PLATE_STEPS = new Set(['optimize', 'audit', 'tools']);
+  const stepNav = document.getElementById('stepNav');
+  const workspace = document.getElementById('workspace');
+  const workspaceScroll = document.getElementById('workspaceScroll');
+  const plateDock = document.getElementById('plateDock');
+  const sidebarExport = document.getElementById('sidebarExport');
+  const navBadgeRecos = document.getElementById('navBadgeRecos');
+  const navBadgeFindings = document.getElementById('navBadgeFindings');
+
+  appState.activeStep = 'upload';
+  appState.lastWorkStep = 'optimize';
+
+  function setActiveStep(step) {
+    appState.activeStep = step;
+    if (step !== 'guide') appState.lastWorkStep = step;
+    appState.view = step === 'guide' ? 'guide' : 'coach';
+
+    stepNav.querySelectorAll('.nav-item').forEach(btn => {
+      btn.classList.toggle('active', btn.dataset.step === step);
+    });
+
+    document.querySelectorAll('[data-pane]').forEach(pane => {
+      pane.classList.toggle('hidden', pane.dataset.pane !== step);
+    });
+
+    const hasFile = Boolean(appState.fileName);
+    const showPlate = hasFile && PLATE_STEPS.has(step);
+    plateDock.classList.toggle('hidden', !showPlate);
+    workspace.classList.toggle('no-plate', !showPlate);
+
+    if (step === 'guide') renderGuide();
+    if (showPlate) {
+      requestAnimationFrame(() => renderActivePlate());
+    }
+    if (workspaceScroll) workspaceScroll.scrollTo({ top: 0 });
+  }
+
+  stepNav.addEventListener('click', (e) => {
+    const btn = e.target.closest('.nav-item');
+    if (!btn || btn.disabled) return;
+    setActiveStep(btn.dataset.step);
+  });
+
+  document.addEventListener('click', (e) => {
+    const go = e.target.closest('[data-goto-step]');
+    if (!go) return;
+    setActiveStep(go.dataset.gotoStep);
+  });
+
+  window.showView = function (view) {
+    if (view === 'guide') setActiveStep('guide');
+    else setActiveStep(appState.fileName ? (appState.lastWorkStep || 'optimize') : 'upload');
+  };
+
+  const origRenderAll = window.renderAll;
+  let lastLoadedFile = '';
+  window.renderAll = function () {
+    origRenderAll.apply(this, arguments);
+    if (appState.fileName) {
+      stepNav.querySelectorAll('[data-requires-file]').forEach(btn => { btn.disabled = false; });
+      sidebarExport.classList.remove('hidden');
+      if (lastLoadedFile !== appState.fileName) {
+        lastLoadedFile = appState.fileName;
+        setActiveStep('optimize');
+      }
+    }
+  };
+
+  const origRenderCoach = window.renderCoach;
+  window.renderCoach = function () {
+    origRenderCoach.apply(this, arguments);
+    const enabledRecos = (appState.paramDiffs || []).filter(d => d.enabled).length;
+    navBadgeRecos.textContent = enabledRecos > 0 ? `${enabledRecos} aktiv` : '';
+    navBadgeRecos.className = 'nav-badge' + (enabledRecos > 0 ? ' ok' : '');
+
+    const before = (appState.findings && appState.findings.before) || [];
+    const openProblems = before.filter(f => (f.level === 'crit' || f.level === 'warn') && !f.resolved);
+    const hasCrit = openProblems.some(f => f.level === 'crit');
+    if (openProblems.length > 0) {
+      navBadgeFindings.textContent = `${openProblems.length} offen`;
+      navBadgeFindings.className = 'nav-badge ' + (hasCrit ? 'crit' : 'warn');
+    } else if (appState.fileName) {
+      navBadgeFindings.textContent = 'OK';
+      navBadgeFindings.className = 'nav-badge ok';
+    }
+  };
+
+  document.addEventListener('keydown', (e) => {
+    if (e.key.toLowerCase() !== 'v' || e.ctrlKey || e.metaKey || e.altKey) return;
+    if (/INPUT|SELECT|TEXTAREA/.test(document.activeElement.tagName)) return;
+    if (plateDock.classList.contains('hidden')) return;
+    appState.layoutView = appState.layoutView === 'optimized' ? 'original' : 'optimized';
+    syncViewToggleUI();
+    renderPlateTabs();
+    renderActivePlate();
+  });
+})();
   </script>
 </body></html>

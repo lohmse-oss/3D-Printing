@@ -63,7 +63,8 @@ let appState = {
   showAllFindings: false,
   showAllRecos: false,
   layoutView: 'original', // 'original' | 'optimized'
-  selectedProfile: 'balanced',
+  selectedProfile: 'balanced', // eines der 9 Ziele (PURPOSES): Optik × Festigkeit
+  precise: false,              // Schalter „Passgenau“
   selectedMaterial: 'auto',
   guideCategory: 'all',
   fileName: '',
@@ -142,6 +143,12 @@ function resolveKbEntry(kbKey) {
     nozzle_temperature_initial_layer: 'nozzle_temperature',
     bed_temperature: 'bed_temperature',
     bed_temperature_initial_layer: 'bed_temperature',
+    textured_plate_temp: 'bed_temperature', textured_plate_temp_initial_layer: 'bed_temperature',
+    hot_plate_temp: 'bed_temperature', hot_plate_temp_initial_layer: 'bed_temperature',
+    eng_plate_temp: 'bed_temperature', eng_plate_temp_initial_layer: 'bed_temperature',
+    cool_plate_temp: 'bed_temperature', cool_plate_temp_initial_layer: 'bed_temperature',
+    supertack_plate_temp: 'bed_temperature', supertack_plate_temp_initial_layer: 'bed_temperature',
+    reduce_crossing_wall: 'avoid_crossing_wall',
     chamber_temperature: 'chamber_enclosure',
     scarf_joint_speed: 'scarf_seam',
     scarf_seam: 'scarf_seam',
@@ -322,11 +329,24 @@ layoutViewToggle.querySelectorAll('button').forEach(btn => {
   });
 });
 
-profileCards.querySelectorAll('.purpose-card').forEach(card => {
-  card.addEventListener('click', () => {
-    appState.selectedProfile = card.dataset.profile;
-    recomputeAndRefresh();
-  });
+// Ziel-Matrix: Spalten = Optik, Zeilen = Festigkeit (aus PURPOSES, eine Quelle fuer Labels)
+profileCards.innerHTML = '<div class="gm-corner"><span>Festigkeit ↓</span><span>Optik →</span></div>'
+  + GOAL_LOOKS.map(l => `<div class="gm-head gm-col" data-look="${l.id}"><b>${escapeHtml(l.label)}</b><span>${escapeHtml(l.hint)}</span></div>`).join('')
+  + GOAL_STRENGTHS.map(st => `<div class="gm-head gm-row" data-strength="${st.id}"><b>${escapeHtml(st.label)}</b><span>${escapeHtml(st.hint)}</span></div>`
+    + GOAL_LOOKS.map(l => {
+      const id = profileFromAxes(l.id, st.id), pu = PURPOSES[id];
+      return `<button class="purpose-card" data-profile="${id}" data-look="${l.id}" data-strength="${st.id}" title="Optik ${escapeHtml(l.label)} · Festigkeit ${escapeHtml(st.label)}"><b>${escapeHtml(pu.label)}</b><span>${escapeHtml(pu.desc)}</span><em class="cell-time"></em></button>`;
+    }).join('')).join('');
+profileCards.addEventListener('click', (e) => {
+  const card = e.target.closest('.purpose-card');
+  if (!card) return;
+  appState.selectedProfile = card.dataset.profile;
+  recomputeAndRefresh();
+});
+const preciseToggle = document.getElementById('preciseToggle');
+preciseToggle.addEventListener('change', () => {
+  appState.precise = preciseToggle.checked;
+  recomputeAndRefresh();
 });
 
 materialPills.querySelectorAll('.chip').forEach(pill => {
@@ -883,7 +903,7 @@ async function parse3mfPlates(zip, rootModelXml, modelMeta, sliceInfo, settings)
 
 
 // --- MULTI-CRITERIA OPTIMIZER ---
-function runOptimization(dry) {
+function runOptimization(dry, opts) {
   const orig = appState.settings;
   const sf = Math.max(0.1, Math.min(5, (appState.scalePercent || 100) / 100));
   const scaled = Math.abs(sf - 1) >= 0.005;
@@ -892,7 +912,9 @@ function runOptimization(dry) {
     : appState.originalPlates;
   appState.workPlates = workPlates;
   appState.scaleInfo = null;
-  const profile = appState.selectedProfile;
+  const { profile, precise: legacyPrecise } = normalizeProfile(appState.selectedProfile);
+  const { look: lookAx, strength: strengthAx } = goalAxes(profile);
+  const precise = !!appState.precise || legacyPrecise;
   const matChoice = appState.selectedMaterial === 'auto'
     ? detectMaterialCategory(orig).code
     : appState.selectedMaterial;
@@ -926,9 +948,22 @@ function runOptimization(dry) {
     return strVal;
   };
 
-  const applyRule = (key, targetVal, reason, mode = 'set') => {
+  // Bambu Studio kennt "bed_temperature" und "avoid_crossing_wall" nicht – Regeln schreiben in die echten Schluessel
+  const bedTypeEff = plateChoice !== 'auto' ? plateChoice : null;
+  const KEY_ALIAS = {
+    bed_temperature: bedTempKey(orig, bedTypeEff, false),
+    bed_temperature_initial_layer: bedTempKey(orig, bedTypeEff, true),
+    avoid_crossing_wall: 'reduce_crossing_wall'
+  };
+  const realKey = (k) => KEY_ALIAS[k] || k;
+  // Obergrenzen aus Material-, Sicherheits- und Physik-Regeln: ein Ziel darf sie beim Anheben nie ueberschreiten
+  const caps = {};
+
+  const applyRule = (key0, targetVal, reason, mode = 'set') => {
+    const key = realKey(key0);
     const curNum = toNum(plan[key] ? plan[key].scalar : getScalarOrig(key, targetVal), NaN);
     const tgtNum = toNum(targetVal, NaN);
+    if (mode === 'max' && !isNaN(tgtNum)) caps[key] = Math.min(caps[key] === undefined ? Infinity : caps[key], tgtNum);
 
     let finalVal = targetVal;
     if (mode === 'min' && !isNaN(curNum) && !isNaN(tgtNum)) {
@@ -949,52 +984,90 @@ function runOptimization(dry) {
     }
   };
 
-  // 1. Anforderungsprofil
-  if (profile === 'balanced') {
-    applyRule('wall_loops', '3', 'Allround-Profil: 3 Wände für gute Alltagstabilität.', 'min');
-    const pat = String(getScalarOrig('sparse_infill_pattern', 'grid')).toLowerCase();
-    if (['grid', 'triangles', 'stars', 'cubic'].includes(pat)) {
-      applyRule('sparse_infill_pattern', 'gyroid', 'Kreuzungsfreies Muster verhindert Düsenrattern bei CoreXY-Speed.');
+  // 1. Einsatzziel = zwei Achsen: Optik (Schichthöhe, Außenwand, Naht, Bügeln) × Festigkeit (Wände, Infill, Schalen, Temperatur)
+  const goalName = (PURPOSES[profile] || PURPOSES.balanced).label;
+  // Optik
+  if (lookAx === 'rough') {
+    applyRule('layer_height', '0.28', `${goalName}: dicke Schichten (0,28 mm) – rund 25 % weniger Schichten als 0,20 mm, sichtbare Treppenstufen sind egal.`, 'min');
+    if (String(getScalarOrig('ironing_type', 'no ironing')) !== 'no ironing') {
+      applyRule('ironing_type', 'no ironing', `${goalName}: Bügeln kostet viel Zeit und bringt hier nichts.`);
     }
-    applyRule('sparse_infill_density', '15%', 'Solide Basis-Fülldichte.', 'min');
+    if (strengthAx !== 'strong' && getScalarOrig('infill_combination', undefined) !== undefined) {
+      applyRule('infill_combination', '1', `${goalName}: Infill nur jede zweite Schicht (doppelt hoch) – spart Zeit, Wände und Oberflächen bleiben gleich.`);
+    }
+  } else if (lookAx === 'normal') {
+    applyRule('layer_height', '0.2', `${goalName}: Standard-Schichthöhe 0,20 mm – guter Kompromiss aus Optik und Zeit.`, 'max');
     if (String(getScalarOrig('seam_position', 'aligned')) === 'random') {
       applyRule('seam_position', 'aligned', 'Bündelt die Z-Naht sauber entlang einer Kante.');
     }
-  } else if (profile === 'strength') {
-    applyRule('wall_loops', '5', 'Maximale Festigkeit: 5 Wandlinien tragen Zug- und Biegekräfte deutlich besser als Infill.', 'min');
-    applyRule('sparse_infill_density', '25%', 'Gleichmäßige innere Abstützung unter hoher Last.', 'min');
-    applyRule('sparse_infill_pattern', 'gyroid', 'Isotrope 3D-Festigkeit in alle Belastungsrichtungen.');
+  } else {
+    applyRule('layer_height', '0.16', `${goalName}: feinere Schichten (0,16 mm) machen Treppenstufen an Rundungen kaum sichtbar.`, 'max');
+    applyRule('outer_wall_speed', '90', `${goalName}: ruhige Außenwand (≤ 90 mm/s) gegen Ringing und feine Wellen (VFA).`, 'max');
+    applyRule('outer_wall_acceleration', '3000', `${goalName}: sanfte Außenwand-Beschleunigung – weniger Nachschwingen an Kanten.`, 'max');
+    applyRule('top_surface_speed', '100', `${goalName}: gleichmäßiger Glanz auf Deckflächen.`, 'max');
+    // Deck-/Bodenmuster: runde Teile mit flacher Flaeche bekommen ein Spiralmuster, alles andere Monoton (keine Streifen)
+    const objsNow = workPlates.flatMap(p => p.objects);
+    if (radialSurfaceFit(objsNow, 'top')) {
+      applyRule('top_surface_pattern', 'archimedeanchords', `${goalName}: runde Deckfläche – das Spiralmuster (Archimedes) folgt der Rundung, ohne Richtungsstreifen und mit gleichmäßigem Glanz.`);
+    } else {
+      applyRule('top_surface_pattern', 'monotonicline', 'Einheitliche Extrusionsrichtung ohne Streifenbildung.');
+    }
+    const bedNow = plateChoice !== 'auto' ? plateChoice : String(getScalarOrig('curr_bed_type', ''));
+    if (!/textured/i.test(bedNow) && getScalarOrig('bottom_surface_pattern', undefined) !== undefined && radialSurfaceFit(objsNow, 'bottom')) {
+      applyRule('bottom_surface_pattern', 'archimedeanchords', `${goalName}: runde Unterseite auf glatter Platte – die Unterseite glänzt und zeigt das Spiralmuster statt Linien.`);
+    }
+    applyRule('ironing_type', 'top', 'Glättet die oberste Deckfläche mit heißer Düse.');
+    applyRule('seam_position', 'aligned', 'Versteckt die Z-Naht an einer Bauteilkante.');
+    if (String(getScalarOrig('seam_slope_type', '')) === 'none') {
+      applyRule('seam_slope_type', 'external', 'Scarf-Naht: Anfang und Ende der Außenwand überlappen schräg – die Z-Naht ist kaum noch sichtbar.');
+    }
+  }
+  // Festigkeit
+  if (strengthAx === 'light') {
+    applyRule('wall_loops', '2', `${goalName}: 2 Wände genügen für unbelastete Teile.`, 'max');
+    applyRule('sparse_infill_density', '10%', `${goalName}: 10 % Infill spart Material und Zeit.`, 'max');
+    if (chooseInfillPattern('light', getScalarOrig('sparse_infill_pattern', 'grid'), { precise }) === 'lightning') {
+      applyRule('sparse_infill_pattern', 'lightning', `${goalName}: Blitz-Infill (Lightning) stützt nur die Oberseiten – rund zwei Drittel weniger Infill. Für unbelastete Teile ideal, trägt aber keine Last.`);
+    } else {
+      applyRule('sparse_infill_pattern', 'crosshatch', `${goalName} + Passgenau: Crosshatch statt Lightning – die Wände brauchen für Maßhaltigkeit Halt von innen.`);
+    }
+    applyRule('top_shell_layers', '4', `${goalName}: 4 Deckschichten schließen die Oberseite.`, 'max');
+    applyRule('top_shell_thickness', '0.8', `${goalName}: Mindest-Deckschichtdicke 0,8 mm statt mehr Schichten.`, 'max');
+    applyRule('bottom_shell_layers', '3', `${goalName}: 3 Bodenschichten.`, 'max');
+  } else if (strengthAx === 'normal') {
+    applyRule('wall_loops', '3', `${goalName}: 3 Wände – Wände bringen pro Gramm mehr Stabilität als Infill.`, 'min');
+    applyRule('sparse_infill_density', '15%', `${goalName}: solide Basis-Fülldichte.`, 'min');
+    const patN = chooseInfillPattern('normal', getScalarOrig('sparse_infill_pattern', 'grid'));
+    if (patN !== String(getScalarOrig('sparse_infill_pattern', 'grid')).toLowerCase()) {
+      applyRule('sparse_infill_pattern', patN, `${goalName}: Crosshatch statt kreuzendem Muster – die Düse rattert nicht über eigene Linien und bleibt zügiger als Gyroid.`);
+    }
+  } else {
+    applyRule('wall_loops', '5', `${goalName}: 5 Wände – der wirksamste Hebel für Festigkeit (mehr als Infill).`, 'min');
+    applyRule('sparse_infill_density', '25%', `${goalName}: 25 % Infill stützt die Wände; mehr bringt kaum zusätzliche Festigkeit.`, 'min');
+    applyRule('sparse_infill_pattern', 'gyroid', `${goalName}: Gyroid ist in alle Richtungen gleich fest – kostet aber etwas Zeit (kurze, kurvige Wege).`);
     applyRule('top_shell_layers', '5', 'Verstärkte Deckschichten gegen Durchbiegen.', 'min');
     applyRule('bottom_shell_layers', '4', 'Verstärkte Bodenschichten.', 'min');
-    applyRule('outer_wall_speed', '120', 'Längere Schmelzzeit verbessert die Layerhaftung.', 'max');
-    applyRule('inner_wall_speed', '160', 'Stabile innere Wandverschmelzung.', 'max');
-  } else if (profile === 'stiffness') {
-    applyRule('wall_loops', '4', 'Hohe Struktursteifigkeit für Halterungen & Gehäuse.', 'min');
-    applyRule('sparse_infill_density', '35%', 'Erhöht die Verwindungssteifigkeit.', 'min');
-    applyRule('sparse_infill_pattern', 'crosshatch', 'Hohe 3D-Steifigkeit ohne Düsenkollisionen.');
-    applyRule('outer_wall_speed', '140', 'Reduziert Maßabweichungen an Ecken und Radien.', 'max');
-    applyRule('precise_outer_wall', '1', 'Aktiviert präzise Außenwand-Berechnung.');
-    applyRule('xy_hole_compensation', '0.1', 'Gleicht FDM-Schrumpfung bei Innenbohrungen (+0,1 mm) aus.', 'min');
-  } else if (profile === 'quality') {
-    applyRule('layer_height', '0.16', 'Feinere Schichthöhe reduziert Treppenstufen sichtbar.', 'max');
-    applyRule('wall_loops', '3', 'Verhindert Durchscheinen des Infills auf Außenflächen.', 'min');
-    applyRule('outer_wall_speed', '90', 'Minimiert Ringing und Vertical Fine Artifacts (VFA) auf dem P2S.', 'max');
-    applyRule('top_surface_speed', '100', 'Gleichmäßiger Glanz und glatte Deckflächen.', 'max');
-    applyRule('top_surface_pattern', 'monotonicline', 'Einheitliche Extrusionsrichtung ohne Streifenbildung.');
-    applyRule('ironing_type', 'top', 'Glättet oberste Deckflächen mit heißer Düse.');
-    applyRule('seam_position', 'aligned', 'Versteckt die Z-Naht an Bauteilkanten.');
-  } else if (profile === 'speed') {
-    applyRule('layer_height', '0.24', 'Schnelles Prototyping (~20–30 % Zeitersparnis).', 'min');
-    applyRule('wall_loops', '2', 'Ausreichend für Passform- und Konzept-Prototypen.', 'max');
-    applyRule('sparse_infill_density', '10%', 'Spart Material und Druckzeit.', 'max');
-    applyRule('sparse_infill_pattern', 'crosshatch', 'Schnelles, kreuzungsfreies Füllmuster.');
+    applyRule('outer_wall_speed', '120', 'Etwas langsamer: längere Schmelzzeit verbessert die Schichthaftung.', 'max');
+    applyRule('inner_wall_speed', '160', 'Stabile Verschmelzung der Innenwände.', 'max');
+    advisories.push({
+      level: 'info', badge: 'Festigkeit', title: 'Ausrichtung beachten: Teile brechen zwischen den Schichten',
+      desc: 'Die Druckrichtung ist oft wichtiger als jede Einstellung. Bauteil in Bambu Studio so drehen, dass die Hauptlast entlang der Schichten wirkt – nicht so, dass sie die Schichten auseinanderzieht (z. B. Haken liegend statt stehend drucken).'
+    });
+  }
+  // Passgenau (Schalter, mit jedem Ziel kombinierbar)
+  if (precise) {
+    applyRule('precise_outer_wall', '1', 'Passgenau: präzise Außenwand – Außenmaße werden genauer.');
+    applyRule('xy_hole_compensation', '0.1', 'Passgenau: Bohrungen werden gedruckt etwas zu klein – +0,1 mm Ausgleich.', 'min');
+    applyRule('elefant_foot_compensation', '0.15', 'Passgenau: gleicht den Elefantenfuß der ersten Schicht aus.', 'min');
+    applyRule('outer_wall_speed', '140', 'Passgenau: ruhigere Außenwand verringert Maßabweichungen an Ecken.', 'max');
+    applyRule('wall_loops', '3', 'Passgenau: mindestens 3 Wände halten das Maß stabil.', 'min');
   }
 
   // Kreuzende Füllmuster rattern bei CoreXY-Speed – profilunabhängig entschärfen
   {
     const pat0 = String(getScalarOrig('sparse_infill_pattern', 'grid')).toLowerCase();
     if (['grid', 'triangles', 'stars', 'cubic'].includes(pat0) && !plan['sparse_infill_pattern']) {
-      applyRule('sparse_infill_pattern', 'gyroid', 'Kreuzungsfreies Muster verhindert Düsenrattern bei CoreXY-Speed.');
+      applyRule('sparse_infill_pattern', 'crosshatch', 'Kreuzungsfreies Muster verhindert Düsenrattern bei CoreXY-Speed.');
     }
   }
 
@@ -1010,6 +1083,20 @@ function runOptimization(dry) {
 
   let forceAuxFanProtection = false;
 
+  // Volumenstrom: der Wert stammt aus dem Filament-Profil der Datei (von Bambu je Filament kalibriert) und wird nur
+  // gesetzt, wenn er fehlt oder das Material gewechselt wurde – sonst nur gedeckelt, wenn er unrealistisch hoch ist.
+  const MVS_CEIL = { pla: 24, pla_cf: 16, petg: 18, petg_cf: 12, abs_asa: 24, tpu: 3.6, pa_cf: 10, pc: 16 };
+  const fileMatCode = detectMaterialCategory(orig).code;
+  const limitMvs = (generic, label) => {
+    const cur = toNum(getScalarOrig('filament_max_volumetric_speed', NaN), NaN);
+    if (isNaN(cur) || cur <= 0 || matChoice !== fileMatCode) {
+      applyRule('filament_max_volumetric_speed', String(generic), `${label}: Volumenstrom-Limit ${generic} mm³/s (Richtwert für das Material).`);
+    } else {
+      const ceil = MVS_CEIL[matChoice] || generic;
+      applyRule('filament_max_volumetric_speed', String(ceil), `${label}: ${cur} mm³/s liegt über dem sicheren Maximum – auf ${ceil} mm³/s gedeckelt gegen Unterextrusion.`, 'max');
+    }
+  };
+
   if (matChoice === 'pla') {
     applyRule('fan_max_speed', '100', 'PLA benötigt maximale Bauteilkühlung für saubere Überhänge & Kanten.', 'min');
     applyRule('fan_min_speed', '80', 'Hohe Dauerkühlung für scharfe Details.', 'min');
@@ -1021,7 +1108,7 @@ function runOptimization(dry) {
     applyRule('bed_temperature', '60', 'PLA: Bett 60 °C.');
     applyRule('bed_temperature_initial_layer', '65', 'PLA: erste Schicht Bett 65 °C.');
     applyRule('initial_layer_speed', '40', 'Solide erste Schicht.');
-    applyRule('filament_max_volumetric_speed', '12', 'Volumenstrom-Limit 12 mm³/s (PLA am P2S-Hotend).');
+    limitMvs(12, 'PLA');
   } else if (matChoice === 'pla_cf') {
     applyRule('fan_max_speed', '90', 'Starke Kühlung für PLA-CF bei gleichzeitig sauberer Layerbindung.');
     applyRule('outer_wall_speed', '110', 'Gleichmäßige Außenwand-Speed erzeugt eine homogene, matte Faser-Optik.', 'max');
@@ -1030,7 +1117,7 @@ function runOptimization(dry) {
     applyRule('nozzle_temperature_initial_layer', '235', 'PLA-CF: erste Schicht 235 °C.');
     applyRule('bed_temperature', '65', 'PLA-CF: Bett 65 °C.');
     applyRule('bed_temperature_initial_layer', '70', 'PLA-CF: erste Schicht Bett 70 °C.');
-    applyRule('filament_max_volumetric_speed', '10', 'Volumenstrom-Limit 10 mm³/s (PLA-CF ist zäher).');
+    limitMvs(10, 'PLA-CF');
     advisories.push({
       level: 'warn',
       badge: 'Düse & Material',
@@ -1049,7 +1136,7 @@ function runOptimization(dry) {
     applyRule('bed_temperature', '80', 'PETG: Bett 80 °C.');
     applyRule('bed_temperature_initial_layer', '85', 'PETG: erste Schicht Bett 85 °C.');
     applyRule('initial_layer_speed', '30', 'Langsame PETG-Erstschicht gegen Ablösen.');
-    applyRule('filament_max_volumetric_speed', '10', 'Volumenstrom-Limit 10 mm³/s (PETG).');
+    limitMvs(10, 'PETG');
     forceAuxFanProtection = true;
     advisories.push({
       level: 'info',
@@ -1066,7 +1153,7 @@ function runOptimization(dry) {
     applyRule('nozzle_temperature_initial_layer', '260', 'PETG-CF: erste Schicht 260 °C.');
     applyRule('bed_temperature', '85', 'PETG-CF: Bett 85 °C.');
     applyRule('bed_temperature_initial_layer', '90', 'PETG-CF: erste Schicht Bett 90 °C.');
-    applyRule('filament_max_volumetric_speed', '8', 'Volumenstrom-Limit 8 mm³/s (PETG-CF ist dickflüssig).');
+    limitMvs(8, 'PETG-CF');
     forceAuxFanProtection = true;
     advisories.push({
       level: 'warn',
@@ -1084,7 +1171,7 @@ function runOptimization(dry) {
     applyRule('nozzle_temperature_initial_layer', '255', 'ABS/ASA: erste Schicht 255 °C.');
     applyRule('bed_temperature', '100', 'ABS/ASA: Bett 100 °C (P2S-Bett vorheizen!).');
     applyRule('bed_temperature_initial_layer', '105', 'ABS/ASA: erste Schicht Bett 105 °C.');
-    applyRule('filament_max_volumetric_speed', '12', 'Volumenstrom-Limit 12 mm³/s (ABS/ASA).');
+    limitMvs(12, 'ABS/ASA');
     if (adhesionMode === 'auto') {
       applyRule('brim_type', 'outer_only', 'ABS/ASA neigt zu starkem Eck-Warping – Außen-Brim schützt die Ecken.');
       applyRule('brim_width', '8', '8 mm Brim-Breite für zuverlässige Bodenhaftung.', 'min');
@@ -1101,15 +1188,14 @@ function runOptimization(dry) {
     applyRule('inner_wall_speed', '50', 'Konstanter Düsendruck für elastisches Filament.', 'max');
     applyRule('sparse_infill_speed', '55', 'Gleichmäßige Extrusion im Infill.', 'max');
     applyRule('top_surface_speed', '45', 'Saubere Deckflächen ohne Fäden.', 'max');
-    applyRule('initial_layer_speed', '25', 'Kontrollierte erste Schicht.', 'max');
+    applyRule('initial_layer_speed', '20', 'TPU: langsame erste Schicht (20 mm/s) verhindert Dehnen und Ablösen.', 'max');
     applyRule('nozzle_temperature', '230', 'TPU: 230 °C.');
     applyRule('nozzle_temperature_initial_layer', '235', 'TPU: erste Schicht 235 °C.');
     applyRule('bed_temperature', '50', 'TPU: Bett 50 °C.');
     applyRule('bed_temperature_initial_layer', '55', 'TPU: erste Schicht Bett 55 °C.');
-    applyRule('initial_layer_speed', '20', 'TPU: sehr langsame erste Schicht.');
-    applyRule('filament_max_volumetric_speed', '3.5', 'TPU: hartes Limit 3,5 mm³/s gegen Staus/Unterextrusion.');
+    limitMvs(3.5, 'TPU');
     applyRule('avoid_crossing_wall', '1', 'Pflicht für TPU: Vermeidet Leerfahrten über Außenkonturen gegen starkes Stringing.');
-    applyRule('ironing_type', 'no_ironing', 'Ironing für TPU deaktiviert (würde die elastische Oberfläche verkleben).');
+    applyRule('ironing_type', 'no ironing', 'Ironing für TPU deaktiviert (würde die elastische Oberfläche verkleben).');
     if (adhesionMode === 'auto') {
       applyRule('brim_type', 'no_brim', 'TPU haftet extrem stark auf PEI – kein Brim nötig (lässt sich schwer abschneiden).');
     }
@@ -1130,7 +1216,7 @@ function runOptimization(dry) {
     applyRule('nozzle_temperature_initial_layer', '305', 'PA-CF: erste Schicht 305 °C.');
     applyRule('bed_temperature', '100', 'PA-CF: Bett 100 °C.');
     applyRule('bed_temperature_initial_layer', '105', 'PA-CF: erste Schicht Bett 105 °C.');
-    applyRule('filament_max_volumetric_speed', '6', 'PA-CF: Limit 6 mm³/s (dickflüssig, abrasiv).');
+    limitMvs(6, 'PA-CF');
     if (adhesionMode === 'auto') {
       applyRule('brim_type', 'outer_only', 'PA/PA-CF hat hohe Schwindung – breiter Brim verhindert Ablösen.');
       applyRule('brim_width', '10', '10 mm Brim-Breite für Nylon-Bauteile.', 'min');
@@ -1150,7 +1236,7 @@ function runOptimization(dry) {
     applyRule('nozzle_temperature_initial_layer', '285', 'PC: erste Schicht 285 °C.');
     applyRule('bed_temperature', '110', 'PC: Bett 110 °C (starkes Warping-Risiko ohne Hitze!).');
     applyRule('bed_temperature_initial_layer', '115', 'PC: erste Schicht Bett 115 °C.');
-    applyRule('filament_max_volumetric_speed', '8', 'PC: Limit 8 mm³/s.');
+    limitMvs(8, 'PC');
     if (adhesionMode === 'auto') {
       applyRule('brim_type', 'outer_only', 'PC erfordert einen breiten Brim gegen starkes Warping.');
       applyRule('brim_width', '10', '10 mm Brim-Breite.', 'min');
@@ -1158,7 +1244,16 @@ function runOptimization(dry) {
     forceAuxFanProtection = true;
   }
 
-  // 3. Düsendurchmesser
+  // 2b. Festigkeit: heißer drucken verbessert die Schichthaftung (innerhalb des Material-Fensters)
+  if (strengthAx === 'strong') {
+    const th = MATERIAL_THERMAL[matChoice] || MATERIAL_THERMAL.pla;
+    const curT = toNum(plan.nozzle_temperature ? plan.nozzle_temperature.scalar : getScalarOrig('nozzle_temperature', th.nozzleInit), th.nozzleInit);
+    const tgtT = Math.min(th.nozzle[1], curT + 10);
+    if (tgtT > curT) applyRule('nozzle_temperature', String(tgtT), `Festigkeit: +${tgtT - curT} °C – die Schichten verschmelzen besser (höhere Layerhaftung).`, 'min');
+    applyRule('infill_wall_overlap', '25%', 'Festigkeit: Infill greift tiefer in die Wände und verzahnt beides.', 'min');
+  }
+
+  // 3. Düsendurchmesser & physikalische Schichthöhen-Schranken
   const activeNozzle = nozzleChoice === 'auto'
     ? toNum(getScalarOrig('nozzle_diameter', 0.4), 0.4)
     : parseFloat(nozzleChoice);
@@ -1173,13 +1268,13 @@ function runOptimization(dry) {
     applyRule('outer_wall_line_width', '0.21', 'Präzise Außenkontur für 0,2-mm-Düse.');
     applyRule('wall_loops', '5', 'Kompensiert die dünnere Wandbreite bei 0,2-mm-Düse.', 'min');
   } else if (activeNozzle === 0.6) {
-    if (profile !== 'quality') {
+    if (lookAx !== 'fine') {
       applyRule('layer_height', '0.24', '0,6-mm-Düse: Nutzt den höheren Durchfluss für kürzere Druckzeiten.', 'min');
     }
     applyRule('line_width', '0.62', 'Optimale Extrusionsbreite für 0,6-mm-Düse.');
     applyRule('outer_wall_line_width', '0.60', 'Stabile Außenwand für 0,6-mm-Düse.');
     applyRule('inner_wall_line_width', '0.65', 'Schnelle Innenwände mit 0,6-mm-Düse.');
-    if (profile === 'strength') {
+    if (strengthAx === 'strong') {
       applyRule('wall_loops', '4', '4 Wände × 0,6 mm ergeben bereits ~2,4 mm massive Wandstärke.');
     }
   } else if (activeNozzle === 0.8) {
@@ -1187,6 +1282,31 @@ function runOptimization(dry) {
     applyRule('line_width', '0.84', 'Angepasste Extrusionsbreite für 0,8-mm-Düse.');
     applyRule('outer_wall_line_width', '0.82', 'Massive Außenwand.');
     applyRule('wall_loops', '3', '3 Wände × 0,8 mm = ~2,45 mm Wandstärke.');
+  }
+
+  // Harte Düsen-Grenzen für Schichthöhe (25 % – 75 % des Düsendurchmessers)
+  {
+    const minNozzleLh = +(activeNozzle * 0.25).toFixed(2);
+    const maxNozzleLh = +(activeNozzle * 0.75).toFixed(2);
+    const curLh = toNum(plan.layer_height ? plan.layer_height.scalar : getScalarOrig('layer_height', 0.2), 0.2);
+    if (curLh < minNozzleLh) {
+      applyRule('layer_height', String(minNozzleLh), `Mindest-Schichthöhe für ${activeNozzle}-mm-Düse (≥ 25 % Düsendurchmesser).`, 'min');
+    } else if (curLh > maxNozzleLh) {
+      applyRule('layer_height', String(maxNozzleLh), `Max. Schichthöhe für ${activeNozzle}-mm-Düse (≤ 75 % Düsendurchmesser für sichere Layerhaftung).`, 'max');
+    }
+  }
+
+  // 3b. Feinere Schichten: Deck-/Bodenschichten mitziehen, damit die Schalendicke in mm erhalten bleibt
+  {
+    const lhOrig = toNum(getScalarOrig('layer_height', 0.2), 0.2);
+    const lhNew = toNum(plan.layer_height ? plan.layer_height.scalar : lhOrig, lhOrig);
+    if (lhNew < lhOrig - 1e-6) {
+      [['top_shell_layers', 5, 'Deck'], ['bottom_shell_layers', 3, 'Boden']].forEach(([k, fb, name]) => {
+        const nOrig = toNum(getScalarOrig(k, fb), fb);
+        const need = Math.ceil(nOrig * lhOrig / lhNew - 1e-6);
+        applyRule(k, String(need), `Feinere Schichten (${lhNew} mm): ${need} ${name}schichten halten die bisherige ${name}dicke von ${(nOrig * lhOrig).toFixed(2).replace('.', ',')} mm.`, 'min');
+      });
+    }
   }
 
   // 4. Mechanik- & Geometrie-Fokus
@@ -1237,7 +1357,7 @@ function runOptimization(dry) {
     // Schichthöhe: kleine Teile feiner (Details), sehr große Teile gröber (Zeit)
     if (sf <= 0.6 && activeNozzle <= 0.4) {
       applyRule('layer_height', '0.16', `Auf ${pct} % verkleinert: feinere Schichten erhalten Details und Rundungen.`, 'max');
-    } else if (sf >= 1.6 && activeNozzle >= 0.4 && ['balanced', 'speed', 'strength'].includes(profile)) {
+    } else if (sf >= 1.6 && activeNozzle >= 0.4 && lookAx !== 'fine') {
       applyRule('layer_height', String(Math.min(0.24, +(activeNozzle * 0.6).toFixed(2))), `Auf ${pct} % vergrößert: gröbere Schichten sparen Druckzeit, ohne sichtbar zu leiden.`, 'min');
     }
     const layerH = planned('layer_height', 0.2);
@@ -1261,7 +1381,7 @@ function runOptimization(dry) {
     if (botNew !== botBase) applyRule('bottom_shell_layers', String(botNew), `Auf ${pct} % skaliert: Bodenschicht ~${(botNew * layerH).toFixed(1)} mm.`);
 
     // Infill: große Teile sparen Material, sehr kleine brauchen Mindest-Stabilität
-    if (sf >= 1.5 && ['balanced', 'quality', 'speed'].includes(profile)) {
+    if (sf >= 1.5 && strengthAx !== 'strong') {
       applyRule('sparse_infill_density', '12%', `Auf ${pct} % vergrößert: Materialverbrauch wächst ~hoch drei – 12 % Infill genügt für Sicht-/Alltagsteile.`, 'max');
     } else if (sf <= 0.5) {
       applyRule('sparse_infill_density', '15%', `Auf ${pct} % verkleinert: kleine Teile haben wenig Volumen – 15 % Infill sichert Stabilität.`, 'min');
@@ -1334,7 +1454,7 @@ function runOptimization(dry) {
     const therm = MATERIAL_THERMAL[matChoice] || MATERIAL_THERMAL.pla;
     const dctx = {
       mat: matChoice, nozzle: activeNozzle, therm,
-      get: (key, fb) => toNum(plan[key] ? plan[key].scalar : getScalarOrig(key, fb), fb),
+      get: (key0, fb) => { const key = realKey(key0); return toNum(plan[key] ? plan[key].scalar : getScalarOrig(key, fb), fb); },
       temp: (delta) => {
         const cur = toNum(plan.nozzle_temperature ? plan.nozzle_temperature.scalar : getScalarOrig('nozzle_temperature', therm.nozzleInit), therm.nozzleInit);
         return Math.round(Math.max(therm.nozzle[0], Math.min(therm.nozzle[1] + 5, cur + delta)));
@@ -1381,8 +1501,18 @@ function runOptimization(dry) {
       const inp = flankInputs(cur);
       const risk = flankRisk(o, inp);
       if (!risk || !risk.risky) return;
-      const fix = planFlankFix(o, inp, { keepDensity: profile === 'speed' });
       const tag = `Flanken (${Math.round(risk.share * 100)} % der Oberfläche gerundet/geneigt)`;
+      if (lookAx === 'rough') {
+        // Rein optisch – bei Optik „egal“ nur hinweisen statt Waende/Schichten aufzustocken
+        if (!advisories.some(a => a.badge === 'Flanken')) advisories.push({
+          level: 'info', badge: 'Flanken',
+          title: `${goalName}: Infill kann an gerundeten Flanken durchscheinen`,
+          desc: `${tag}. Bei Optik „egal“ meist unwichtig. Für Sichtteile Optik „ordentlich“ oder „schön“ wählen – dann werden Wände und Deckschichten passend erhöht.`
+        });
+        return;
+      }
+      // Lightning stuetzt Flanken nicht flaechig – dort helfen nur Waende/Schichten, nicht mehr Dichte
+      const fix = planFlankFix(o, inp, { keepDensity: String(cur('sparse_infill_pattern', '')).toLowerCase() === 'lightning' });
       applyRule('wall_loops', String(fix.wall_loops), `${tag}: mehr Wände machen die Haut über dem Infill dicker – das Füllmuster scheint nicht mehr durch.`, 'min');
       applyRule('top_shell_layers', String(fix.top_shell_layers), `${tag}: mehr Deckschichten schließen geneigte Flächen nach oben.`, 'min');
       applyRule('bottom_shell_layers', String(fix.bottom_shell_layers), `${tag}: mehr Bodenschichten schließen geneigte Flächen nach unten (Unterseite der Rundungen).`, 'min');
@@ -1390,12 +1520,16 @@ function runOptimization(dry) {
     });
   }
 
-  // 6. Druckbetthaftung & Anti-Warping
+  // 6. Druckbetthaftung, Anti-Warping & Schlankheits-Kühlung
   const allOrigObjects = workPlates.flatMap(p => p.objects);
   const hasTallSlenderPart = allOrigObjects.some(o => {
     const minFoot = Math.min(o.footprint.x, o.footprint.y);
     return o.size.z > 25 && (o.size.z / minFoot) > 3.0;
   });
+
+  if (hasTallSlenderPart) {
+    applyRule('slow_down_layer_time', '8', 'Hohe/schlanke Geometrie: mindestens 8 s pro Schicht, damit schmale Querschnitte vor der nächsten Schicht auskühlen.', 'min');
+  }
 
   if (adhesionMode === 'none') {
     applyRule('brim_type', 'no_brim', 'Brim auf Benutzerwunsch deaktiviert.');
@@ -1415,7 +1549,7 @@ function runOptimization(dry) {
     }
   }
 
-  // 7. Druckplatten-Typ
+  // 7. Druckplatten-Typ & Stütz-Z-Abstand
   if (plateChoice !== 'auto') {
     applyRule('curr_bed_type', plateChoice, `Druckplatte auf "${plateChoice}" gesetzt.`);
     if (plateChoice === 'High Temp Plate' && ['petg', 'petg_cf', 'tpu'].includes(matChoice)) {
@@ -1429,7 +1563,52 @@ function runOptimization(dry) {
   }
 
   if (strategy === 'sequential') {
-    applyRule('print_sequence', 'by object', 'Sequenzieller Druck Objekt-für-Objekt (weniger Leerfahrten & Stringing).');
+    applyRule('print_sequence', 'by object', 'Sequenzieller Druck Objekt-für-Objekt (weniger Leerfahrten & Stringing; Teile nach Höhe sortiert).');
+  }
+
+  // 7b. Optik „egal“: zu langsam eingestellte Dateien auf P2S-Standardtempo anheben – nie über eine Obergrenze
+  //     (Material, Filigran-Schutz, Passung …); den Rest begrenzt danach der Volumenstrom-Deckel.
+  if (lookAx === 'rough') {
+    const P2S_STD = { outer_wall_speed: 200, inner_wall_speed: 300, sparse_infill_speed: 270, internal_solid_infill_speed: 250, top_surface_speed: 200 };
+    Object.entries(P2S_STD).forEach(([k, v]) => {
+      const tgt = Math.min(v, caps[k] === undefined ? Infinity : caps[k]);
+      const cur = toNum(plan[k] ? plan[k].scalar : getScalarOrig(k, v), v);
+      if (cur < tgt) applyRule(k, String(tgt), `${goalName}: Tempo von ${cur} auf ${tgt} mm/s (P2S-Standard) – die Datei war langsamer eingestellt.`, 'min');
+    });
+  }
+
+  // 8. Physikalische Kopplung: Stütz-Z-Abstand & Volumenstrom-Speed-Deckel
+  {
+    const effLh = toNum(plan.layer_height ? plan.layer_height.scalar : getScalarOrig('layer_height', 0.2), 0.2);
+    const effLw = toNum(plan.line_width ? plan.line_width.scalar : getScalarOrig('line_width', +(activeNozzle * 1.05).toFixed(2)), +(activeNozzle * 1.05).toFixed(2));
+    const supportActive = String(plan.enable_support ? plan.enable_support.scalar : getScalarOrig('enable_support', '0')) === '1';
+
+    if (supportActive) {
+      const baseZ = ['petg', 'petg_cf', 'tpu', 'pa_cf'].includes(matChoice) ? 0.24 : 0.20;
+      const zDist = Math.max(effLh, baseZ).toFixed(2);
+      applyRule('support_top_z_distance', zDist, `Stütz-Z-Abstand (${zDist} mm, abgestimmt auf Schichthöhe & ${matChoice.toUpperCase().replace('_', '-')}): verhindert Verschweißen der Stützen.`, 'min');
+    }
+
+    const activeMvs = toNum(
+      plan.filament_max_volumetric_speed
+        ? plan.filament_max_volumetric_speed.scalar
+        : getScalarOrig('filament_max_volumetric_speed', (MATERIAL_THERMAL[matChoice] || MATERIAL_THERMAL.pla).mvs),
+      (MATERIAL_THERMAL[matChoice] || MATERIAL_THERMAL.pla).mvs
+    );
+    if (activeMvs > 0 && effLh > 0 && effLw > 0) {
+      // Jede Linienart mit ihrer eigenen Breite (Infill/Innenwand sind meist breiter als die Außenwand)
+      const lwOf = (k) => {
+        const raw = plan[k] ? plan[k].scalar : getScalarOrig(k, 0);
+        const v = String(raw).endsWith('%') ? activeNozzle * toNum(raw, 0) / 100 : toNum(raw, 0);
+        return v > 0 ? v : effLw;
+      };
+      [['sparse_infill_speed', 'sparse_infill_line_width', 'Infill'], ['inner_wall_speed', 'inner_wall_line_width', 'Innenwand'],
+       ['outer_wall_speed', 'outer_wall_line_width', 'Außenwand']].forEach(([k, lk, name]) => {
+        const w = lwOf(lk);
+        const vCap = Math.max(25, Math.floor(activeMvs / (effLh * w)));
+        applyRule(k, String(vCap), `Volumenstrom-Deckel (${activeMvs} mm³/s bei ${effLh}×${w} mm): begrenzt ${name}-Tempo auf ${vCap} mm/s – schneller kann die Düse nicht schmelzen.`, 'max');
+      });
+    }
   }
 
   const proposals = [];
@@ -1457,7 +1636,7 @@ function runOptimization(dry) {
 
   const effCfg = buildEffectiveSettings();
   const effectiveAvoidAux = avoidAux || forceAuxFanProtection;
-  appState.optimizedPlates = optimizePlatesLayout(
+  appState.optimizedPlates = (opts && opts.skipLayout) ? workPlates : optimizePlatesLayout(
     workPlates,
     effCfg,
     { strategy, gap, allowRot, avoidAux: effectiveAvoidAux }
@@ -1498,7 +1677,7 @@ function buildEffectiveSettings() {
   return merged;
 }
 
-// --- 2D PLATE PACKER ---
+// --- 2D PLATE PACKER (Multi-Start Convex-Hull Nesting + Brim/Seq-aware Gap) ---
 function cloneObjectForPacking(obj) {
   return {
     objectId: obj.objectId,
@@ -1617,9 +1796,24 @@ function optimizePlatesLayout(originalPlates, effCfg, opts) {
   const primeEnabled = String(getVal(effCfg, 'prime_tower_enable', '0')) === '1' && filaments.length > 1;
   const primeW = toNum(getVal(effCfg, 'prime_tower_width'), 35);
 
+  // Effektiver Sicherheitsabstand: berücksichtigt Brim-Breite (2× Brim + 1.5 mm) und sequenziellen Druckkopf-Abstand
+  const brimType = String(getVal(effCfg, 'brim_type', 'auto_brim'));
+  const brimWidth = toNum(getVal(effCfg, 'brim_width'), 5);
+  const hasExplicitBrim = brimType !== 'no_brim' && brimType !== 'auto_brim';
+  const isSequential = opts.strategy === 'sequential' || String(getVal(effCfg, 'print_sequence', 'by layer')) === 'by object';
+  const effectiveGap = Math.max(
+    opts.gap,
+    hasExplicitBrim ? (brimWidth * 2 + 1.5) : 2.5,
+    isSequential ? 48 : 0
+  );
+
   const safeMinY = PURGE_ZONE_Y + 2;
   const safeMaxY = P2S_BED_Y - 4;
   const safeMaxX = P2S_BED_X - 4;
+
+  const primeBox = primeEnabled
+    ? { x0: P2S_BED_X - primeW - 14, y0: P2S_BED_Y - primeW - 14, x1: P2S_BED_X, y1: P2S_BED_Y }
+    : null;
 
   const hullAtCandidate = (item, x, y, rot) => {
     if (!rot) {
@@ -1632,31 +1826,21 @@ function optimizePlatesLayout(originalPlates, effCfg, opts) {
     return item.hull.map(p => [-p[1] + hdx, p[0] + hdy]);
   };
 
-  const packItemsOntoPlates = (items, startPlateId = 1, centerBias = false) => {
-    const sorted = [...items].sort((a, b) => {
-      const maxA = Math.max(a.size.x, a.size.y);
-      const maxB = Math.max(b.size.x, b.size.y);
-      if (Math.abs(maxB - maxA) > 5) return maxB - maxA;
-      return (b.size.x * b.size.y) - (a.size.x * a.size.y);
-    });
+  const overlapsPrimeBox = (x, y, w, d, margin) => {
+    if (!primeBox) return false;
+    return (x - margin < primeBox.x1 && x + w + margin > primeBox.x0 &&
+            y - margin < primeBox.y1 && y + d + margin > primeBox.y0);
+  };
 
+  // Packt eine sortierte Liste auf eine oder mehrere Platten mit echtem Convex-Hull-Nesting
+  const packOrderedItems = (sortedItems, startPlateId, centerBias) => {
     const platesOut = [];
-    let remaining = sorted;
+    let remaining = sortedItems;
     let plateNum = startPlateId;
 
     while (remaining.length > 0) {
       const notPlaced = [];
       const placedOnThisPlate = [];
-      const occupiedRects = [];
-
-      if (primeEnabled) {
-        occupiedRects.push({
-          x0: P2S_BED_X - primeW - 14,
-          y0: P2S_BED_Y - primeW - 14,
-          x1: P2S_BED_X,
-          y1: P2S_BED_Y
-        });
-      }
 
       for (const item of remaining) {
         const w0 = item.origWorldBounds.maxX - item.origWorldBounds.minX;
@@ -1670,51 +1854,54 @@ function optimizePlatesLayout(originalPlates, effCfg, opts) {
           orientations.push({ rot: true, w: d0, d: w0 });
         }
 
-        const candX = new Set([itemMinX, Math.max(itemMinX, (P2S_BED_X - w0) / 2)]);
-        const candY = new Set([safeMinY, Math.max(safeMinY, (P2S_BED_Y - d0) / 2)]);
-        occupiedRects.forEach(r => {
-          if (r.x1 + opts.gap >= itemMinX) candX.add(r.x1 + opts.gap);
-          if (r.y1 + opts.gap >= safeMinY) candY.add(r.y1 + opts.gap);
-        });
-        for (let gx = itemMinX; gx <= safeMaxX - Math.min(w0, d0); gx += 3) candX.add(gx);
-        for (let gy = safeMinY; gy <= safeMaxY - Math.min(w0, d0); gy += 3) candY.add(gy);
-
-        const xs = Array.from(candX).sort((a, b) => a - b);
-        const ys = Array.from(candY).sort((a, b) => a - b);
-
         const candidates = [];
+        const scanStep = Math.max(2, Math.min(4, Math.floor(effectiveGap / 2)));
 
         for (const ori of orientations) {
           if (itemMinX + ori.w > safeMaxX || safeMinY + ori.d > safeMaxY) continue;
 
+          // Exakte Tangenten-Koordinaten platzierter Bauteile + Ankerpunkte + feines Nesting-Raster
+          const candX = new Set([
+            itemMinX,
+            Math.max(itemMinX, Math.min(safeMaxX - ori.w, (P2S_BED_X - ori.w) / 2)),
+            safeMaxX - ori.w
+          ]);
+          const candY = new Set([
+            safeMinY,
+            Math.max(safeMinY, Math.min(safeMaxY - ori.d, (P2S_BED_Y - ori.d) / 2)),
+            safeMaxY - ori.d
+          ]);
+
+          placedOnThisPlate.forEach(p => {
+            if (p.bounds.maxX + effectiveGap <= safeMaxX - ori.w) candX.add(p.bounds.maxX + effectiveGap);
+            if (p.bounds.minX - ori.w - effectiveGap >= itemMinX) candX.add(p.bounds.minX - ori.w - effectiveGap);
+            if (p.bounds.maxY + effectiveGap <= safeMaxY - ori.d) candY.add(p.bounds.maxY + effectiveGap);
+            if (p.bounds.minY - ori.d - effectiveGap >= safeMinY) candY.add(p.bounds.minY - ori.d - effectiveGap);
+          });
+
+          for (let gx = itemMinX; gx <= safeMaxX - ori.w; gx += scanStep) candX.add(gx);
+          for (let gy = safeMinY; gy <= safeMaxY - ori.d; gy += scanStep) candY.add(gy);
+
+          const xs = Array.from(candX).sort((a, b) => a - b);
+          const ys = Array.from(candY).sort((a, b) => a - b);
+
           for (const y of ys) {
-            if (y + ori.d > safeMaxY) continue;
+            if (y < safeMinY || y + ori.d > safeMaxY) continue;
             for (const x of xs) {
               if (x < itemMinX || x + ori.w > safeMaxX) continue;
-              if (x < CUTTER_ZONE.x1 && y < CUTTER_ZONE.y1) continue; // Filament-Cutter-Sperrzone vorne links
-
-              const halfGap = opts.gap / 2;
-              const rx0 = x - halfGap, ry0 = y - halfGap;
-              const rx1 = x + ori.w + halfGap, ry1 = y + ori.d + halfGap;
-
-              let collides = false;
-              for (const occ of occupiedRects) {
-                if (rx0 < occ.x1 && rx1 > occ.x0 && ry0 < occ.y1 && ry1 > occ.y0) {
-                  collides = true;
-                  break;
-                }
-              }
-              if (collides) continue;
+              if (x < CUTTER_ZONE.x1 && y < CUTTER_ZONE.y1) continue;
+              if (overlapsPrimeBox(x, y, ori.w, ori.d, effectiveGap / 2)) continue;
 
               const cx = x + ori.w / 2;
               const cy = y + ori.d / 2;
               let score;
               if (centerBias) {
                 score = Math.hypot(cx - 145, cy - 136);
-              } else if (opts.strategy === 'sequential') {
+              } else if (isSequential) {
                 score = y * 10 + x;
               } else {
-                score = y * 2.2 + x;
+                // Kompakt nach vorne-links packen (anschließende Gruppen-Zentrierung rückt das Paket in die Bettmitte)
+                score = y * 1.8 + x;
               }
 
               candidates.push({ x, y, rot: ori.rot, w: ori.w, d: ori.d, score });
@@ -1722,60 +1909,92 @@ function optimizePlatesLayout(originalPlates, effCfg, opts) {
           }
         }
 
+        // Nach Score sortieren -> der erste kollisionsfreie Treffer ist global optimal
         candidates.sort((a, b) => a.score - b.score);
+
         let bestFit = null;
         for (const cand of candidates) {
-          const testHull = hullAtCandidate(item, cand.x, cand.y, cand.rot);
           let hullOk = true;
+          let testHull = null;
+
           for (const placed of placedOnThisPlate) {
-            if (hullDistance(testHull, placed.hull) < opts.gap) { hullOk = false; break; }
+            // Schnelles Bounding-Box-Pruning: bei AABB-Abstand >= effectiveGap ist keine Hull-Prüfung nötig
+            const dx = Math.max(0, cand.x - placed.bounds.maxX, placed.bounds.minX - (cand.x + cand.w));
+            const dy = Math.max(0, cand.y - placed.bounds.maxY, placed.bounds.minY - (cand.y + cand.d));
+            if (Math.hypot(dx, dy) >= effectiveGap) continue;
+
+            // Exakte Convex-Hull-Distanz erlaubt echtes Verschachteln diagonaler/L-förmiger Bauteile
+            if (!testHull) testHull = hullAtCandidate(item, cand.x, cand.y, cand.rot);
+            if (hullDistance(testHull, placed.hull) < effectiveGap) {
+              hullOk = false;
+              break;
+            }
           }
-          if (hullOk) { bestFit = cand; break; }
+
+          if (hullOk) {
+            bestFit = cand;
+            break;
+          }
         }
-        if (!bestFit && candidates.length > 0) bestFit = candidates[0];
 
         if (bestFit) {
           const clone = cloneObjectForPacking(item);
           placeCloneAt(clone, bestFit.x, bestFit.y, bestFit.rot, plateNum);
           placedOnThisPlate.push(clone);
-          occupiedRects.push({
-            x0: bestFit.x - opts.gap / 2,
-            y0: bestFit.y - opts.gap / 2,
-            x1: bestFit.x + bestFit.w + opts.gap / 2,
-            y1: bestFit.y + bestFit.d + opts.gap / 2
-          });
+        } else if (placedOnThisPlate.length === 0) {
+          // Einzelbauteil größer als sicherer Innenbereich -> mittig platzieren (wird durch evaluatePlateLayout markiert)
+          const clone = cloneObjectForPacking(item);
+          const fallbackX = Math.max(CUTTER_ZONE.x1 + 1, (P2S_BED_X - w0) / 2);
+          const fallbackY = Math.max(safeMinY, (P2S_BED_Y - d0) / 2);
+          placeCloneAt(clone, fallbackX, fallbackY, false, plateNum);
+          placedOnThisPlate.push(clone);
         } else {
-          if (placedOnThisPlate.length === 0 && notPlaced.length === 0) {
-            const clone = cloneObjectForPacking(item);
-            placeCloneAt(clone, Math.max(4, (P2S_BED_X - w0) / 2), Math.max(18, (P2S_BED_Y - d0) / 2), false, plateNum);
-            placedOnThisPlate.push(clone);
-          } else {
-            notPlaced.push(item);
-          }
+          // Passt nicht kollisionsfrei auf diese Platte -> sauber auf nächste Platte verschieben
+          notPlaced.push(item);
         }
       }
 
-      // Einzelnes Bauteil gehört in die Mitte (gleichmäßige Wärme, Abstand zu Cutter/Zusatzlüfter)
-      if ((centerBias || placedOnThisPlate.length === 1) && placedOnThisPlate.length > 0) {
+      // Gesamte Bauteilgruppe auf der Platte richtung Bett-Mitte zentrieren (unter Wahrung aller Sperrzonen)
+      if (placedOnThisPlate.length > 0 && !isSequential) {
         const grpMinX = arrMin(placedOnThisPlate, o => o.bounds.minX);
         const grpMaxX = arrMax(placedOnThisPlate, o => o.bounds.maxX);
         const grpMinY = arrMin(placedOnThisPlate, o => o.bounds.minY);
         const grpMaxY = arrMax(placedOnThisPlate, o => o.bounds.maxY);
-        const targetCenterX = 144;
+
+        const targetCenterX = opts.avoidAux ? 144 : 128;
         const targetCenterY = 136;
         let shiftX = targetCenterX - (grpMinX + grpMaxX) / 2;
         let shiftY = targetCenterY - (grpMinY + grpMaxY) / 2;
 
-        const minAllowedX = opts.avoidAux ? 40 : 12;
-        if (grpMinX + shiftX < minAllowedX) shiftX = minAllowedX - grpMinX;
-        if (grpMaxX + shiftX > safeMaxX) shiftX = safeMaxX - grpMaxX;
-        if (grpMinY + shiftY < safeMinY) shiftY = safeMinY - grpMinY;
-        if (grpMaxY + shiftY > safeMaxY) shiftY = safeMaxY - grpMaxY;
+        // Alle individuellen Schutzabstände jedes Bauteils einhalten
+        let minAllowedShiftX = -Infinity;
+        let maxAllowedShiftX = safeMaxX - grpMaxX;
+        let minAllowedShiftY = safeMinY - grpMinY;
+        let maxAllowedShiftY = safeMaxY - grpMaxY;
+
+        placedOnThisPlate.forEach(o => {
+          const partMinX = (opts.avoidAux && (hasWarpProne || Math.max(o.size.x, o.size.y) > 75))
+            ? (AUX_FAN_ZONE_X + 2)
+            : 10;
+          minAllowedShiftX = Math.max(minAllowedShiftX, partMinX - o.bounds.minX);
+        });
+
+        shiftX = Math.max(minAllowedShiftX, Math.min(maxAllowedShiftX, shiftX));
+        shiftY = Math.max(minAllowedShiftY, Math.min(maxAllowedShiftY, shiftY));
 
         if (Math.abs(shiftX) > 0.5 || Math.abs(shiftY) > 0.5) {
-          placedOnThisPlate.forEach(o => {
-            placeCloneAt(o, o.bounds.minX + shiftX, o.bounds.minY + shiftY, o.rotated90, plateNum);
+          const validShift = placedOnThisPlate.every(o => {
+            const nx0 = o.bounds.minX + shiftX;
+            const ny0 = o.bounds.minY + shiftY;
+            if (nx0 < CUTTER_ZONE.x1 && ny0 < CUTTER_ZONE.y1) return false;
+            if (overlapsPrimeBox(nx0, ny0, o.size.x, o.size.y, effectiveGap / 2)) return false;
+            return true;
           });
+          if (validShift) {
+            placedOnThisPlate.forEach(o => {
+              placeCloneAt(o, o.bounds.minX + shiftX, o.bounds.minY + shiftY, o.rotated90, plateNum);
+            });
+          }
         }
       }
 
@@ -1793,6 +2012,61 @@ function optimizePlatesLayout(originalPlates, effCfg, opts) {
     }
 
     return platesOut;
+  };
+
+  // Multi-Start Best-of-3 Bin-Packing: vergleicht verschiedene Sortier-Heuristiken und wählt das beste Layout
+  const packItemsOntoPlates = (items, startPlateId = 1, centerBias = false) => {
+    if (items.length <= 1) {
+      return packOrderedItems([...items], startPlateId, centerBias);
+    }
+
+    if (isSequential) {
+      // Sequenzieller Druck („Nach Objekt“): zwingend nach aufsteigender Höhe Z sortieren (verhindert X-Achsen-Kollision)
+      const seqSorted = [...items].sort((a, b) => {
+        if (Math.abs(a.size.z - b.size.z) > 1) return a.size.z - b.size.z;
+        return (b.size.x * b.size.y) - (a.size.x * a.size.y);
+      });
+      return packOrderedItems(seqSorted, startPlateId, false);
+    }
+
+    const sorters = [
+      // 1. Längste Kante absteigend (Longest Edge First)
+      (a, b) => {
+        const diff = Math.max(b.size.x, b.size.y) - Math.max(a.size.x, a.size.y);
+        return Math.abs(diff) > 3 ? diff : (b.size.x * b.size.y) - (a.size.x * a.size.y);
+      },
+      // 2. Standfläche absteigend (Largest Area First)
+      (a, b) => (b.size.x * b.size.y) - (a.size.x * a.size.y),
+      // 3. Umfang absteigend (Perimeter First)
+      (a, b) => (b.size.x + b.size.y) - (a.size.x + a.size.y)
+    ];
+
+    const scoreSolution = (plates) => {
+      let issuesCount = 0;
+      let spread = 0;
+      plates.forEach(pl => {
+        if (!pl.objects.length) return;
+        pl.objects.forEach(o => { issuesCount += o.issues.length; });
+        const spanX = arrMax(pl.objects, o => o.bounds.maxX) - arrMin(pl.objects, o => o.bounds.minX);
+        const spanY = arrMax(pl.objects, o => o.bounds.maxY) - arrMin(pl.objects, o => o.bounds.minY);
+        spread += spanX + spanY;
+      });
+      return plates.length * 10000 + issuesCount * 500 + spread;
+    };
+
+    let bestPlates = null;
+    let bestCost = Infinity;
+
+    for (const cmp of sorters) {
+      const candidatePlates = packOrderedItems([...items].sort(cmp), startPlateId, centerBias);
+      const cost = scoreSolution(candidatePlates);
+      if (cost < bestCost) {
+        bestCost = cost;
+        bestPlates = candidatePlates;
+      }
+    }
+
+    return bestPlates;
   };
 
   if (opts.strategy === 'fix_in_place') {
@@ -2319,7 +2593,8 @@ function buildSlicerChecks(cfg) {
   const th = MATERIAL_THERMAL[det.code];
   if (th) {
     const nt = toNum(asArray(getVal(cfg, 'nozzle_temperature'))[0], 0);
-    const bt = toNum(asArray(getVal(cfg, 'bed_temperature'))[0], 0);
+    const btKey = bedTempKey(cfg, null, false);
+    const bt = toNum(asArray(getVal(cfg, btKey))[0], 0);
     const matLabel = det.code.toUpperCase().replace('_', '-');
     if (nt > 0 && (nt < th.nozzle[0] || nt > th.nozzle[1])) {
       slicerChecks.push({
@@ -2338,7 +2613,7 @@ function buildSlicerChecks(cfg) {
         kbKey: 'bed_temperature',
         title: `Betttemperatur ${bt} °C außerhalb des ${matLabel}-Fensters (${th.bed[0]}–${th.bed[1]} °C)`,
         desc: 'Zu kalt: schlechte Haftung, Warping. Zu heiß: Elefantenfuß, Ablöseprobleme.',
-        meta: `bed_temperature = ${bt}, Material erkannt: ${det.label}`
+        meta: `${btKey} = ${bt}, Material erkannt: ${det.label}`
       });
     }
     if (th.enclosure) {

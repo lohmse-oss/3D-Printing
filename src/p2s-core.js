@@ -248,7 +248,11 @@ function evaluatePlateLayout(objects, cfg) {
     }
   });
 
-  const minRecommendedGap = hasExplicitBrim ? (brimWidth * 2 + 1.5) : 2.5;
+  const isSequential = String(cfg.print_sequence || 'by layer') === 'by object';
+  const minRecommendedGap = Math.max(
+    hasExplicitBrim ? (brimWidth * 2 + 1.5) : 2.5,
+    isSequential ? 45 : 0
+  );
   for (let i = 0; i < objects.length; i++) {
     for (let j = i + 1; j < objects.length; j++) {
       const a = objects[i], b = objects[j];
@@ -261,8 +265,14 @@ function evaluatePlateLayout(objects, cfg) {
         raiseSeverity(a, 'crit', `Kollision / Überlappung mit "${b.name}"!`);
         raiseSeverity(b, 'crit', `Kollision / Überlappung mit "${a.name}"!`);
       } else if (dist < minRecommendedGap) {
-        raiseSeverity(a, 'warn', `Sehr geringer Abstand (${dist.toFixed(1)} mm) zu "${b.name}".`);
-        raiseSeverity(b, 'warn', `Sehr geringer Abstand (${dist.toFixed(1)} mm) zu "${a.name}".`);
+        const reasonTag = isSequential
+          ? `Sequenzieller Druck („Nach Objekt“): Abstand (${dist.toFixed(1)} mm) zu "${b.name}" zu gering für den Druckkopf (≥ 45 mm nötig).`
+          : `Sehr geringer Abstand (${dist.toFixed(1)} mm) zu "${b.name}"${hasExplicitBrim ? ` (Brim-Überlappung bei ${brimWidth} mm Brim)` : ''}.`;
+        const reasonTagB = isSequential
+          ? `Sequenzieller Druck („Nach Objekt“): Abstand (${dist.toFixed(1)} mm) zu "${a.name}" zu gering für den Druckkopf (≥ 45 mm nötig).`
+          : `Sehr geringer Abstand (${dist.toFixed(1)} mm) zu "${a.name}"${hasExplicitBrim ? ` (Brim-Überlappung bei ${brimWidth} mm Brim)` : ''}.`;
+        raiseSeverity(a, 'warn', reasonTag);
+        raiseSeverity(b, 'warn', reasonTagB);
       }
     }
   }
@@ -300,14 +310,44 @@ function computeAuditScore(checks) {
 // COACH-LOGIK: Urteil, Zielvorschlag, Priorisierung, Anzeige-Helfer (ohne DOM)
 // =========================================================================
 
-// Einsatzziele fuer die Heimanwendung (Schluessel = interne Optimierer-Profile)
+// Einsatzziele: zwei Fragen – „Wie schön?“ (look) × „Wie fest?“ (strength) – ergeben 9 Ziele.
+// Die Achsen steuern getrennte Stellschrauben: Optik = Schichthöhe, Außenwand-Tempo/-Beschleunigung, Naht, Bügeln;
+// Festigkeit = Wände, Infill, Deck-/Bodenschichten, Temperatur. „Passgenau“ ist ein eigener Schalter.
+const GOAL_LOOKS = [
+  { id: 'rough',  label: 'egal',       hint: 'dicke Schichten, volles Tempo' },
+  { id: 'normal', label: 'ordentlich', hint: 'Standard-Schichthöhe' },
+  { id: 'fine',   label: 'schön',      hint: 'feine Schichten, ruhige Außenwand' }
+];
+const GOAL_STRENGTHS = [
+  { id: 'light',  label: 'leicht', hint: '2 Wände, wenig Infill' },
+  { id: 'normal', label: 'normal', hint: '3 Wände, 15–20 % Infill' },
+  { id: 'strong', label: 'fest',   hint: '5 Wände, 25 % Infill' }
+];
 const PURPOSES = {
-  balanced:  { label: 'Alltag & Deko',      desc: 'Solide Allround-Einstellung für die meisten Drucke.' },
-  strength:  { label: 'Hält was aus',        desc: 'Halter, Klammern, Werkzeug – mechanisch belastbar.' },
-  stiffness: { label: 'Passgenau',           desc: 'Gewinde, Bohrungen, Steckverbindungen und Gehäuse.' },
-  quality:   { label: 'Schönste Optik',      desc: 'Glatte Oberflächen für Sichtteile, Figuren und Geschenke.' },
-  speed:     { label: 'Schnell & sparsam',   desc: 'Prototypen und Testdrucke mit wenig Zeit und Material.' }
+  quick:    { look: 'rough',  strength: 'light',  label: 'Quick & Dirty', desc: 'Testdrucke, Kalibrierung, Entwürfe.' },
+  saver:    { look: 'normal', strength: 'light',  label: 'Sparsam',       desc: 'Organizer, Ablagen, Kleinkram.' },
+  deco:     { look: 'fine',   strength: 'light',  label: 'Deko & Figur',  desc: 'Vasen, Figuren, Geschenke.' },
+  proto:    { look: 'rough',  strength: 'normal', label: 'Prototyp',      desc: 'Passform testen, Funktionsmuster.' },
+  balanced: { look: 'normal', strength: 'normal', label: 'Alltag',        desc: 'Die meisten Drucke.' },
+  quality:  { look: 'fine',   strength: 'normal', label: 'Sichtteil',     desc: 'Gehäuse, sichtbare Gebrauchsteile.' },
+  workshop: { look: 'rough',  strength: 'strong', label: 'Werkstatt',     desc: 'Halter, Lehren, Vorrichtungen – robust statt schön.' },
+  strength: { look: 'normal', strength: 'strong', label: 'Robust',        desc: 'Haken, Klammern, Werkzeug.' },
+  premium:  { look: 'fine',   strength: 'strong', label: 'Fest & schön',  desc: 'Sichtbare Funktionsteile – dauert am längsten.' }
 };
+// Fruehere Ziele (bis 5.8) weiter verstehen
+const LEGACY_PROFILES = { speed: { profile: 'quick' }, stiffness: { profile: 'balanced', precise: true } };
+function normalizeProfile(id) {
+  if (PURPOSES[id]) return { profile: id, precise: false };
+  const l = LEGACY_PROFILES[id];
+  return l ? { profile: l.profile, precise: !!l.precise } : { profile: 'balanced', precise: false };
+}
+function goalAxes(id) {
+  const p = PURPOSES[normalizeProfile(id).profile];
+  return { look: p.look, strength: p.strength };
+}
+function profileFromAxes(look, strength) {
+  return Object.keys(PURPOSES).find(k => PURPOSES[k].look === look && PURPOSES[k].strength === strength) || 'balanced';
+}
 
 // Gesamturteil aus einem Audit-Score ({score, crit, warn, info})
 function computeVerdict(scoreInfo) {
@@ -340,16 +380,18 @@ function annotateFindings(before, after) {
 function suggestPurpose(fileName, objectNames, materialCode) {
   const text = [fileName].concat(objectNames || []).join(' ').toLowerCase();
   const rules = [
-    ['strength',  /halter|klammer|clip|hook|haken|bracket|mount|gear|zahnrad|hinge|scharnier|handle|griff|tool|werkzeug|spanner|lever|hebel/, 'Name deutet auf ein belastetes Funktionsteil hin'],
-    ['stiffness', /gewinde|thread|schraube|screw|bolt|mutter|nut|deckel|lid|gehäuse|gehaeuse|case|enclosure|box|adapter|connector|stecker|socket|fit|passung/, 'Name deutet auf Passungen oder ein Gehäuse hin'],
-    ['quality',   /vase|bowl|schale|figur|figure|statue|deko|decor|lamp|lampe|miniatur|mini|dragon|drache|tree|baum|art|sculpt|skulptur|logo|schild|sign|geschenk|gift/, 'Name deutet auf ein Sicht- oder Dekoteil hin'],
-    ['speed',     /test|calib|kalib|proto|benchy|sample|probe|draft|entwurf/, 'Name deutet auf einen Test- oder Prototypdruck hin']
+    ['workshop', false, /lehre|jig|vorrichtung|fixture|spannvorrichtung|bohrschablone|schablone|werkbank/, 'Name deutet auf ein Werkstatt-Hilfsmittel hin – robust statt schön'],
+    ['strength', false, /halter|klammer|clip|hook|haken|bracket|mount|gear|zahnrad|hinge|scharnier|handle|griff|tool|werkzeug|spanner|lever|hebel/, 'Name deutet auf ein belastetes Funktionsteil hin'],
+    ['balanced', true,  /gewinde|thread|schraube|screw|bolt|mutter|nut|deckel|lid|gehäuse|gehaeuse|case|enclosure|box|adapter|connector|stecker|socket|fit|passung/, 'Name deutet auf Passungen oder ein Gehäuse hin – „Passgenau“ ist eingeschaltet'],
+    ['deco',     false, /vase|bowl|schale|figur|figure|statue|deko|decor|lamp|lampe|miniatur|mini|dragon|drache|tree|baum|art|sculpt|skulptur|logo|schild|sign|geschenk|gift/, 'Name deutet auf ein Deko- oder Sichtteil hin'],
+    ['proto',    false, /proto|entwurf|muster|mockup/, 'Name deutet auf einen Prototyp hin'],
+    ['quick',    false, /test|calib|kalib|benchy|sample|probe|draft/, 'Name deutet auf einen Testdruck hin']
   ];
-  for (const [profile, re, why] of rules) {
-    if (re.test(text)) return { profile, reason: why };
+  for (const [profile, precise, re, why] of rules) {
+    if (re.test(text)) return { profile, precise, reason: why };
   }
-  if (materialCode === 'tpu') return { profile: 'balanced', reason: 'TPU wird mit schonenden Standardwerten gedruckt' };
-  return { profile: 'balanced', reason: null };
+  if (materialCode === 'tpu') return { profile: 'balanced', precise: false, reason: 'TPU wird mit schonenden Standardwerten gedruckt' };
+  return { profile: 'balanced', precise: false, reason: null };
 }
 
 // Kurzanzeige fuer Slicer-Werte: ["0.2","0.2"] -> 0.2, lange Werte kuerzen
@@ -484,22 +526,160 @@ const FILAMENT_AREA_MM2 = Math.PI * 1.75 * 1.75 / 4; // 1,75-mm-Filament
 
 // Grobe Verbrauchs-/Zeitschaetzung aus Mesh-Volumen und Slicer-Parametern.
 // p: { volume, area (mm³/mm²), height (mm), wallLoops, lineWidth, topLayers, bottomLayers, layerHeight,
-//      infillDensity (0..1), materialCode, speedFactor }
+//      infillDensity (0..1), materialCode, speedFactor,
+//      speeds?: { outer, inner, infill, top, solid } (mm/s aus der Datei), mvs? (mm³/s aus der Datei),
+//      lineWidths?: { outer, inner, infill, top, solid }, accel?: { outer, def } (mm/s²),
+//      topThickness?, bottomThickness? (mm), ironing?: { speed, spacing } }
+// Mit `speeds` rechnet die Zeit je Linienart aus dem echten Tempo, gedeckelt durch den Volumenstrom
+// (v_eff = min(v, MVS / (Schichthoehe × Linienbreite))) – Schnell/Optik-Ziele wirken so ueber ihre Parameter,
+// nicht ueber einen pauschalen Faktor.
 function estimatePrint(p) {
   const props = MATERIAL_PROPS[p.materialCode] || MATERIAL_PROPS.pla;
-  const mvs = (MATERIAL_THERMAL[p.materialCode] || MATERIAL_THERMAL.pla).mvs;
-  const wallT = p.wallLoops * p.lineWidth;
-  const tbT = ((p.topLayers + p.bottomLayers) / 2) * p.layerHeight;
-  const shell = Math.min(p.volume, p.area * 0.65 * wallT + p.area * 0.35 * tbT);
-  const infill = Math.max(0, p.volume - shell) * Math.max(0, Math.min(1, p.infillDensity));
-  const mm3 = shell + infill;
-  const seconds = mm3 / (0.5 * mvs * (p.speedFactor || 1)) + (p.height / p.layerHeight) * 2.5;
-  return {
-    mm3,
-    grams: (mm3 / 1000) * props.density,
-    meters: mm3 / FILAMENT_AREA_MM2 / 1000,
-    seconds
+  const mvsMat = (MATERIAL_THERMAL[p.materialCode] || MATERIAL_THERMAL.pla).mvs;
+  const lh = p.layerHeight;
+  if (!p.speeds) {
+    const wallT = p.wallLoops * p.lineWidth;
+    const tbT = ((p.topLayers + p.bottomLayers) / 2) * lh;
+    const shell = Math.min(p.volume, p.area * 0.65 * wallT + p.area * 0.35 * tbT);
+    const infill = Math.max(0, p.volume - shell) * Math.max(0, Math.min(1, p.infillDensity));
+    const mm3 = shell + infill;
+    const seconds = mm3 / (0.5 * mvsMat * (p.speedFactor || 1)) + (p.height / lh) * 2.5;
+    return { mm3, grams: (mm3 / 1000) * props.density, meters: mm3 / FILAMENT_AREA_MM2 / 1000, seconds };
+  }
+  const lw = Object.assign({ outer: p.lineWidth, inner: p.lineWidth, infill: p.lineWidth, top: p.lineWidth, solid: p.lineWidth }, p.lineWidths || {});
+  const side = p.area * 0.65, hor = p.area * 0.175; // Flanken/Seiten vs. obere bzw. untere Flaechen
+  const topT = Math.max(p.topLayers * lh, p.topThickness || 0);
+  const botT = Math.max(p.bottomLayers * lh, p.bottomThickness || 0);
+  const vol = {
+    outer: side * lw.outer,
+    inner: side * Math.max(0, p.wallLoops - 1) * lw.inner,
+    top: hor * topT,
+    solid: hor * botT
   };
+  let shell = vol.outer + vol.inner + vol.top + vol.solid;
+  if (shell > p.volume) { const k = p.volume / shell; for (const f in vol) vol[f] *= k; shell = p.volume; }
+  const pat = INFILL_PATTERNS[String(p.pattern || '').toLowerCase()] || { seg: 15, vol: 1 };
+  vol.infill = Math.max(0, p.volume - shell) * Math.max(0, Math.min(1, p.infillDensity)) * pat.vol;
+  const mvs = p.mvs > 0 ? p.mvs : mvsMat;
+  // Beschleunigung: kurze Segmente (~15 mm) erreichen bei a das Tempo sqrt(a*L) nicht – grob beruecksichtigt
+  const acc = p.accel || {};
+  const accCap = (a, seg) => (a > 0 ? Math.sqrt(a * (seg || 15)) : Infinity);
+  // Infill: Segmentlaenge je Muster – Gyroid/Waben bestehen aus kurzen Kurven und erreichen das Tempo selten
+  const capFor = { outer: accCap(acc.outer || acc.def), inner: accCap(acc.def), infill: accCap(acc.infill || acc.def, pat.seg), top: accCap(acc.top || acc.def), solid: accCap(acc.def) };
+  let seconds = 0;
+  const eff = {};
+  for (const f of Object.keys(vol)) {
+    const v = p.speeds[f] > 0 ? p.speeds[f] : 150;
+    eff[f] = Math.min(v, mvs / (lh * lw[f]), capFor[f]);
+    seconds += vol[f] / (eff[f] * lh * lw[f]);
+  }
+  if (p.ironing) seconds += hor / (Math.max(0.05, p.ironing.spacing || 0.15) * Math.max(5, p.ironing.speed || 30));
+  seconds += (p.height / lh) * 2.5;
+  const mm3 = vol.outer + vol.inner + vol.top + vol.solid + vol.infill;
+  return { mm3, grams: (mm3 / 1000) * props.density, meters: mm3 / FILAMENT_AREA_MM2 / 1000, seconds, effSpeeds: eff };
+}
+
+// Rundheit des Grundriss-Umrisses (konvexe Huelle): 4πA/U² – Kreis 1, Quadrat 0,785, 2:1-Rechteck 0,70
+function hullCircularity(hull) {
+  if (!hull || hull.length < 3) return 0;
+  let a = 0, per = 0;
+  for (let i = 0; i < hull.length; i++) {
+    const [x1, y1] = hull[i], [x2, y2] = hull[(i + 1) % hull.length];
+    a += x1 * y2 - x2 * y1;
+    per += Math.hypot(x2 - x1, y2 - y1);
+  }
+  a = Math.abs(a) / 2;
+  return per > 0 ? Math.min(1, 4 * Math.PI * a / (per * per)) : 0;
+}
+
+// Fuellmuster: Anzeigename, typische Segmentlaenge (mm; kurze, kurvige Wege bremsen ueber die Beschleunigung)
+// und Mengenfaktor (Lightning/Adaptive stuetzen nur dort, wo es noetig ist)
+const INFILL_PATTERNS = {
+  grid:          { label: 'Gitter',          seg: 30, vol: 1 },
+  crosshatch:    { label: 'Crosshatch',      seg: 12, vol: 1 },
+  gyroid:        { label: 'Gyroid',          seg: 4,  vol: 1 },
+  lightning:     { label: 'Blitz (Lightning)', seg: 8, vol: 0.35 },
+  cubic:         { label: 'Kubisch',         seg: 25, vol: 1 },
+  adaptivecubic: { label: 'Adaptiv kubisch', seg: 20, vol: 0.7 },
+  triangles:     { label: 'Dreiecke',        seg: 25, vol: 1 },
+  'tri-hexagon': { label: 'Tri-Hexagon',     seg: 20, vol: 1 },
+  honeycomb:     { label: 'Waben',           seg: 3,  vol: 1 },
+  '3dhoneycomb': { label: '3D-Waben',        seg: 4,  vol: 1 },
+  'zig-zag':     { label: 'Zickzack',        seg: 30, vol: 1 },
+  line:          { label: 'Linien',          seg: 30, vol: 1 },
+  rectilinear:   { label: 'Linien',          seg: 30, vol: 1 },
+  alignedrectilinear: { label: 'Linien (ausgerichtet)', seg: 30, vol: 1 },
+  concentric:    { label: 'Konzentrisch',    seg: 10, vol: 1 },
+  crosszag:      { label: 'Cross Zag',       seg: 20, vol: 1 }
+};
+const SURFACE_PATTERNS = {
+  monotonicline: 'Monoton (Linie)', monotonic: 'Monoton', 'zig-zag': 'Zickzack', rectilinear: 'Linien', alignedrectilinear: 'Linien (ausgerichtet)',
+  concentric: 'Konzentrisch', archimedeanchords: 'Spirale (Archimedes)', octagramspiral: 'Sternspirale', hilbertcurve: 'Hilbert-Kurve'
+};
+function patternLabel(key) {
+  const k = String(key || '').toLowerCase();
+  return (INFILL_PATTERNS[k] && INFILL_PATTERNS[k].label) || SURFACE_PATTERNS[k] || String(key || '–');
+}
+
+// Muster je Festigkeit: leicht = Lightning (stuetzt nur Oberseiten), normal = Crosshatch (kreuzungsfrei, zuegig),
+// fest = Gyroid (gleich fest in alle Richtungen). Passgenau/leicht -> Crosshatch (Lightning traegt keine Waende).
+function chooseInfillPattern(strengthAxis, origPattern, opts) {
+  const o = opts || {};
+  const cur = String(origPattern || 'grid').toLowerCase();
+  const crossing = ['grid', 'triangles', 'stars', 'cubic'].includes(cur);
+  if (strengthAxis === 'strong') return 'gyroid';
+  if (strengthAxis === 'light') return o.precise ? 'crosshatch' : 'lightning';
+  return crossing ? 'crosshatch' : cur;
+}
+
+// Radiales Deck-/Bodenmuster nur fuer runde Teile mit nennenswerter flacher Flaeche (sonst Streifen-/Zentrumsprobleme)
+const ROUND = { MIN_CIRC: 0.88, MIN_FLAT: 0.08 };
+function radialSurfaceFit(objects, side) {
+  const objs = (objects || []).filter(o => o && o.hull);
+  if (!objs.length) return false;
+  return objs.every(o => {
+    const fl = o.flank || {};
+    const flat = side === 'bottom' ? fl.flatDown : fl.flatUp;
+    return hullCircularity(o.hull) >= ROUND.MIN_CIRC && (flat || 0) >= ROUND.MIN_FLAT;
+  });
+}
+
+// Bett-Temperatur: Bambu Studio speichert sie je Plattentyp (textured_plate_temp, hot_plate_temp, …),
+// einen Schluessel "bed_temperature" gibt es dort nicht. Liefert den Schluessel fuer die aktive Platte.
+const BED_TEMP_KEYS = {
+  'Textured PEI Plate': 'textured_plate_temp',
+  'High Temp Plate': 'hot_plate_temp',
+  'Engineering Plate': 'eng_plate_temp',
+  'Cool Plate': 'cool_plate_temp',
+  'Textured Cool Plate': 'textured_cool_plate_temp',
+  'Supertack Plate': 'supertack_plate_temp',
+  'Cool Plate SuperTack': 'supertack_plate_temp'
+};
+function bedTempKey(cfg, bedType, initial) {
+  const sfx = initial ? '_initial_layer' : '';
+  const has = (k) => cfg && Object.prototype.hasOwnProperty.call(cfg, k);
+  const type = String(bedType || getVal(cfg || {}, 'curr_bed_type', '') || '');
+  const k = BED_TEMP_KEYS[type];
+  if (k && (has(k + sfx) || !has('bed_temperature' + sfx))) return k + sfx;
+  if (has('bed_temperature' + sfx)) return 'bed_temperature' + sfx; // z. B. reine .json-Einstellungen anderer Slicer
+  return (k || 'textured_plate_temp') + sfx;
+}
+
+// Was ein Ziel bewirkt, in zwei Kennzahlen von 1 (schwach) bis 5 (stark) – rein aus den effektiven Parametern.
+// p: { layerHeight, nozzle, outerSpeed, outerAccel, ironing (bool), scarf (bool),
+//      wallMm, topMm, bottomMm, infill (0..100), pattern }
+function goalRatings(p) {
+  const clamp = (v) => Math.round(Math.max(1, Math.min(5, v)) * 10) / 10;
+  const rel = p.layerHeight / Math.max(0.1, p.nozzle || 0.4); // 0,2/0,4 = 0,5
+  let surf = 5 - (rel - 0.25) * 8;                           // 0,1 mm -> 5, 0,16 -> 4,3, 0,2 -> 3, 0,24 -> 2,2, 0,28 -> 1,4
+  if (p.outerSpeed > 0) surf -= Math.max(0, Math.min(1, (p.outerSpeed - 100) / 150)); // schnelle Aussenwand: Ringing/VFA
+  if (p.outerAccel > 0 && p.outerAccel <= 3000) surf += 0.3;
+  if (p.ironing) surf += 0.3;
+  if (p.scarf) surf += 0.2;
+  const oneDir = SINGLE_DIR_INFILL.includes(String(p.pattern || '').toLowerCase()); // Linien nur in einer Richtung je Schicht
+  const str = 1 + Math.min(2, (p.wallMm || 0) / 1.1) + Math.min(1.2, (p.infill || 0) / 25 * 1.2)
+    + Math.min(0.5, Math.max(0, ((p.topMm || 0) + (p.bottomMm || 0)) / 2 - 0.6) / 0.8) - (oneDir ? 0.3 : 0);
+  return { surface: clamp(surf), strength: clamp(str) };
 }
 
 // Empfohlenes Spiel (mm pro Seite) fuer die Konstruktion/CAD je Passungsart, Material und Duese
@@ -672,14 +852,15 @@ function flankStats(flat, matrix) {
   if (!flat || !flat.length) return null;
   const n = transformNormals(flat, matrix);
   const cLo = Math.cos(FLANK.MAX_ANGLE * Math.PI / 180), cHi = Math.cos(FLANK.MIN_ANGLE * Math.PI / 180);
-  let total = 0, up = 0, down = 0;
+  let total = 0, up = 0, down = 0, flatUp = 0, flatDown = 0;
   for (let i = 0; i + 3 < n.length; i += 4) {
     const a = n[i + 3], cz = n[i + 2], ac = Math.abs(cz);
     total += a;
     if (ac >= cLo && ac <= cHi) { if (cz > 0) up += a; else down += a; }
+    else if (ac > cHi) { if (cz > 0) flatUp += a; else flatDown += a; } // (fast) waagerechte Deck-/Bodenflaechen
   }
   if (total <= 0) return null;
-  return { up: up / total, down: down / total, share: (up + down) / total };
+  return { up: up / total, down: down / total, share: (up + down) / total, flatUp: flatUp / total, flatDown: flatDown / total };
 }
 
 // Relevante Slicer-Werte aus einem Getter (Config oder Optimierer-Plan) einsammeln
@@ -820,8 +1001,8 @@ if (typeof module !== 'undefined' && module.exports) {
     computeConvexHull, pointToSegmentDist, segmentsIntersect, pointInPolygon, hullDistance,
     ViewerGeometry2D, evaluatePlateLayout, detectMaterialCategory, computeAuditScore,
     crc32, patchZip, locateBuild, parseBuildItems, patchBuildItems, meanThickness, isFiligree, FLANK, transformNormals, flankStats, flankInputs, flankRisk, planFlankFix,
-    MATERIAL_PROPS, estimatePrint, fitClearance, shrinkPercent, transformDet,
+    MATERIAL_PROPS, estimatePrint, hullCircularity, INFILL_PATTERNS, SURFACE_PATTERNS, patternLabel, chooseInfillPattern, ROUND, radialSurfaceFit, bedTempKey, BED_TEMP_KEYS, goalRatings, fitClearance, shrinkPercent, transformDet,
     scaledObjectCopy, maxFitScalePercent, computeScaledWalls, computeScaledShell, estimateScaleEffort,
-    PURPOSES, computeVerdict, findingKey, annotateFindings, suggestPurpose, shortValue, friendlyParamName, paramRank
+    PURPOSES, GOAL_LOOKS, GOAL_STRENGTHS, normalizeProfile, goalAxes, profileFromAxes, computeVerdict, findingKey, annotateFindings, suggestPurpose, shortValue, friendlyParamName, paramRank
   };
 }

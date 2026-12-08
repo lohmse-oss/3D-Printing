@@ -20,7 +20,7 @@ const PARAM_KB = {
     what: 'Bestimmt die geometrische Innenstruktur, mit der Hohlräume zwischen den Wänden ausgefüllt werden.',
     effect: 'Beeinflusst Druckzeit, Vibrationsverhalten bei hohen CoreXY-Geschwindigkeiten, gleichmäßige Lastverteilung (Isotropie) und die Abstützung der Deckschichten.',
     pitfalls: 'Kreuzende Muster wie "grid", "triangles" oder "cubic" kreuzen sich auf derselben Schichthöhe. Bei hohen P2S-Geschwindigkeiten rattert die Düse über diese Kreuzungspunkte – Gefahr von Schrittverlusten oder abgerissenen Teilen!',
-    bestPractice: '"gyroid" für maximale Festigkeit in alle Richtungen (kreuzungsfrei, schont die Düse) oder "crosshatch" für hohe Steifigkeit bei noch schnellerer Druckzeit.'
+    bestPractice: 'Belastete Teile: "gyroid" – gleich fest in alle Richtungen, aber durch kurze, kurvige Wege langsamer. Alltag: "crosshatch" – kreuzungsfrei und zügig. Unbelastete Deko/Testdrucke: "lightning" – stützt nur die Oberseiten und spart rund zwei Drittel Infill, trägt aber keine Last. "adaptivecubic" spart Material, stützt bei komplexer Geometrie aber teils schlecht.'
   },
   sparse_infill_density: {
     key: 'sparse_infill_density',
@@ -250,7 +250,17 @@ const PARAM_KB = {
     what: 'Legt das Linienmuster der sichtbaren obersten Schicht fest.',
     effect: 'Bestimmt, wie das Licht auf der Oberseite reflektiert wird und ob an Aussparungen/Löchern sichtbare Übergangsnähte entstehen.',
     pitfalls: 'Normales "rectilinear" druckt Teilbereiche aus unterschiedlichen Richtungen – dadurch entstehen hässliche Glanz-Stufen rund um Schraubenlöcher.',
-    bestPractice: '"monotonicline" druckt alle Bahnen konsequent in derselben Richtung und liefert ein absolut homogenes Oberflächenbild.'
+    bestPractice: '"monotonicline" druckt alle Bahnen konsequent in derselben Richtung und liefert ein homogenes Oberflächenbild. Bei runden Teilen mit einer flachen Deckfläche (Deckel, Untersetzer, Dosen) folgt "archimedeanchords" (Spirale) der Rundung – ohne Richtungsstreifen. Radiale Muster zentrieren sich je Teilfläche, für mehrere getrennte Flächen deshalb nicht geeignet.'
+  },
+  bottom_surface_pattern: {
+    key: 'bottom_surface_pattern',
+    title: 'Unterseiten-Muster (Bottom Surface Pattern)',
+    category: 'speed_quality',
+    catLabel: 'Speed & Oberfläche',
+    what: 'Legt das Linienmuster der untersten, auf der Platte liegenden Schicht fest.',
+    effect: 'Auf glatten Platten (Smooth PEI, Cool Plate) ist die Unterseite glänzend und zeigt das Muster deutlich; auf Textured PEI überdeckt die Plattenstruktur das Muster.',
+    pitfalls: 'Auf Textured PEI bringt ein anderes Muster optisch nichts. Radiale Muster bei eckigen oder mehrteiligen Unterseiten erzeugen mehrere unruhige Zentren.',
+    bestPractice: '"monotonic" für eckige Teile. Für runde Unterseiten auf glatter Platte "archimedeanchords" (Spirale) – sieht aus wie gedreht.'
   },
   avoid_crossing_wall: {
     key: 'avoid_crossing_wall',

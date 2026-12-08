@@ -38,6 +38,10 @@ function ok(cond, name, extra) {
   ok((await page.title()).includes('Druck-Coach'), 'Titel: P2S Druck-Coach');
   ok(await page.locator('#appFooter').isVisible(), 'Footer auch ohne Datei sichtbar');
 
+  // App-Shell (ab 5.7.0): Arbeitsschritte liegen in getrennten Panes, Navigation ueber die Menueleiste
+  // Werkzeug-Panels: Kosten und Doktor sind seit 5.7.0 standardmaessig offen -> nur oeffnen, nie zuklappen
+  const openTool = async (sel) => { if (!(await page.locator(sel).evaluate(e => e.open))) await page.click(sel + ' > summary'); };
+  const go = async (step) => { await page.click(`.nav-item[data-step="${step}"]`); await page.waitForTimeout(150); };
   console.log('Datei laden (TreeBowl12.3mf, ~11 MB / 80 MB Mesh)');
   // Main-Thread-Responsiveness: laengste Luecke zwischen zwei Animation-Frames waehrend des Ladens
   await page.evaluate(() => {
@@ -64,12 +68,14 @@ function ok(cond, name, extra) {
   const verdict = (await page.locator('.verdict-title').innerText()).trim();
   console.log(`       Urteil: ${verdict}`);
   ok(await page.locator('.score-ring').count() >= 1, 'Score-Ring vorhanden');
-  ok((await page.locator('.purpose-card').count()) === 5, 'genau 5 Einsatzziele');
-  ok(await page.locator('.purpose-card.selected[data-profile="quality"]').count() === 1, 'Zielvorschlag fuer "TreeBowl" = Schoenste Optik');
+  ok((await page.locator('.goal-matrix .purpose-card').count()) === 9, 'Ziel-Matrix: 3 × 3 Felder (Optik × Festigkeit)');
+  ok(await page.locator('.purpose-card.selected[data-profile="deco"]').count() === 1, 'Zielvorschlag fuer "TreeBowl" = Deko & Figur');
+  ok((await page.locator('.purpose-card .cell-time').allInnerTexts()).filter(t => /Min|Std/.test(t)).length === 9, 'jedes Feld zeigt die geschaetzte Druckzeit');
+  ok(await page.locator('.gm-col.active[data-look="fine"]').count() === 1 && await page.locator('.gm-row.active[data-strength="light"]').count() === 1, 'Achsen-Kopf markiert Optik/Festigkeit des Feldes');
   ok(await page.locator('.purpose-card .tag').count() === 1, 'Vorschlag-Markierung sichtbar');
   ok((await page.locator('#materialPills .chip').count()) <= 6, 'Material: max. 6 Auswahlchips');
   ok((await page.locator('#detectedMatTag').innerText()).trim() === 'PLA', 'Material-Label ohne Duplikate');
-  ok(!(await page.locator('#expertPanel').evaluate(e => e.open)), 'Experten-Bereich standardmaessig zugeklappt');
+  ok(await page.locator('[data-pane="expert"]').evaluate(e => e.classList.contains('hidden')), 'Experten-Bereich ist ein eigener Schritt und standardmaessig nicht im Blick');
 
   // Ueberladung: sichtbare Befunde + Empfehlungen im Standard begrenzt
   const visibleItems = await page.locator('#findingsList .finding, #recoList .finding').count();
@@ -93,6 +99,7 @@ function ok(cond, name, extra) {
   ok(/Wandlinien/.test(await page.locator('#recoList').innerText()) || (await page.locator('#more-reco, [data-act="recos-more"]').count()) > 0, 'Festigkeit: Wandlinien-Empfehlung vorhanden/erreichbar');
 
   // Empfehlung abschalten
+  await go('audit');
   const cntBefore = (await page.locator('#recoCount').innerText());
   await page.locator('.switch').first().click();
   ok((await page.locator('#recoCount').innerText()) !== cntBefore, 'Empfehlung abschaltbar (Zaehler aktualisiert)');
@@ -104,13 +111,15 @@ function ok(cond, name, extra) {
     ok((await page.locator('#recoList .finding').count()) > n0, 'weitere Empfehlungen aufklappbar');
   }
 
-  // Segmente: Anordnung nicht veraendern
+  // Segmente: Anordnung nicht veraendern (Feinabstimmung im Pane "Optimieren")
+  await go('optimize');
   await page.click('.seg[data-target="layoutStrategy"] button[data-value="keep_original"]');
   await page.waitForTimeout(300);
   ok(!/Anordnung auf der Platte/.test(await page.locator('#recoList').innerText()), 'Anordnung "nicht veraendern" blendet Layout-Empfehlung aus');
   await page.click('.seg[data-target="layoutStrategy"] button[data-value="consolidate"]');
 
-  // Material per Chip
+  // Material per Chip (Pane "Optimieren")
+  await go('optimize');
   await page.click('#materialPills .chip[data-mat="petg"]');
   await page.waitForTimeout(300);
   ok(/PETG/.test(await page.locator('.verdict-card').innerText()), 'Materialwechsel (PETG) im Urteil sichtbar');
@@ -142,8 +151,9 @@ function ok(cond, name, extra) {
 
   // Werkzeuge: Kosten, Varianten, Passung
   console.log('Werkzeuge');
+  await go('tools');
   ok(/g/.test(await page.locator('#costSummary').innerText()) && /€/.test(await page.locator('#costSummary').innerText()), 'Kosten-Kurzinfo (g, €) im Kopf des Werkzeugs');
-  await page.click('#toolCost > summary');
+  await openTool('#toolCost');
   const costTxt = await page.locator('#costTable').innerText();
   ok(/Filament/.test(costTxt) && /Druckzeit/.test(costTxt) && /Kosten/.test(costTxt), 'Kostentabelle: Filament, Kosten, Druckzeit');
   const vol = await page.evaluate(() => appState.originalPlates[0].objects[0].volumeMm3);
@@ -155,27 +165,31 @@ function ok(cond, name, extra) {
   await page.fill('#costPrice', '40'); await page.press('#costPrice', 'Enter'); await page.waitForTimeout(200);
   ok(/40,00 €\/kg/.test(await page.locator('#costTable').innerText()), 'Spulenpreis wirkt auf Kosten');
 
-  await page.click('#toolVariants > summary'); await page.waitForTimeout(500);
-  ok((await page.locator('#variantsBody tbody tr').count()) === 5, 'Varianten-Vergleich: 5 Zeilen');
-  await page.click('#variantsBody [data-act="pick-profile"][data-profile="speed"]'); await page.waitForTimeout(500);
-  ok(await page.locator('.purpose-card.selected[data-profile="speed"]').count() === 1, 'Variante uebernehmen setzt das Ziel');
+  await openTool('#toolVariants'); await page.waitForTimeout(500);
+  ok((await page.locator('#variantsBody tbody tr').count()) === 9, 'Varianten-Vergleich: 9 Zeilen');
+  await page.click('#variantsBody [data-act="pick-profile"][data-profile="quick"]'); await page.waitForTimeout(500);
+  ok(await page.locator('.purpose-card.selected[data-profile="quick"]').count() === 1, 'Variante uebernehmen setzt das Ziel');
 
-  await page.click('#toolFit > summary');
+  await openTool('#toolFit');
   await page.click('#fitSeg button[data-value="thread"]'); await page.waitForTimeout(500);
   ok(/0,30 mm/.test(await page.locator('#fitHint').innerText()), 'Passung Gewinde: Spiel 0,30 mm (PLA, 0,4 mm)');
   const fitKeys = await page.evaluate(() => appState.paramDiffs.map(d => d.key).join(' '));
   ok(/precise_outer_wall/.test(fitKeys) && /xy_hole_compensation/.test(fitKeys), 'Passung: Bohrungs-Ausgleich und praezise Aussenwand');
+  await go('optimize');
   await page.click('#materialPills .chip[data-mat="abs_asa"]'); await page.waitForTimeout(500);
   ok(/schwindet/.test(await page.locator('#recoList').innerText()) && (await page.locator('[data-act="apply-scale"]').count()) === 1, 'ABS + Passung: Schwindungs-Hinweis mit Skalieren-Button');
+  await go('audit');
   await page.click('[data-act="apply-scale"]'); await page.waitForTimeout(500);
+  await go('optimize');
   ok(Number(await page.inputValue('#scalePercent')) === 100.7, 'Schwindungsausgleich setzt 100,7 %');
   await page.click('#scaleChips .chip[data-scale="100"]');
   await page.click('#materialPills .chip[data-mat="auto"]');
+  await go('tools');
   await page.click('#fitSeg button[data-value="none"]'); await page.waitForTimeout(300);
 
   // Problem-Doktor
   console.log('Problem-Doktor');
-  await page.click('#toolDoctor > summary');
+  await openTool('#toolDoctor');
   ok((await page.locator('#doctorChips .chip').count()) === 14, 'Doktor: 14 Symptome');
   await page.click('#doctorChips .chip[data-symptom="stringing"]'); await page.waitForTimeout(500);
   const docKeys = await page.evaluate(() => appState.paramDiffs.map(d => d.key).join(' '));
@@ -187,15 +201,15 @@ function ok(cond, name, extra) {
 
   // Plate, Objekte, Experte
   ok((await page.locator('#objectsTableBody tr').count()) >= 1, 'Objekttabelle gefuellt');
-  await page.click('#expertPanel > summary');
+  await go('expert');
+  ok(await page.locator('#expertPanel').evaluate(e => e.open), 'Experte: Panel im eigenen Schritt geoeffnet');
   ok((await page.locator('#rawTableBody tr').count()) > 20, 'Experte: Rohparameter-Tabelle gefuellt');
-  await page.click('#expertPanel > summary');
 
   // Parameter-Lexikon
   await page.click('#btnOpenGuide');
   ok(await page.locator('#guideSection').isVisible() && (await page.locator('#guideGrid > *').count()) >= 40, 'Parameter-Lexikon (>= 40 Eintraege)');
   await page.click('#btnCloseGuide');
-  ok(await page.locator('#verdictCard').isVisible(), 'Zurueck zum Coach');
+  ok(await page.locator('#guideSection').isHidden() && await page.locator('.nav-item.active:not(#btnOpenGuide)').count() === 1, 'Zurueck zum Coach (letzter Arbeitsschritt)');
 
   // Footer: Versions- und Release-Info
   const pkg = require(path.join(ROOT, 'package.json'));
@@ -271,8 +285,92 @@ function ok(cond, name, extra) {
     ok(res.n >= 2 && bytes.slice(0, 2).toString() === 'PK' && bytes.length > 1e6, `Bruecke: ${res.n} Etappen, ${bytes.length} Bytes, ZIP-Signatur "PK"`);
     ok(await apk.evaluate(() => window.__p2sBack() === false), 'Zurueck-Handler: ohne offenes Lexikon/Dialog = false (App darf schliessen)');
     await apk.click('#btnOpenGuide');
-    ok(await apk.evaluate(() => window.__p2sBack() === true) && await apk.locator('#verdictCard').isVisible(), 'Zurueck-Handler schliesst das Lexikon');
+    ok(await apk.evaluate(() => window.__p2sBack() === true) && await apk.locator('#guideSection').isHidden(), 'Zurueck-Handler schliesst das Lexikon');
     await apk.close();
+  }
+
+  console.log('Ziel-Wirkung (alle Einsatzziele, echte Parameter)');
+  {
+    const BOX = path.join(ROOT, 'testdata', 'Halter-Box.3mf');
+    const zp = await browser.newPage({ viewport: { width: 1400, height: 900 } });
+    zp.on('pageerror', e => errors.push(e.message));
+    await zp.goto(HTML);
+    const GOALS = ['quick', 'saver', 'deco', 'proto', 'balanced', 'quality', 'workshop', 'strength', 'premium'];
+    const GRID = { light: ['quick', 'saver', 'deco'], normal: ['proto', 'balanced', 'quality'], strong: ['workshop', 'strength', 'premium'] }; // Zeile = Festigkeit, Spalte = Optik egal/ordentlich/schoen
+    const measure = async (file, mats) => {
+      await zp.setInputFiles('#fileInput', file);
+      await zp.waitForFunction(() => document.querySelectorAll('#findingsList > *').length > 0, null, { timeout: 120000 });
+      await zp.waitForTimeout(300);
+      const out = {};
+      for (const mat of mats) {
+        await zp.click(`#materialPills .chip[data-mat="${mat}"]`); await zp.waitForTimeout(250);
+        for (const pr of GOALS) {
+          await zp.click(`.purpose-card[data-profile="${pr}"]`); await zp.waitForTimeout(250);
+          out[mat + '/' + pr] = await zp.evaluate(() => {
+            const eff = buildEffectiveSettings(), mat = currentMaterialCode(appState.settings);
+            const eo = estimateState(appState.settings, appState.originalPlates, 'balanced', mat);
+            const en = estimateState(eff, appState.optimizedPlates, appState.selectedProfile, mat);
+            return { tO: eo.total.seconds, t: en.total.seconds, gO: eo.total.grams, g: en.total.grams, r: ratingsOf(eff), r0: ratingsOf(appState.settings),
+              unknown: appState.paramDiffs.map(d => d.key).filter(k => !(k in appState.settings)) };
+          });
+        }
+      }
+      await zp.click(`#materialPills .chip[data-mat="auto"]`);
+      return out;
+    };
+    const B = await measure(BOX, ['auto']);
+    const b = (p) => B['auto/' + p];
+    const pct = (x, y) => ((y / x - 1) * 100).toFixed(0) + ' %';
+    console.log('       Halter-Box: ' + GOALS.map(p => `${p} ${pct(b(p).tO, b(p).t)} Zeit / ${pct(b(p).gO, b(p).g)} Mat. / O ${b(p).r.surface} / F ${b(p).r.strength}`).join(' | '));
+    ok(b('quick').t < b('quick').tO && b('quick').g < b('quick').gO, `Quick & Dirty: Standardteil wird schneller und leichter (${pct(b('quick').tO, b('quick').t)} Zeit, ${pct(b('quick').gO, b('quick').g)} Material)`);
+    const rows = Object.values(GRID), cols = [0, 1, 2].map(i => rows.map(r => r[i]));
+    ok(rows.every(([r, n, f]) => b(r).t <= b(n).t * 1.02 && b(n).t < b(f).t), 'Zeit je Zeile: Optik egal ≤ ordentlich < schön');
+    ok(rows.every(([r, n, f]) => b(r).r.surface <= b(n).r.surface && b(n).r.surface < b(f).r.surface), 'Oberfläche je Zeile: egal ≤ ordentlich < schön');
+    ok(cols.every(([l, n, st]) => b(l).g < b(n).g && b(n).g < b(st).g), 'Material je Spalte: leicht < normal < fest');
+    ok(cols.every(([l, n, st]) => b(l).r.strength < b(n).r.strength && b(n).r.strength < b(st).r.strength), 'Festigkeit je Spalte: leicht < normal < fest');
+    ok(b('quick').t === Math.min(...GOALS.map(p => b(p).t)) && b('premium').t === Math.max(...GOALS.map(p => b(p).t)), 'Quick & Dirty am schnellsten, Fest & schön am langsamsten');
+    // Passgenau-Schalter: kombinierbar, setzt Mass-Ausgleich
+    await zp.click('.purpose-card[data-profile="workshop"]'); await zp.check('#preciseToggle'); await zp.waitForTimeout(300);
+    const pk = await zp.evaluate(() => appState.paramDiffs.map(d => d.key));
+    ok(pk.includes('precise_outer_wall') && pk.includes('xy_hole_compensation') && pk.includes('wall_loops'), 'Passgenau + Werkstatt: präzise Außenwand und Bohrungs-Ausgleich zusätzlich');
+    await zp.uncheck('#preciseToggle'); await zp.waitForTimeout(300);
+    ok(!(await zp.evaluate(() => appState.paramDiffs.some(d => d.key === 'precise_outer_wall'))), 'Passgenau aus nimmt die Mass-Korrekturen zurueck');
+
+    // Muster je Matrixfeld (Infill nach Festigkeit, Deck-/Unterseite nach Optik und Form)
+    const pats = async (goal, precise) => {
+      await zp.click(`.purpose-card[data-profile="${goal}"]`);
+      if (precise) await zp.check('#preciseToggle'); else await zp.uncheck('#preciseToggle');
+      await zp.waitForTimeout(250);
+      return zp.evaluate(() => {
+        const e = buildEffectiveSettings(), f = k => String(Array.isArray(e[k]) ? e[k][0] : e[k]);
+        return { infill: f('sparse_infill_pattern'), top: f('top_surface_pattern'), bottom: f('bottom_surface_pattern') };
+      });
+    };
+    const setPlate = (v) => zp.evaluate((v) => { const el = document.getElementById('optPlateType'); el.value = v; el.dispatchEvent(new Event('change', { bubbles: true })); }, v);
+    const bq = await pats('quick'), bb = await pats('balanced'), bs = await pats('strength'), bQ = await pats('quality');
+    ok(bq.infill === 'lightning' && bb.infill === 'crosshatch' && bs.infill === 'gyroid', `Infill je Festigkeit: leicht Lightning / normal Crosshatch / fest Gyroid (${bq.infill} / ${bb.infill} / ${bs.infill})`);
+    ok((await pats('quick', true)).infill === 'crosshatch', 'leicht + Passgenau: Crosshatch statt Lightning');
+    ok(bQ.top === 'monotonicline' && bQ.bottom !== 'archimedeanchords', `Quader, Optik schön: Deckfläche monoton, keine Spirale (${bQ.top} / ${bQ.bottom})`);
+    ok(await zp.evaluate(() => [...document.querySelectorAll('.pat-row')].filter(r => r.offsetParent).length >= 3), 'Musterzeilen mit Bildern in den Gauges sichtbar');
+
+    // Runde Dose: radiale Deckfläche bei Optik schön, Unterseite nur auf glatter Platte
+    await zp.setInputFiles('#fileInput', path.join(ROOT, 'testdata', 'Rund-Dose.3mf'));
+    await zp.waitForFunction(() => document.querySelectorAll('#findingsList > *').length > 0 && /Dose/i.test(appState.fileName || ''), null, { timeout: 120000 });
+    await zp.waitForTimeout(300);
+    const dQ = await pats('quality'), dB = await pats('balanced'), dP = await pats('premium');
+    ok(dQ.top === 'archimedeanchords' && dP.top === 'archimedeanchords', `Runde Dose, Optik schön: Spirale auf der Deckfläche (${dQ.top})`);
+    ok(dB.top !== 'archimedeanchords', `Runde Dose, Optik ordentlich: keine Spirale (${dB.top})`);
+    ok(dQ.bottom !== 'archimedeanchords', 'Texturplatte: Unterseite bleibt linear (Textur bestimmt die Optik)');
+    await setPlate('High Temp Plate');
+    ok((await pats('quality')).bottom === 'archimedeanchords', 'glatte Platte: Spirale auch auf der Unterseite');
+    await setPlate('auto');
+
+    const T = await measure(SAMPLE, ['auto', 'petg']);
+    const tw = (p) => T['auto/' + p];
+    ok(tw('quick').t < tw('balanced').t && tw('balanced').t < tw('quality').t && tw('quality').t < tw('premium').t, 'TreeBowl (filigran): Quick < Alltag < Sichtteil < Fest & schön');
+    const unknown = [...new Set(Object.values(B).concat(Object.values(T)).flatMap(v => v.unknown))];
+    ok(unknown.length === 0, 'alle geschriebenen Parameter existieren in Bambu Studio (Projektdatei)', unknown.join(', '));
+    await zp.close();
   }
 
   console.log('Mobil (390 px)');
@@ -280,9 +378,12 @@ function ok(cond, name, extra) {
   await mob.goto(HTML);
   await mob.setInputFiles('#fileInput', SAMPLE);
   await mob.waitForFunction(() => document.querySelectorAll('#findingsList > *').length > 0, null, { timeout: 120000 });
-  for (const id of ['#toolCost', '#toolVariants', '#toolFit']) await mob.click(id + ' > summary');
-  await mob.waitForTimeout(400);
-  ok(!(await mob.evaluate(() => document.documentElement.scrollWidth > window.innerWidth)), 'kein horizontales Scrollen auf dem Handy');
+  await mob.evaluate(() => document.querySelectorAll('details.tool').forEach(d => { d.open = true; }));
+  for (const step of ['optimize', 'audit', 'tools', 'expert']) {
+    await mob.click(`.nav-item[data-step="${step}"]`);
+    await mob.waitForTimeout(300);
+    ok(!(await mob.evaluate(() => document.documentElement.scrollWidth > window.innerWidth)), `kein horizontales Scrollen auf dem Handy (${step})`);
+  }
   await mob.close();
 
   console.log('Offline / Fehlerfreiheit');
