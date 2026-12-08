@@ -297,6 +297,43 @@ const eFast = C.estimatePrint(Object.assign({}, P0, { layerHeight: 0.24, infillD
 const eFine = C.estimatePrint(Object.assign({}, P0, { layerHeight: 0.16, wallLoops: 3, speeds: Object.assign({}, P0.speeds, { outer: 90, top: 100 }), ironing: { speed: 30, spacing: 0.15 } }));
 ok(eFast.seconds < eBase.seconds && eBase.seconds < eFine.seconds, `Schnell < Standard < Optik (${(eFast.seconds / 60).toFixed(0)} / ${(eBase.seconds / 60).toFixed(0)} / ${(eFine.seconds / 60).toFixed(0)} min)`);
 ok(eFast.grams < eBase.grams, 'Schnell spart Material');
+// Muster in der Schaetzung: kurze Gyroid-Wege bremsen bei geringer Beschleunigung, Lightning spart Material
+{
+  const lowAcc = Object.assign({}, P0, { accel: { def: 2000, infill: 2000 } });
+  const eGrid = C.estimatePrint(Object.assign({}, lowAcc, { pattern: 'grid' }));
+  const eGyr = C.estimatePrint(Object.assign({}, lowAcc, { pattern: 'gyroid' }));
+  const eLight = C.estimatePrint(Object.assign({}, lowAcc, { pattern: 'lightning' }));
+  ok(eGyr.seconds > eGrid.seconds, `Gyroid langsamer als Gitter (${(eGyr.seconds / 60).toFixed(0)} / ${(eGrid.seconds / 60).toFixed(0)} min)`);
+  ok(eLight.grams < eGrid.grams && eLight.seconds < eGrid.seconds, 'Lightning spart Material und Zeit');
+  ok(C.estimatePrint(Object.assign({}, lowAcc, { pattern: 'unbekannt' })).seconds > 0, 'unbekanntes Muster -> Standardwerte');
+}
+// Muster-Auswahl je Festigkeit
+ok(C.chooseInfillPattern('strong', 'grid') === 'gyroid', 'fest -> Gyroid');
+ok(C.chooseInfillPattern('light', 'grid') === 'lightning', 'leicht -> Lightning');
+ok(C.chooseInfillPattern('light', 'grid', { precise: true }) === 'crosshatch', 'leicht + passgenau -> Crosshatch (Lightning traegt keine Waende)');
+ok(C.chooseInfillPattern('normal', 'grid') === 'crosshatch' && C.chooseInfillPattern('normal', 'cubic') === 'crosshatch', 'normal: kreuzendes Muster -> Crosshatch');
+ok(C.chooseInfillPattern('normal', 'gyroid') === 'gyroid', 'normal: kreuzungsfreies Muster bleibt');
+ok(C.patternLabel('archimedeanchords') === 'Spirale (Archimedes)' && C.patternLabel('gyroid') === 'Gyroid' && C.patternLabel('xyz') === 'xyz', 'patternLabel');
+// Rundheit und radiale Deck-/Unterseite
+{
+  const circle = Array.from({ length: 96 }, (_, i) => [30 * Math.cos(i * Math.PI / 48), 30 * Math.sin(i * Math.PI / 48)]);
+  const square = [[0, 0], [40, 0], [40, 40], [0, 40]];
+  approx(C.hullCircularity(circle), 1, 0.01, 'Rundheit Kreis');
+  approx(C.hullCircularity(square), Math.PI / 4, 0.001, 'Rundheit Quadrat');
+  ok(C.hullCircularity([[0, 0], [1, 1]]) === 0, 'Rundheit: zu wenige Punkte -> 0');
+  const disc = { hull: circle, flank: { flatUp: 0.3, flatDown: 0.3 } };
+  ok(C.radialSurfaceFit([disc], 'top') && C.radialSurfaceFit([disc], 'bottom'), 'runde Dose -> radial oben und unten');
+  ok(!C.radialSurfaceFit([{ hull: square, flank: { flatUp: 0.3, flatDown: 0.3 } }], 'top'), 'Quader -> nicht radial');
+  ok(!C.radialSurfaceFit([{ hull: circle, flank: { flatUp: 0.01, flatDown: 0.3 } }], 'top'), 'Kugelkappe ohne Deckflaeche -> nicht radial');
+  ok(!C.radialSurfaceFit([disc, { hull: square, flank: { flatUp: 0.3 } }], 'top'), 'gemischte Platte -> nicht radial');
+  ok(!C.radialSurfaceFit([], 'top'), 'leere Platte -> nicht radial');
+}
+// flankStats: waagerechte Flaechen getrennt nach oben/unten (je Dreieck: Normale x,y,z + Flaeche)
+{
+  const flat = [0, 0, 1, 10,  0, 0, -1, 6,  1, 0, 0, 4];
+  const fs = C.flankStats(flat, null);
+ok(fs && Math.abs(fs.flatUp - 0.5) < 1e-9 && Math.abs(fs.flatDown - 0.3) < 1e-9 && fs.share === 0, `flankStats: Deckel und Boden erkannt (${fs && fs.flatUp.toFixed(2)} / ${fs && fs.flatDown.toFixed(2)})`);
+}
 // Bett-Temperatur-Schluessel je Platte (Bambu kennt kein "bed_temperature")
 ok(C.bedTempKey({ curr_bed_type: 'Textured PEI Plate', textured_plate_temp: ['55'] }) === 'textured_plate_temp', 'Bett-Temperatur: Textured PEI -> textured_plate_temp');
 ok(C.bedTempKey({ curr_bed_type: 'Textured PEI Plate' }, 'High Temp Plate', true) === 'hot_plate_temp_initial_layer', 'Bett-Temperatur: gewaehlte Platte + erste Schicht');

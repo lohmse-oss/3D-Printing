@@ -1005,7 +1005,17 @@ function runOptimization(dry, opts) {
     applyRule('outer_wall_speed', '90', `${goalName}: ruhige Außenwand (≤ 90 mm/s) gegen Ringing und feine Wellen (VFA).`, 'max');
     applyRule('outer_wall_acceleration', '3000', `${goalName}: sanfte Außenwand-Beschleunigung – weniger Nachschwingen an Kanten.`, 'max');
     applyRule('top_surface_speed', '100', `${goalName}: gleichmäßiger Glanz auf Deckflächen.`, 'max');
-    applyRule('top_surface_pattern', 'monotonicline', 'Einheitliche Extrusionsrichtung ohne Streifenbildung.');
+    // Deck-/Bodenmuster: runde Teile mit flacher Flaeche bekommen ein Spiralmuster, alles andere Monoton (keine Streifen)
+    const objsNow = workPlates.flatMap(p => p.objects);
+    if (radialSurfaceFit(objsNow, 'top')) {
+      applyRule('top_surface_pattern', 'archimedeanchords', `${goalName}: runde Deckfläche – das Spiralmuster (Archimedes) folgt der Rundung, ohne Richtungsstreifen und mit gleichmäßigem Glanz.`);
+    } else {
+      applyRule('top_surface_pattern', 'monotonicline', 'Einheitliche Extrusionsrichtung ohne Streifenbildung.');
+    }
+    const bedNow = plateChoice !== 'auto' ? plateChoice : String(getScalarOrig('curr_bed_type', ''));
+    if (!/textured/i.test(bedNow) && getScalarOrig('bottom_surface_pattern', undefined) !== undefined && radialSurfaceFit(objsNow, 'bottom')) {
+      applyRule('bottom_surface_pattern', 'archimedeanchords', `${goalName}: runde Unterseite auf glatter Platte – die Unterseite glänzt und zeigt das Spiralmuster statt Linien.`);
+    }
     applyRule('ironing_type', 'top', 'Glättet die oberste Deckfläche mit heißer Düse.');
     applyRule('seam_position', 'aligned', 'Versteckt die Z-Naht an einer Bauteilkante.');
     if (String(getScalarOrig('seam_slope_type', '')) === 'none') {
@@ -1016,17 +1026,25 @@ function runOptimization(dry, opts) {
   if (strengthAx === 'light') {
     applyRule('wall_loops', '2', `${goalName}: 2 Wände genügen für unbelastete Teile.`, 'max');
     applyRule('sparse_infill_density', '10%', `${goalName}: 10 % Infill spart Material und Zeit.`, 'max');
-    applyRule('sparse_infill_pattern', 'crosshatch', 'Schnelles, kreuzungsfreies Füllmuster.');
+    if (chooseInfillPattern('light', getScalarOrig('sparse_infill_pattern', 'grid'), { precise }) === 'lightning') {
+      applyRule('sparse_infill_pattern', 'lightning', `${goalName}: Blitz-Infill (Lightning) stützt nur die Oberseiten – rund zwei Drittel weniger Infill. Für unbelastete Teile ideal, trägt aber keine Last.`);
+    } else {
+      applyRule('sparse_infill_pattern', 'crosshatch', `${goalName} + Passgenau: Crosshatch statt Lightning – die Wände brauchen für Maßhaltigkeit Halt von innen.`);
+    }
     applyRule('top_shell_layers', '4', `${goalName}: 4 Deckschichten schließen die Oberseite.`, 'max');
     applyRule('top_shell_thickness', '0.8', `${goalName}: Mindest-Deckschichtdicke 0,8 mm statt mehr Schichten.`, 'max');
     applyRule('bottom_shell_layers', '3', `${goalName}: 3 Bodenschichten.`, 'max');
   } else if (strengthAx === 'normal') {
     applyRule('wall_loops', '3', `${goalName}: 3 Wände – Wände bringen pro Gramm mehr Stabilität als Infill.`, 'min');
     applyRule('sparse_infill_density', '15%', `${goalName}: solide Basis-Fülldichte.`, 'min');
+    const patN = chooseInfillPattern('normal', getScalarOrig('sparse_infill_pattern', 'grid'));
+    if (patN !== String(getScalarOrig('sparse_infill_pattern', 'grid')).toLowerCase()) {
+      applyRule('sparse_infill_pattern', patN, `${goalName}: Crosshatch statt kreuzendem Muster – die Düse rattert nicht über eigene Linien und bleibt zügiger als Gyroid.`);
+    }
   } else {
     applyRule('wall_loops', '5', `${goalName}: 5 Wände – der wirksamste Hebel für Festigkeit (mehr als Infill).`, 'min');
     applyRule('sparse_infill_density', '25%', `${goalName}: 25 % Infill stützt die Wände; mehr bringt kaum zusätzliche Festigkeit.`, 'min');
-    applyRule('sparse_infill_pattern', 'gyroid', 'Gyroid: gleich fest in alle Richtungen.');
+    applyRule('sparse_infill_pattern', 'gyroid', `${goalName}: Gyroid ist in alle Richtungen gleich fest – kostet aber etwas Zeit (kurze, kurvige Wege).`);
     applyRule('top_shell_layers', '5', 'Verstärkte Deckschichten gegen Durchbiegen.', 'min');
     applyRule('bottom_shell_layers', '4', 'Verstärkte Bodenschichten.', 'min');
     applyRule('outer_wall_speed', '120', 'Etwas langsamer: längere Schmelzzeit verbessert die Schichthaftung.', 'max');
@@ -1049,7 +1067,7 @@ function runOptimization(dry, opts) {
   {
     const pat0 = String(getScalarOrig('sparse_infill_pattern', 'grid')).toLowerCase();
     if (['grid', 'triangles', 'stars', 'cubic'].includes(pat0) && !plan['sparse_infill_pattern']) {
-      applyRule('sparse_infill_pattern', 'gyroid', 'Kreuzungsfreies Muster verhindert Düsenrattern bei CoreXY-Speed.');
+      applyRule('sparse_infill_pattern', 'crosshatch', 'Kreuzungsfreies Muster verhindert Düsenrattern bei CoreXY-Speed.');
     }
   }
 
@@ -1493,7 +1511,8 @@ function runOptimization(dry, opts) {
         });
         return;
       }
-      const fix = planFlankFix(o, inp, { keepDensity: false });
+      // Lightning stuetzt Flanken nicht flaechig – dort helfen nur Waende/Schichten, nicht mehr Dichte
+      const fix = planFlankFix(o, inp, { keepDensity: String(cur('sparse_infill_pattern', '')).toLowerCase() === 'lightning' });
       applyRule('wall_loops', String(fix.wall_loops), `${tag}: mehr Wände machen die Haut über dem Infill dicker – das Füllmuster scheint nicht mehr durch.`, 'min');
       applyRule('top_shell_layers', String(fix.top_shell_layers), `${tag}: mehr Deckschichten schließen geneigte Flächen nach oben.`, 'min');
       applyRule('bottom_shell_layers', String(fix.bottom_shell_layers), `${tag}: mehr Bodenschichten schließen geneigte Flächen nach unten (Unterseite der Rundungen).`, 'min');

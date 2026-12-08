@@ -558,12 +558,14 @@ function estimatePrint(p) {
   };
   let shell = vol.outer + vol.inner + vol.top + vol.solid;
   if (shell > p.volume) { const k = p.volume / shell; for (const f in vol) vol[f] *= k; shell = p.volume; }
-  vol.infill = Math.max(0, p.volume - shell) * Math.max(0, Math.min(1, p.infillDensity));
+  const pat = INFILL_PATTERNS[String(p.pattern || '').toLowerCase()] || { seg: 15, vol: 1 };
+  vol.infill = Math.max(0, p.volume - shell) * Math.max(0, Math.min(1, p.infillDensity)) * pat.vol;
   const mvs = p.mvs > 0 ? p.mvs : mvsMat;
   // Beschleunigung: kurze Segmente (~15 mm) erreichen bei a das Tempo sqrt(a*L) nicht – grob beruecksichtigt
   const acc = p.accel || {};
-  const accCap = (a) => (a > 0 ? Math.sqrt(a * 15) : Infinity);
-  const capFor = { outer: accCap(acc.outer || acc.def), inner: accCap(acc.def), infill: accCap(acc.def), top: accCap(acc.top || acc.def), solid: accCap(acc.def) };
+  const accCap = (a, seg) => (a > 0 ? Math.sqrt(a * (seg || 15)) : Infinity);
+  // Infill: Segmentlaenge je Muster – Gyroid/Waben bestehen aus kurzen Kurven und erreichen das Tempo selten
+  const capFor = { outer: accCap(acc.outer || acc.def), inner: accCap(acc.def), infill: accCap(acc.infill || acc.def, pat.seg), top: accCap(acc.top || acc.def), solid: accCap(acc.def) };
   let seconds = 0;
   const eff = {};
   for (const f of Object.keys(vol)) {
@@ -575,6 +577,71 @@ function estimatePrint(p) {
   seconds += (p.height / lh) * 2.5;
   const mm3 = vol.outer + vol.inner + vol.top + vol.solid + vol.infill;
   return { mm3, grams: (mm3 / 1000) * props.density, meters: mm3 / FILAMENT_AREA_MM2 / 1000, seconds, effSpeeds: eff };
+}
+
+// Rundheit des Grundriss-Umrisses (konvexe Huelle): 4πA/U² – Kreis 1, Quadrat 0,785, 2:1-Rechteck 0,70
+function hullCircularity(hull) {
+  if (!hull || hull.length < 3) return 0;
+  let a = 0, per = 0;
+  for (let i = 0; i < hull.length; i++) {
+    const [x1, y1] = hull[i], [x2, y2] = hull[(i + 1) % hull.length];
+    a += x1 * y2 - x2 * y1;
+    per += Math.hypot(x2 - x1, y2 - y1);
+  }
+  a = Math.abs(a) / 2;
+  return per > 0 ? Math.min(1, 4 * Math.PI * a / (per * per)) : 0;
+}
+
+// Fuellmuster: Anzeigename, typische Segmentlaenge (mm; kurze, kurvige Wege bremsen ueber die Beschleunigung)
+// und Mengenfaktor (Lightning/Adaptive stuetzen nur dort, wo es noetig ist)
+const INFILL_PATTERNS = {
+  grid:          { label: 'Gitter',          seg: 30, vol: 1 },
+  crosshatch:    { label: 'Crosshatch',      seg: 12, vol: 1 },
+  gyroid:        { label: 'Gyroid',          seg: 4,  vol: 1 },
+  lightning:     { label: 'Blitz (Lightning)', seg: 8, vol: 0.35 },
+  cubic:         { label: 'Kubisch',         seg: 25, vol: 1 },
+  adaptivecubic: { label: 'Adaptiv kubisch', seg: 20, vol: 0.7 },
+  triangles:     { label: 'Dreiecke',        seg: 25, vol: 1 },
+  'tri-hexagon': { label: 'Tri-Hexagon',     seg: 20, vol: 1 },
+  honeycomb:     { label: 'Waben',           seg: 3,  vol: 1 },
+  '3dhoneycomb': { label: '3D-Waben',        seg: 4,  vol: 1 },
+  'zig-zag':     { label: 'Zickzack',        seg: 30, vol: 1 },
+  line:          { label: 'Linien',          seg: 30, vol: 1 },
+  rectilinear:   { label: 'Linien',          seg: 30, vol: 1 },
+  alignedrectilinear: { label: 'Linien (ausgerichtet)', seg: 30, vol: 1 },
+  concentric:    { label: 'Konzentrisch',    seg: 10, vol: 1 },
+  crosszag:      { label: 'Cross Zag',       seg: 20, vol: 1 }
+};
+const SURFACE_PATTERNS = {
+  monotonicline: 'Monoton (Linie)', monotonic: 'Monoton', 'zig-zag': 'Zickzack', rectilinear: 'Linien', alignedrectilinear: 'Linien (ausgerichtet)',
+  concentric: 'Konzentrisch', archimedeanchords: 'Spirale (Archimedes)', octagramspiral: 'Sternspirale', hilbertcurve: 'Hilbert-Kurve'
+};
+function patternLabel(key) {
+  const k = String(key || '').toLowerCase();
+  return (INFILL_PATTERNS[k] && INFILL_PATTERNS[k].label) || SURFACE_PATTERNS[k] || String(key || '–');
+}
+
+// Muster je Festigkeit: leicht = Lightning (stuetzt nur Oberseiten), normal = Crosshatch (kreuzungsfrei, zuegig),
+// fest = Gyroid (gleich fest in alle Richtungen). Passgenau/leicht -> Crosshatch (Lightning traegt keine Waende).
+function chooseInfillPattern(strengthAxis, origPattern, opts) {
+  const o = opts || {};
+  const cur = String(origPattern || 'grid').toLowerCase();
+  const crossing = ['grid', 'triangles', 'stars', 'cubic'].includes(cur);
+  if (strengthAxis === 'strong') return 'gyroid';
+  if (strengthAxis === 'light') return o.precise ? 'crosshatch' : 'lightning';
+  return crossing ? 'crosshatch' : cur;
+}
+
+// Radiales Deck-/Bodenmuster nur fuer runde Teile mit nennenswerter flacher Flaeche (sonst Streifen-/Zentrumsprobleme)
+const ROUND = { MIN_CIRC: 0.88, MIN_FLAT: 0.08 };
+function radialSurfaceFit(objects, side) {
+  const objs = (objects || []).filter(o => o && o.hull);
+  if (!objs.length) return false;
+  return objs.every(o => {
+    const fl = o.flank || {};
+    const flat = side === 'bottom' ? fl.flatDown : fl.flatUp;
+    return hullCircularity(o.hull) >= ROUND.MIN_CIRC && (flat || 0) >= ROUND.MIN_FLAT;
+  });
 }
 
 // Bett-Temperatur: Bambu Studio speichert sie je Plattentyp (textured_plate_temp, hot_plate_temp, …),
@@ -785,14 +852,15 @@ function flankStats(flat, matrix) {
   if (!flat || !flat.length) return null;
   const n = transformNormals(flat, matrix);
   const cLo = Math.cos(FLANK.MAX_ANGLE * Math.PI / 180), cHi = Math.cos(FLANK.MIN_ANGLE * Math.PI / 180);
-  let total = 0, up = 0, down = 0;
+  let total = 0, up = 0, down = 0, flatUp = 0, flatDown = 0;
   for (let i = 0; i + 3 < n.length; i += 4) {
     const a = n[i + 3], cz = n[i + 2], ac = Math.abs(cz);
     total += a;
     if (ac >= cLo && ac <= cHi) { if (cz > 0) up += a; else down += a; }
+    else if (ac > cHi) { if (cz > 0) flatUp += a; else flatDown += a; } // (fast) waagerechte Deck-/Bodenflaechen
   }
   if (total <= 0) return null;
-  return { up: up / total, down: down / total, share: (up + down) / total };
+  return { up: up / total, down: down / total, share: (up + down) / total, flatUp: flatUp / total, flatDown: flatDown / total };
 }
 
 // Relevante Slicer-Werte aus einem Getter (Config oder Optimierer-Plan) einsammeln
@@ -933,7 +1001,7 @@ if (typeof module !== 'undefined' && module.exports) {
     computeConvexHull, pointToSegmentDist, segmentsIntersect, pointInPolygon, hullDistance,
     ViewerGeometry2D, evaluatePlateLayout, detectMaterialCategory, computeAuditScore,
     crc32, patchZip, locateBuild, parseBuildItems, patchBuildItems, meanThickness, isFiligree, FLANK, transformNormals, flankStats, flankInputs, flankRisk, planFlankFix,
-    MATERIAL_PROPS, estimatePrint, bedTempKey, BED_TEMP_KEYS, goalRatings, fitClearance, shrinkPercent, transformDet,
+    MATERIAL_PROPS, estimatePrint, hullCircularity, INFILL_PATTERNS, SURFACE_PATTERNS, patternLabel, chooseInfillPattern, ROUND, radialSurfaceFit, bedTempKey, BED_TEMP_KEYS, goalRatings, fitClearance, shrinkPercent, transformDet,
     scaledObjectCopy, maxFitScalePercent, computeScaledWalls, computeScaledShell, estimateScaleEffort,
     PURPOSES, GOAL_LOOKS, GOAL_STRENGTHS, normalizeProfile, goalAxes, profileFromAxes, computeVerdict, findingKey, annotateFindings, suggestPurpose, shortValue, friendlyParamName, paramRank
   };

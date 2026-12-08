@@ -336,6 +336,35 @@ function ok(cond, name, extra) {
     await zp.uncheck('#preciseToggle'); await zp.waitForTimeout(300);
     ok(!(await zp.evaluate(() => appState.paramDiffs.some(d => d.key === 'precise_outer_wall'))), 'Passgenau aus nimmt die Mass-Korrekturen zurueck');
 
+    // Muster je Matrixfeld (Infill nach Festigkeit, Deck-/Unterseite nach Optik und Form)
+    const pats = async (goal, precise) => {
+      await zp.click(`.purpose-card[data-profile="${goal}"]`);
+      if (precise) await zp.check('#preciseToggle'); else await zp.uncheck('#preciseToggle');
+      await zp.waitForTimeout(250);
+      return zp.evaluate(() => {
+        const e = buildEffectiveSettings(), f = k => String(Array.isArray(e[k]) ? e[k][0] : e[k]);
+        return { infill: f('sparse_infill_pattern'), top: f('top_surface_pattern'), bottom: f('bottom_surface_pattern') };
+      });
+    };
+    const setPlate = (v) => zp.evaluate((v) => { const el = document.getElementById('optPlateType'); el.value = v; el.dispatchEvent(new Event('change', { bubbles: true })); }, v);
+    const bq = await pats('quick'), bb = await pats('balanced'), bs = await pats('strength'), bQ = await pats('quality');
+    ok(bq.infill === 'lightning' && bb.infill === 'crosshatch' && bs.infill === 'gyroid', `Infill je Festigkeit: leicht Lightning / normal Crosshatch / fest Gyroid (${bq.infill} / ${bb.infill} / ${bs.infill})`);
+    ok((await pats('quick', true)).infill === 'crosshatch', 'leicht + Passgenau: Crosshatch statt Lightning');
+    ok(bQ.top === 'monotonicline' && bQ.bottom !== 'archimedeanchords', `Quader, Optik schön: Deckfläche monoton, keine Spirale (${bQ.top} / ${bQ.bottom})`);
+    ok(await zp.evaluate(() => [...document.querySelectorAll('.pat-row')].filter(r => r.offsetParent).length >= 3), 'Musterzeilen mit Bildern in den Gauges sichtbar');
+
+    // Runde Dose: radiale Deckfläche bei Optik schön, Unterseite nur auf glatter Platte
+    await zp.setInputFiles('#fileInput', path.join(ROOT, 'testdata', 'Rund-Dose.3mf'));
+    await zp.waitForFunction(() => document.querySelectorAll('#findingsList > *').length > 0 && /Dose/i.test(appState.fileName || ''), null, { timeout: 120000 });
+    await zp.waitForTimeout(300);
+    const dQ = await pats('quality'), dB = await pats('balanced'), dP = await pats('premium');
+    ok(dQ.top === 'archimedeanchords' && dP.top === 'archimedeanchords', `Runde Dose, Optik schön: Spirale auf der Deckfläche (${dQ.top})`);
+    ok(dB.top !== 'archimedeanchords', `Runde Dose, Optik ordentlich: keine Spirale (${dB.top})`);
+    ok(dQ.bottom !== 'archimedeanchords', 'Texturplatte: Unterseite bleibt linear (Textur bestimmt die Optik)');
+    await setPlate('High Temp Plate');
+    ok((await pats('quality')).bottom === 'archimedeanchords', 'glatte Platte: Spirale auch auf der Unterseite');
+    await setPlate('auto');
+
     const T = await measure(SAMPLE, ['auto', 'petg']);
     const tw = (p) => T['auto/' + p];
     ok(tw('quick').t < tw('balanced').t && tw('balanced').t < tw('quality').t && tw('quality').t < tw('premium').t, 'TreeBowl (filigran): Quick < Alltag < Sichtteil < Fest & schön');

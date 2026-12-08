@@ -36,7 +36,9 @@ dauerhafter Export-Button) und rechts eine fixierte **Live-Druckplatte** (Taste 
    | **fest** | Werkstatt | Robust | Fest & schön |
 
    Optik steuert Schichthöhe (0,28 / 0,20 / 0,16 mm), Außenwand-Tempo/-Beschleunigung, Naht und Bügeln; Festigkeit steuert Wände
-   (2 / 3 / 5), Infill (10 / 15 / 25 %), Deck-/Bodenschichten und Temperatur. **Passgenau** (präzise Außenwand, Bohrungs- und
+   (2 / 3 / 5), Infill (10 / 15 / 25 %), Deck-/Bodenschichten, Temperatur und das Infill-Muster (leicht = Lightning,
+   normal = Crosshatch, fest = Gyroid). Bei Optik „schön“ bekommen runde Teile eine spiralförmige (radiale) Deckfläche, auf
+   glatter Platte auch eine radiale Unterseite; eckige Teile bleiben monoton. **Passgenau** (präzise Außenwand, Bohrungs- und
    Elefantenfuß-Ausgleich) ist ein eigener Schalter und mit jedem Feld kombinierbar. Der Coach schlägt anhand von Datei- und
    Bauteilnamen selbst ein Feld vor.
 2. **Welches Filament?** Automatisch aus der Datei, oder PLA / PETG / ABS-ASA / TPU.
@@ -105,7 +107,7 @@ npm i && npx playwright install chromium
 npm run test:e2e         # baut neu und testet die Single-HTML im Browser
 ```
 
-Zusätzlich spielt der E2E-Test mit `testdata/Halter-Box.3mf` (Standardteil, 15 % Infill) alle neun Ziele durch und prüft entlang beider Achsen: je Zeile wird es mit mehr Optik langsamer und schöner, je Spalte mit mehr Festigkeit schwerer und fester; dazu den Passgenau-Schalter und alle geschriebenen Parameter in Bambu Studio existieren.
+Zusätzlich spielt der E2E-Test mit `testdata/Halter-Box.3mf` (Standardteil, 15 % Infill) alle neun Ziele durch und prüft entlang beider Achsen: je Zeile wird es mit mehr Optik langsamer und schöner, je Spalte mit mehr Festigkeit schwerer und fester; dazu den Passgenau-Schalter, das Infill-Muster je Feld, und dass alle geschriebenen Parameter in Bambu Studio existieren. `testdata/Rund-Dose.3mf` (Zylinder Ø 60 × 20 mm) prüft die radiale Deck- und Unterseite für runde Teile.
 
 Der E2E-Test kopiert die HTML **allein** in ein leeres Verzeichnis (Standalone-Beweis), lädt `testdata/TreeBowl12.3mf`
 (11 MB, 80 MB Mesh) und prüft Urteil, Zielvorschlag, Befunde/Empfehlungen, Bedienelemente, Lexikon, Footer/Release-Notes,

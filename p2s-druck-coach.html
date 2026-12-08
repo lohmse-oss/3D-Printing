@@ -1041,6 +1041,11 @@ https://github.com/nodeca/pako/blob/main/LICENSE
     .gauge-val b { color: var(--text, #e8edf5); }
     .gauge-eff { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 8px; }
     .gauge-eff .metric-chip.good { color: var(--ok); } .gauge-eff .metric-chip.bad { color: var(--warn); }
+    .pat-pair { display: flex; align-items: center; gap: 6px; margin: 0 7px; }
+    .pat-ico { display: block; }
+    .pat-old { color: var(--muted); opacity: 0.8; }
+    .pat-new { color: var(--accent); }
+    .pat-arrow { color: var(--muted); font-size: 0.8rem; }
     .rating-dots { letter-spacing: 1px; font-size: 0.85em; color: var(--accent, currentColor); white-space: nowrap; }
     @media (max-width: 560px) { .gauge-row { grid-template-columns: 1fr 6rem; } .gauge-row .gauge-track { grid-column: 1 / -1; order: 3; } }
     .purpose-card:hover { border-color: #3b475d; }
@@ -1847,7 +1852,7 @@ body.has-shell {
   </div>
 
   <script>
-const P2S_BUILD = {"version":"5.9.0","date":"2026-12-08","notes":[{"version":"5.9.0","date":"2026-12-08","title":"Ziel-Matrix: Wie schön? × Wie fest?","items":["Neue Vorauswahl in zwei Fragen statt fünf fester Ziele: Optik (egal · ordentlich · schön) × Festigkeit (leicht · normal · fest) = 9 Ziele von „Quick & Dirty“ über „Werkstatt“ (dirty & fest) bis „Fest & schön“","Jedes Feld zeigt die geschätzte Druckzeit für die geladene Datei – farbig von schnell bis langsam","Getrennte Stellschrauben je Achse (nach Recherche der wirksamsten Hebel): Optik = Schichthöhe 0,28/0,20/0,16 mm, Außenwand-Tempo und -Beschleunigung, Naht, Bügeln; Festigkeit = Wände 2/3/5, Infill 10/15/25 %, Deck-/Bodenschichten, Temperatur","„Passgenau“ ist jetzt ein Schalter und mit jedem Ziel kombinierbar (präzise Außenwand, Bohrungs- und Elefantenfuß-Ausgleich)","Bei „fest“: Hinweis zur Druckausrichtung – Teile brechen zwischen den Schichten","Erklärt, wenn dicke Schichten kaum Zeit sparen, weil das Filament-Profil den Volumenstrom begrenzt (z. B. Generic PLA 12 mm³/s)","Varianten-Vergleich mit allen neun Zielen; Zielvorschlag aus dem Dateinamen wählt ein Feld (z. B. „Lehre“ → Werkstatt, „Gewinde“ → Alltag + Passgenau)"]},{"version":"5.8.0","date":"2026-12-08","title":"Ziele wirken wirklich – Qualität vs. Tempo sichtbar","items":["„Schnell & sparsam“ macht Standardteile jetzt tatsächlich schneller und leichter (Testteil: −16 % Zeit, −16 % Material): 4 Deck-/3 Bodenschichten, kein Bügeln, Infill-Kombination, langsam eingestellte Dateien werden auf P2S-Standardtempo angehoben; optische Flanken-Korrekturen werden hier nur noch als Hinweis gezeigt","„Schönste Optik“: zusätzlich sanfte Außenwand-Beschleunigung (3000 mm/s²) und Scarf-Naht; feinere Schichten behalten die Deck-/Bodendicke in mm","„Hält was aus“: +10 °C Düsentemperatur im Material-Fenster und stärkere Infill-Wand-Verzahnung","Druckzeit-Schätzung rechnet aus den echten Parametern (Tempo je Linienart, Volumenstrom, Beschleunigung, Bügeln, Mindest-Schichtzeit) statt mit einem pauschalen Ziel-Faktor","Neue Kennzahlen Oberfläche und Festigkeit (1–5) unter „Wofür druckst du?“ und im Varianten-Vergleich – der Tausch Qualität ↔ Zeit ist direkt ablesbar","Behoben: Bett-Temperaturen wurden in einen Schlüssel geschrieben, den Bambu Studio nicht kennt (jetzt textured_plate_temp, hot_plate_temp … je Platte); „avoid_crossing_wall“ → reduce_crossing_wall; TPU-Bügeln-Wert; SuperTack-Plattenname","Behoben: der Volumenstrom aus dem Filament-Profil der Datei wird nicht mehr pauschal gesenkt (z. B. 21 → 12 mm³/s bei PLA), sondern nur bei unrealistisch hohen Werten gedeckelt; der Volumenstrom-Deckel rechnet je Linienbreite"]},{"version":"5.7.0","date":"2026-12-07","title":"App-Shell, Multi-Start-Nesting & Volumenstrom-Deckel","items":["Neue App-Shell mit linker Menübar (Arbeitsschritte + Live-Badges + dauerhafter Export) und rechts fixierter Live-Druckplatte (Tipp: Taste V wechselt Vorher/Nachher)","2D-Bin-Packing runderneuert: berücksichtigt Brim-Breite (2× Brim + 1,5 mm) und sequenziellen Druckkopf-Abstand (48 mm) bereits beim Platzieren, nutzt echtes Convex-Hull-Nesting ohne Überlappungs-Fallback, vergleicht 3 Sortier-Heuristiken (Best-of-3) und zentriert Bauteilgruppen in der Bettmitte","Sequenzieller Druck („Nach Objekt“) sortiert Bauteile jetzt nach aufsteigender Höhe Z, um Kollisionen der X-Achse zu vermeiden","Parameter-Optimierer: begrenzt Infill- und Wandgeschwindigkeiten automatisch über das Volumenstrom-Limit (V_max / (Schichthöhe × Linienbreite)), setzt harte Düsen-Schranken (25–75 % Düsendurchmesser), ergänzt Stütz-Z-Abstand und Schichtzeit-Schutz für schlanke Bauteile"]},{"version":"5.6.1","date":"2026-12-03","title":"Ziel-Wirkung sichtbar","items":["Neu unter „Wofür druckst du?“: Regler-Ansicht „So verändert dein Ziel die Einstellungen“ – Schichthöhe, Wände, Infill, Deckschichten und Außenwand-Tempo als Original → Vorschlag, dazu Änderung von Druckzeit und Filament","„Das würde ich ändern“ zeigt jetzt zuerst die vom Ziel bestimmten Werte (Wände, Infill, Schichthöhe, Tempo) statt immer denselben Temperatur-/Kühlwerten – ein Zielwechsel ist damit direkt in der Liste sichtbar"]},{"version":"5.6.0","date":"2026-12-03","title":"Flanken-Check","items":["Neuer Befund „Flanken können durchbrochen wirken“: erkennt gerundete/geneigte Flächen (15–75°), auf denen nur eine dünne Haut über grobem Infill liegt – das Füllmuster zeichnet sich ab und die Flanken sehen löchrig aus (z. B. 2 Wände + 15 % Grid + 5/3 Deck-/Bodenschichten)","Optimierer behebt es mit der kleinsten nötigen Änderung: mehr Wände, Deck-/Bodenschichten und – falls nötig – engeres Infill (im Ziel „Schnell & sparsam“ bleibt die Infill-Dichte unangetastet)","Mesh-Scan wertet jetzt die Flächenrichtungen aus (Neigung gegen die Horizontale, inkl. Drehung des Bauteils im Projekt)","Problem-Doktor: neues Symptom „Flanken wirken durchbrochen (Infill scheint durch)“"]},{"version":"5.5.1","date":"2026-12-01","title":"Mesh-Prüfung","items":["Neue Mesh-Prüfung: meldet nicht-mannigfaltige und offene Kanten des 3D-Modells und erklärt, dass sie aus dem Modell stammen (Mesh bleibt beim Speichern unverändert)"]},{"version":"5.5.0","date":"2026-12-01","title":"Ladeanzeige, schnelles Speichern & Filigran-Schutz","items":["Ladeanzeige mit Arbeitsschritt und laufenden Sekunden – man sieht jetzt, dass die App arbeitet","Speichern in Millisekunden: Änderungen werden direkt ins Projekt geschrieben, ohne das Mesh neu zu komprimieren (vorher Minuten auf dem Handy, Datei jetzt so klein wie das Original)","Sichtbare Erfolgs- bzw. Fehlermeldung nach dem Speichern, auch in der Android-App","Laden großer Dateien mit Mesh im Hauptmodell ca. 6× schneller (9 s → 1,5 s) und deutlich weniger Speicher","Filigrane Strukturen (dünn + hoch, z. B. Spiralen, Bäume) werden erkannt: sanftere Beschleunigung, langsamere Außenwand, mehr Wände, volle PLA-Kühlung, größerer Z-Hub, längere Schichtzeit","Problem-Doktor: neues Symptom „Teil bricht ab / Filamentknäuel“","Einzelne Bauteile werden auf der Platte zentriert"]},{"version":"5.4.1","date":"2026-12-01","title":"Fix: Android-App startet","items":["Behoben: Die Android-App zeigte „Webseite nicht verfügbar (ERR_INVALID_RESPONSE)“, weil die eingebettete Seite unter dem falschen Pfad ausgeliefert wurde"]},{"version":"5.4.0","date":"2026-12-01","title":"Android-App","items":["Als Android-App (APK, ab Android 10) installierbar – dieselbe Oberfläche, komplett offline, ohne Internet-Berechtigung","Dateien über die Android-Dateiauswahl laden; Ergebnisse landen im Ordner „Downloads/P2S-Druck-Coach“","Zurück-Taste schließt Lexikon und Dialoge, bevor die App beendet wird"]},{"version":"5.3.0","date":"2026-12-01","title":"Problem-Doktor","items":["Neues Werkzeug „Problem-Doktor“: Symptom wählen (Fäden, Warping, Elefantenfuß, Überhänge, Z-Naht, Schichttrennung, Ringing, Lücken in Deckflächen, raue Oberfläche, Haftung, Brücken, Unterextrusion)","Der Coach übersetzt jedes Symptom in passende, materialabhängige Einstellungs-Korrekturen und nennt Ursache und Praxistipps (z. B. Filament trocknen, Platte reinigen)","Funktioniert zusammen mit Ziel, Größe, Passung und Varianten-Vergleich"]},{"version":"5.2.0","date":"2026-12-01","title":"Kosten, Varianten & Passung","items":["Kosten & Material: Filament (g/m), Kosten und Druckzeit vorher/nachher aus dem echten Mesh-Volumen, kalibriert auf Slicer-Werte der Datei, wenn vorhanden; Spulenpreis und Restmenge mit „reicht die Spule?“","Varianten vergleichen: alle fünf Einsatzziele nebeneinander mit Zeit, Filament, Kosten und Qualitäts-Score – per Klick übernehmen","Passung & Toleranz: Steck-/Deckelpassung, Gewinde, Presspassung – empfohlenes CAD-Spiel je Material und Düse, Ausgleich für Bohrungen, Elefantenfuß und Außenwand, optionaler Schwindungsausgleich per Skalierung","Skalierung jetzt auf 0,1 % genau","Mesh-Auswertung liefert zusätzlich Volumen und Oberfläche (weiterhin im Web Worker)"]},{"version":"5.1.0","date":"2026-12-01","title":"Skalieren mit Neuberechnung","items":["Größe anpassen (10–500 %, Schnellwahl, „Aufs Bett einpassen“): Bauteile werden um ihre Mitte skaliert, die Z-Unterkante bleibt auf dem Bett","Wandlinien, Deck-/Bodenschichten, Schichthöhe und Infill werden passend zur neuen Größe berechnet (Wandstärke wächst nur ~s^0,6, nie mehr als 25 % der kleinsten Kante)","Hinweise zu Aufwand (Zeit/Material), zu kleinen Details und zu Bauteilen, die nicht mehr aufs P2S-Bett passen","Neue Probleme durch die Größenänderung werden als „neu durch Größe“ markiert","Fix: Kleine Bauteile wurden vom Layout teils in die Filament-Cutter-Zone gesetzt"]},{"version":"5.0.0","date":"2026-12-01","title":"P2S Druck-Coach","items":["Neuer Name und neue, ruhige Oberfläche: ein Urteil, ein Ziel auswählen, fertig","Fünf Einsatzziele für die Heimanwendung statt Parameter-Tabellen (Alltag & Deko, Hält was aus, Passgenau, Schönste Optik, Schnell & sparsam)","Smarter Zielvorschlag aus Dateiname und Bauteilnamen","Befunde mit Vorher/Nachher-Bewertung: der Coach zeigt, was die Optimierung behebt und was offen bleibt","Empfehlungen in Klartext, nach Wichtigkeit sortiert, einzeln an- und abschaltbar","Alle Detail-Einstellungen, die vollständige Parametertabelle und das Parameter-Lexikon liegen im Experten-Bereich","Eigenständige Einzeldatei mit Versions- und Release-Info in der Fußleiste"]},{"version":"4.2.0","date":"2026-12-01","title":"Modularer Aufbau & schnelleres Laden","items":["Mesh-Auswertung im Web Worker: Laden einer 80-MB-Datei von 9 s auf unter 1 s","Exakte Bounding-Box aus allen Vertices statt Stichprobe","Quellcode in Module aufgeteilt, Single-File-Build, Unit- und E2E-Tests"]},{"version":"4.0.0","date":"2026-12-01","title":"Setup-Checker v4","items":["Audit mit Score, Optimierungs-Modus mit Zielprofilen, 2D-Bin-Packing und Parameter-Guide mit 50 Einträgen"]}]};
+const P2S_BUILD = {"version":"5.10.0","date":"2026-12-08","notes":[{"version":"5.10.0","date":"2026-12-08","title":"Füllmuster passend zum Ziel – radial für runde Teile","items":["Infill-Muster je Festigkeit: leicht = Blitz (Lightning, stützt nur die Deckflächen), normal = Crosshatch (kreuzungsfrei, zügig), fest = Gyroid (gleich fest in alle Richtungen)","„Leicht + Passgenau“ nimmt Crosshatch statt Lightning, weil Lightning Wände und Bohrungen nicht stützt","Die Zeitschätzung kennt das Muster: kurze, kurvige Wege (Gyroid, Waben) bremsen über die Beschleunigung, Lightning braucht deutlich weniger Material","Optik „schön“ bei runden Teilen (Grundriss annähernd kreisförmig, flache Deckfläche): Deckfläche als Archimedes-Spirale statt Streifen, auf glatter Platte auch die Unterseite; eckige Teile bleiben monoton","Die Gauges zeigen Infill-, Deck- und Unterseiten-Muster als kleine Bilder (vorher → nachher); das Lexikon erklärt die Muster, neu mit Unterseiten-Muster","Neue Testdatei testdata/Rund-Dose.3mf (Zylinder Ø 60 × 20 mm) prüft die Rund-Erkennung im E2E-Test"]},{"version":"5.9.0","date":"2026-12-08","title":"Ziel-Matrix: Wie schön? × Wie fest?","items":["Neue Vorauswahl in zwei Fragen statt fünf fester Ziele: Optik (egal · ordentlich · schön) × Festigkeit (leicht · normal · fest) = 9 Ziele von „Quick & Dirty“ über „Werkstatt“ (dirty & fest) bis „Fest & schön“","Jedes Feld zeigt die geschätzte Druckzeit für die geladene Datei – farbig von schnell bis langsam","Getrennte Stellschrauben je Achse (nach Recherche der wirksamsten Hebel): Optik = Schichthöhe 0,28/0,20/0,16 mm, Außenwand-Tempo und -Beschleunigung, Naht, Bügeln; Festigkeit = Wände 2/3/5, Infill 10/15/25 %, Deck-/Bodenschichten, Temperatur","„Passgenau“ ist jetzt ein Schalter und mit jedem Ziel kombinierbar (präzise Außenwand, Bohrungs- und Elefantenfuß-Ausgleich)","Bei „fest“: Hinweis zur Druckausrichtung – Teile brechen zwischen den Schichten","Erklärt, wenn dicke Schichten kaum Zeit sparen, weil das Filament-Profil den Volumenstrom begrenzt (z. B. Generic PLA 12 mm³/s)","Varianten-Vergleich mit allen neun Zielen; Zielvorschlag aus dem Dateinamen wählt ein Feld (z. B. „Lehre“ → Werkstatt, „Gewinde“ → Alltag + Passgenau)"]},{"version":"5.8.0","date":"2026-12-08","title":"Ziele wirken wirklich – Qualität vs. Tempo sichtbar","items":["„Schnell & sparsam“ macht Standardteile jetzt tatsächlich schneller und leichter (Testteil: −16 % Zeit, −16 % Material): 4 Deck-/3 Bodenschichten, kein Bügeln, Infill-Kombination, langsam eingestellte Dateien werden auf P2S-Standardtempo angehoben; optische Flanken-Korrekturen werden hier nur noch als Hinweis gezeigt","„Schönste Optik“: zusätzlich sanfte Außenwand-Beschleunigung (3000 mm/s²) und Scarf-Naht; feinere Schichten behalten die Deck-/Bodendicke in mm","„Hält was aus“: +10 °C Düsentemperatur im Material-Fenster und stärkere Infill-Wand-Verzahnung","Druckzeit-Schätzung rechnet aus den echten Parametern (Tempo je Linienart, Volumenstrom, Beschleunigung, Bügeln, Mindest-Schichtzeit) statt mit einem pauschalen Ziel-Faktor","Neue Kennzahlen Oberfläche und Festigkeit (1–5) unter „Wofür druckst du?“ und im Varianten-Vergleich – der Tausch Qualität ↔ Zeit ist direkt ablesbar","Behoben: Bett-Temperaturen wurden in einen Schlüssel geschrieben, den Bambu Studio nicht kennt (jetzt textured_plate_temp, hot_plate_temp … je Platte); „avoid_crossing_wall“ → reduce_crossing_wall; TPU-Bügeln-Wert; SuperTack-Plattenname","Behoben: der Volumenstrom aus dem Filament-Profil der Datei wird nicht mehr pauschal gesenkt (z. B. 21 → 12 mm³/s bei PLA), sondern nur bei unrealistisch hohen Werten gedeckelt; der Volumenstrom-Deckel rechnet je Linienbreite"]},{"version":"5.7.0","date":"2026-12-07","title":"App-Shell, Multi-Start-Nesting & Volumenstrom-Deckel","items":["Neue App-Shell mit linker Menübar (Arbeitsschritte + Live-Badges + dauerhafter Export) und rechts fixierter Live-Druckplatte (Tipp: Taste V wechselt Vorher/Nachher)","2D-Bin-Packing runderneuert: berücksichtigt Brim-Breite (2× Brim + 1,5 mm) und sequenziellen Druckkopf-Abstand (48 mm) bereits beim Platzieren, nutzt echtes Convex-Hull-Nesting ohne Überlappungs-Fallback, vergleicht 3 Sortier-Heuristiken (Best-of-3) und zentriert Bauteilgruppen in der Bettmitte","Sequenzieller Druck („Nach Objekt“) sortiert Bauteile jetzt nach aufsteigender Höhe Z, um Kollisionen der X-Achse zu vermeiden","Parameter-Optimierer: begrenzt Infill- und Wandgeschwindigkeiten automatisch über das Volumenstrom-Limit (V_max / (Schichthöhe × Linienbreite)), setzt harte Düsen-Schranken (25–75 % Düsendurchmesser), ergänzt Stütz-Z-Abstand und Schichtzeit-Schutz für schlanke Bauteile"]},{"version":"5.6.1","date":"2026-12-03","title":"Ziel-Wirkung sichtbar","items":["Neu unter „Wofür druckst du?“: Regler-Ansicht „So verändert dein Ziel die Einstellungen“ – Schichthöhe, Wände, Infill, Deckschichten und Außenwand-Tempo als Original → Vorschlag, dazu Änderung von Druckzeit und Filament","„Das würde ich ändern“ zeigt jetzt zuerst die vom Ziel bestimmten Werte (Wände, Infill, Schichthöhe, Tempo) statt immer denselben Temperatur-/Kühlwerten – ein Zielwechsel ist damit direkt in der Liste sichtbar"]},{"version":"5.6.0","date":"2026-12-03","title":"Flanken-Check","items":["Neuer Befund „Flanken können durchbrochen wirken“: erkennt gerundete/geneigte Flächen (15–75°), auf denen nur eine dünne Haut über grobem Infill liegt – das Füllmuster zeichnet sich ab und die Flanken sehen löchrig aus (z. B. 2 Wände + 15 % Grid + 5/3 Deck-/Bodenschichten)","Optimierer behebt es mit der kleinsten nötigen Änderung: mehr Wände, Deck-/Bodenschichten und – falls nötig – engeres Infill (im Ziel „Schnell & sparsam“ bleibt die Infill-Dichte unangetastet)","Mesh-Scan wertet jetzt die Flächenrichtungen aus (Neigung gegen die Horizontale, inkl. Drehung des Bauteils im Projekt)","Problem-Doktor: neues Symptom „Flanken wirken durchbrochen (Infill scheint durch)“"]},{"version":"5.5.1","date":"2026-12-01","title":"Mesh-Prüfung","items":["Neue Mesh-Prüfung: meldet nicht-mannigfaltige und offene Kanten des 3D-Modells und erklärt, dass sie aus dem Modell stammen (Mesh bleibt beim Speichern unverändert)"]},{"version":"5.5.0","date":"2026-12-01","title":"Ladeanzeige, schnelles Speichern & Filigran-Schutz","items":["Ladeanzeige mit Arbeitsschritt und laufenden Sekunden – man sieht jetzt, dass die App arbeitet","Speichern in Millisekunden: Änderungen werden direkt ins Projekt geschrieben, ohne das Mesh neu zu komprimieren (vorher Minuten auf dem Handy, Datei jetzt so klein wie das Original)","Sichtbare Erfolgs- bzw. Fehlermeldung nach dem Speichern, auch in der Android-App","Laden großer Dateien mit Mesh im Hauptmodell ca. 6× schneller (9 s → 1,5 s) und deutlich weniger Speicher","Filigrane Strukturen (dünn + hoch, z. B. Spiralen, Bäume) werden erkannt: sanftere Beschleunigung, langsamere Außenwand, mehr Wände, volle PLA-Kühlung, größerer Z-Hub, längere Schichtzeit","Problem-Doktor: neues Symptom „Teil bricht ab / Filamentknäuel“","Einzelne Bauteile werden auf der Platte zentriert"]},{"version":"5.4.1","date":"2026-12-01","title":"Fix: Android-App startet","items":["Behoben: Die Android-App zeigte „Webseite nicht verfügbar (ERR_INVALID_RESPONSE)“, weil die eingebettete Seite unter dem falschen Pfad ausgeliefert wurde"]},{"version":"5.4.0","date":"2026-12-01","title":"Android-App","items":["Als Android-App (APK, ab Android 10) installierbar – dieselbe Oberfläche, komplett offline, ohne Internet-Berechtigung","Dateien über die Android-Dateiauswahl laden; Ergebnisse landen im Ordner „Downloads/P2S-Druck-Coach“","Zurück-Taste schließt Lexikon und Dialoge, bevor die App beendet wird"]},{"version":"5.3.0","date":"2026-12-01","title":"Problem-Doktor","items":["Neues Werkzeug „Problem-Doktor“: Symptom wählen (Fäden, Warping, Elefantenfuß, Überhänge, Z-Naht, Schichttrennung, Ringing, Lücken in Deckflächen, raue Oberfläche, Haftung, Brücken, Unterextrusion)","Der Coach übersetzt jedes Symptom in passende, materialabhängige Einstellungs-Korrekturen und nennt Ursache und Praxistipps (z. B. Filament trocknen, Platte reinigen)","Funktioniert zusammen mit Ziel, Größe, Passung und Varianten-Vergleich"]},{"version":"5.2.0","date":"2026-12-01","title":"Kosten, Varianten & Passung","items":["Kosten & Material: Filament (g/m), Kosten und Druckzeit vorher/nachher aus dem echten Mesh-Volumen, kalibriert auf Slicer-Werte der Datei, wenn vorhanden; Spulenpreis und Restmenge mit „reicht die Spule?“","Varianten vergleichen: alle fünf Einsatzziele nebeneinander mit Zeit, Filament, Kosten und Qualitäts-Score – per Klick übernehmen","Passung & Toleranz: Steck-/Deckelpassung, Gewinde, Presspassung – empfohlenes CAD-Spiel je Material und Düse, Ausgleich für Bohrungen, Elefantenfuß und Außenwand, optionaler Schwindungsausgleich per Skalierung","Skalierung jetzt auf 0,1 % genau","Mesh-Auswertung liefert zusätzlich Volumen und Oberfläche (weiterhin im Web Worker)"]},{"version":"5.1.0","date":"2026-12-01","title":"Skalieren mit Neuberechnung","items":["Größe anpassen (10–500 %, Schnellwahl, „Aufs Bett einpassen“): Bauteile werden um ihre Mitte skaliert, die Z-Unterkante bleibt auf dem Bett","Wandlinien, Deck-/Bodenschichten, Schichthöhe und Infill werden passend zur neuen Größe berechnet (Wandstärke wächst nur ~s^0,6, nie mehr als 25 % der kleinsten Kante)","Hinweise zu Aufwand (Zeit/Material), zu kleinen Details und zu Bauteilen, die nicht mehr aufs P2S-Bett passen","Neue Probleme durch die Größenänderung werden als „neu durch Größe“ markiert","Fix: Kleine Bauteile wurden vom Layout teils in die Filament-Cutter-Zone gesetzt"]},{"version":"5.0.0","date":"2026-12-01","title":"P2S Druck-Coach","items":["Neuer Name und neue, ruhige Oberfläche: ein Urteil, ein Ziel auswählen, fertig","Fünf Einsatzziele für die Heimanwendung statt Parameter-Tabellen (Alltag & Deko, Hält was aus, Passgenau, Schönste Optik, Schnell & sparsam)","Smarter Zielvorschlag aus Dateiname und Bauteilnamen","Befunde mit Vorher/Nachher-Bewertung: der Coach zeigt, was die Optimierung behebt und was offen bleibt","Empfehlungen in Klartext, nach Wichtigkeit sortiert, einzeln an- und abschaltbar","Alle Detail-Einstellungen, die vollständige Parametertabelle und das Parameter-Lexikon liegen im Experten-Bereich","Eigenständige Einzeldatei mit Versions- und Release-Info in der Fußleiste"]},{"version":"4.2.0","date":"2026-12-01","title":"Modularer Aufbau & schnelleres Laden","items":["Mesh-Auswertung im Web Worker: Laden einer 80-MB-Datei von 9 s auf unter 1 s","Exakte Bounding-Box aus allen Vertices statt Stichprobe","Quellcode in Module aufgeteilt, Single-File-Build, Unit- und E2E-Tests"]},{"version":"4.0.0","date":"2026-12-01","title":"Setup-Checker v4","items":["Audit mit Score, Optimierungs-Modus mit Zielprofilen, 2D-Bin-Packing und Parameter-Guide mit 50 Einträgen"]}]};
   </script>
   <script>
 /*
@@ -2410,12 +2415,14 @@ function estimatePrint(p) {
   };
   let shell = vol.outer + vol.inner + vol.top + vol.solid;
   if (shell > p.volume) { const k = p.volume / shell; for (const f in vol) vol[f] *= k; shell = p.volume; }
-  vol.infill = Math.max(0, p.volume - shell) * Math.max(0, Math.min(1, p.infillDensity));
+  const pat = INFILL_PATTERNS[String(p.pattern || '').toLowerCase()] || { seg: 15, vol: 1 };
+  vol.infill = Math.max(0, p.volume - shell) * Math.max(0, Math.min(1, p.infillDensity)) * pat.vol;
   const mvs = p.mvs > 0 ? p.mvs : mvsMat;
   // Beschleunigung: kurze Segmente (~15 mm) erreichen bei a das Tempo sqrt(a*L) nicht – grob beruecksichtigt
   const acc = p.accel || {};
-  const accCap = (a) => (a > 0 ? Math.sqrt(a * 15) : Infinity);
-  const capFor = { outer: accCap(acc.outer || acc.def), inner: accCap(acc.def), infill: accCap(acc.def), top: accCap(acc.top || acc.def), solid: accCap(acc.def) };
+  const accCap = (a, seg) => (a > 0 ? Math.sqrt(a * (seg || 15)) : Infinity);
+  // Infill: Segmentlaenge je Muster – Gyroid/Waben bestehen aus kurzen Kurven und erreichen das Tempo selten
+  const capFor = { outer: accCap(acc.outer || acc.def), inner: accCap(acc.def), infill: accCap(acc.infill || acc.def, pat.seg), top: accCap(acc.top || acc.def), solid: accCap(acc.def) };
   let seconds = 0;
   const eff = {};
   for (const f of Object.keys(vol)) {
@@ -2427,6 +2434,71 @@ function estimatePrint(p) {
   seconds += (p.height / lh) * 2.5;
   const mm3 = vol.outer + vol.inner + vol.top + vol.solid + vol.infill;
   return { mm3, grams: (mm3 / 1000) * props.density, meters: mm3 / FILAMENT_AREA_MM2 / 1000, seconds, effSpeeds: eff };
+}
+
+// Rundheit des Grundriss-Umrisses (konvexe Huelle): 4πA/U² – Kreis 1, Quadrat 0,785, 2:1-Rechteck 0,70
+function hullCircularity(hull) {
+  if (!hull || hull.length < 3) return 0;
+  let a = 0, per = 0;
+  for (let i = 0; i < hull.length; i++) {
+    const [x1, y1] = hull[i], [x2, y2] = hull[(i + 1) % hull.length];
+    a += x1 * y2 - x2 * y1;
+    per += Math.hypot(x2 - x1, y2 - y1);
+  }
+  a = Math.abs(a) / 2;
+  return per > 0 ? Math.min(1, 4 * Math.PI * a / (per * per)) : 0;
+}
+
+// Fuellmuster: Anzeigename, typische Segmentlaenge (mm; kurze, kurvige Wege bremsen ueber die Beschleunigung)
+// und Mengenfaktor (Lightning/Adaptive stuetzen nur dort, wo es noetig ist)
+const INFILL_PATTERNS = {
+  grid:          { label: 'Gitter',          seg: 30, vol: 1 },
+  crosshatch:    { label: 'Crosshatch',      seg: 12, vol: 1 },
+  gyroid:        { label: 'Gyroid',          seg: 4,  vol: 1 },
+  lightning:     { label: 'Blitz (Lightning)', seg: 8, vol: 0.35 },
+  cubic:         { label: 'Kubisch',         seg: 25, vol: 1 },
+  adaptivecubic: { label: 'Adaptiv kubisch', seg: 20, vol: 0.7 },
+  triangles:     { label: 'Dreiecke',        seg: 25, vol: 1 },
+  'tri-hexagon': { label: 'Tri-Hexagon',     seg: 20, vol: 1 },
+  honeycomb:     { label: 'Waben',           seg: 3,  vol: 1 },
+  '3dhoneycomb': { label: '3D-Waben',        seg: 4,  vol: 1 },
+  'zig-zag':     { label: 'Zickzack',        seg: 30, vol: 1 },
+  line:          { label: 'Linien',          seg: 30, vol: 1 },
+  rectilinear:   { label: 'Linien',          seg: 30, vol: 1 },
+  alignedrectilinear: { label: 'Linien (ausgerichtet)', seg: 30, vol: 1 },
+  concentric:    { label: 'Konzentrisch',    seg: 10, vol: 1 },
+  crosszag:      { label: 'Cross Zag',       seg: 20, vol: 1 }
+};
+const SURFACE_PATTERNS = {
+  monotonicline: 'Monoton (Linie)', monotonic: 'Monoton', 'zig-zag': 'Zickzack', rectilinear: 'Linien', alignedrectilinear: 'Linien (ausgerichtet)',
+  concentric: 'Konzentrisch', archimedeanchords: 'Spirale (Archimedes)', octagramspiral: 'Sternspirale', hilbertcurve: 'Hilbert-Kurve'
+};
+function patternLabel(key) {
+  const k = String(key || '').toLowerCase();
+  return (INFILL_PATTERNS[k] && INFILL_PATTERNS[k].label) || SURFACE_PATTERNS[k] || String(key || '–');
+}
+
+// Muster je Festigkeit: leicht = Lightning (stuetzt nur Oberseiten), normal = Crosshatch (kreuzungsfrei, zuegig),
+// fest = Gyroid (gleich fest in alle Richtungen). Passgenau/leicht -> Crosshatch (Lightning traegt keine Waende).
+function chooseInfillPattern(strengthAxis, origPattern, opts) {
+  const o = opts || {};
+  const cur = String(origPattern || 'grid').toLowerCase();
+  const crossing = ['grid', 'triangles', 'stars', 'cubic'].includes(cur);
+  if (strengthAxis === 'strong') return 'gyroid';
+  if (strengthAxis === 'light') return o.precise ? 'crosshatch' : 'lightning';
+  return crossing ? 'crosshatch' : cur;
+}
+
+// Radiales Deck-/Bodenmuster nur fuer runde Teile mit nennenswerter flacher Flaeche (sonst Streifen-/Zentrumsprobleme)
+const ROUND = { MIN_CIRC: 0.88, MIN_FLAT: 0.08 };
+function radialSurfaceFit(objects, side) {
+  const objs = (objects || []).filter(o => o && o.hull);
+  if (!objs.length) return false;
+  return objs.every(o => {
+    const fl = o.flank || {};
+    const flat = side === 'bottom' ? fl.flatDown : fl.flatUp;
+    return hullCircularity(o.hull) >= ROUND.MIN_CIRC && (flat || 0) >= ROUND.MIN_FLAT;
+  });
 }
 
 // Bett-Temperatur: Bambu Studio speichert sie je Plattentyp (textured_plate_temp, hot_plate_temp, …),
@@ -2637,14 +2709,15 @@ function flankStats(flat, matrix) {
   if (!flat || !flat.length) return null;
   const n = transformNormals(flat, matrix);
   const cLo = Math.cos(FLANK.MAX_ANGLE * Math.PI / 180), cHi = Math.cos(FLANK.MIN_ANGLE * Math.PI / 180);
-  let total = 0, up = 0, down = 0;
+  let total = 0, up = 0, down = 0, flatUp = 0, flatDown = 0;
   for (let i = 0; i + 3 < n.length; i += 4) {
     const a = n[i + 3], cz = n[i + 2], ac = Math.abs(cz);
     total += a;
     if (ac >= cLo && ac <= cHi) { if (cz > 0) up += a; else down += a; }
+    else if (ac > cHi) { if (cz > 0) flatUp += a; else flatDown += a; } // (fast) waagerechte Deck-/Bodenflaechen
   }
   if (total <= 0) return null;
-  return { up: up / total, down: down / total, share: (up + down) / total };
+  return { up: up / total, down: down / total, share: (up + down) / total, flatUp: flatUp / total, flatDown: flatDown / total };
 }
 
 // Relevante Slicer-Werte aus einem Getter (Config oder Optimierer-Plan) einsammeln
@@ -2785,7 +2858,7 @@ if (typeof module !== 'undefined' && module.exports) {
     computeConvexHull, pointToSegmentDist, segmentsIntersect, pointInPolygon, hullDistance,
     ViewerGeometry2D, evaluatePlateLayout, detectMaterialCategory, computeAuditScore,
     crc32, patchZip, locateBuild, parseBuildItems, patchBuildItems, meanThickness, isFiligree, FLANK, transformNormals, flankStats, flankInputs, flankRisk, planFlankFix,
-    MATERIAL_PROPS, estimatePrint, bedTempKey, BED_TEMP_KEYS, goalRatings, fitClearance, shrinkPercent, transformDet,
+    MATERIAL_PROPS, estimatePrint, hullCircularity, INFILL_PATTERNS, SURFACE_PATTERNS, patternLabel, chooseInfillPattern, ROUND, radialSurfaceFit, bedTempKey, BED_TEMP_KEYS, goalRatings, fitClearance, shrinkPercent, transformDet,
     scaledObjectCopy, maxFitScalePercent, computeScaledWalls, computeScaledShell, estimateScaleEffort,
     PURPOSES, GOAL_LOOKS, GOAL_STRENGTHS, normalizeProfile, goalAxes, profileFromAxes, computeVerdict, findingKey, annotateFindings, suggestPurpose, shortValue, friendlyParamName, paramRank
   };
@@ -3005,7 +3078,7 @@ const PARAM_KB = {
     what: 'Bestimmt die geometrische Innenstruktur, mit der Hohlräume zwischen den Wänden ausgefüllt werden.',
     effect: 'Beeinflusst Druckzeit, Vibrationsverhalten bei hohen CoreXY-Geschwindigkeiten, gleichmäßige Lastverteilung (Isotropie) und die Abstützung der Deckschichten.',
     pitfalls: 'Kreuzende Muster wie "grid", "triangles" oder "cubic" kreuzen sich auf derselben Schichthöhe. Bei hohen P2S-Geschwindigkeiten rattert die Düse über diese Kreuzungspunkte – Gefahr von Schrittverlusten oder abgerissenen Teilen!',
-    bestPractice: '"gyroid" für maximale Festigkeit in alle Richtungen (kreuzungsfrei, schont die Düse) oder "crosshatch" für hohe Steifigkeit bei noch schnellerer Druckzeit.'
+    bestPractice: 'Belastete Teile: "gyroid" – gleich fest in alle Richtungen, aber durch kurze, kurvige Wege langsamer. Alltag: "crosshatch" – kreuzungsfrei und zügig. Unbelastete Deko/Testdrucke: "lightning" – stützt nur die Oberseiten und spart rund zwei Drittel Infill, trägt aber keine Last. "adaptivecubic" spart Material, stützt bei komplexer Geometrie aber teils schlecht.'
   },
   sparse_infill_density: {
     key: 'sparse_infill_density',
@@ -3235,7 +3308,17 @@ const PARAM_KB = {
     what: 'Legt das Linienmuster der sichtbaren obersten Schicht fest.',
     effect: 'Bestimmt, wie das Licht auf der Oberseite reflektiert wird und ob an Aussparungen/Löchern sichtbare Übergangsnähte entstehen.',
     pitfalls: 'Normales "rectilinear" druckt Teilbereiche aus unterschiedlichen Richtungen – dadurch entstehen hässliche Glanz-Stufen rund um Schraubenlöcher.',
-    bestPractice: '"monotonicline" druckt alle Bahnen konsequent in derselben Richtung und liefert ein absolut homogenes Oberflächenbild.'
+    bestPractice: '"monotonicline" druckt alle Bahnen konsequent in derselben Richtung und liefert ein homogenes Oberflächenbild. Bei runden Teilen mit einer flachen Deckfläche (Deckel, Untersetzer, Dosen) folgt "archimedeanchords" (Spirale) der Rundung – ohne Richtungsstreifen. Radiale Muster zentrieren sich je Teilfläche, für mehrere getrennte Flächen deshalb nicht geeignet.'
+  },
+  bottom_surface_pattern: {
+    key: 'bottom_surface_pattern',
+    title: 'Unterseiten-Muster (Bottom Surface Pattern)',
+    category: 'speed_quality',
+    catLabel: 'Speed & Oberfläche',
+    what: 'Legt das Linienmuster der untersten, auf der Platte liegenden Schicht fest.',
+    effect: 'Auf glatten Platten (Smooth PEI, Cool Plate) ist die Unterseite glänzend und zeigt das Muster deutlich; auf Textured PEI überdeckt die Plattenstruktur das Muster.',
+    pitfalls: 'Auf Textured PEI bringt ein anderes Muster optisch nichts. Radiale Muster bei eckigen oder mehrteiligen Unterseiten erzeugen mehrere unruhige Zentren.',
+    bestPractice: '"monotonic" für eckige Teile. Für runde Unterseiten auf glatter Platte "archimedeanchords" (Spirale) – sieht aus wie gedreht.'
   },
   avoid_crossing_wall: {
     key: 'avoid_crossing_wall',
@@ -4673,7 +4756,17 @@ function runOptimization(dry, opts) {
     applyRule('outer_wall_speed', '90', `${goalName}: ruhige Außenwand (≤ 90 mm/s) gegen Ringing und feine Wellen (VFA).`, 'max');
     applyRule('outer_wall_acceleration', '3000', `${goalName}: sanfte Außenwand-Beschleunigung – weniger Nachschwingen an Kanten.`, 'max');
     applyRule('top_surface_speed', '100', `${goalName}: gleichmäßiger Glanz auf Deckflächen.`, 'max');
-    applyRule('top_surface_pattern', 'monotonicline', 'Einheitliche Extrusionsrichtung ohne Streifenbildung.');
+    // Deck-/Bodenmuster: runde Teile mit flacher Flaeche bekommen ein Spiralmuster, alles andere Monoton (keine Streifen)
+    const objsNow = workPlates.flatMap(p => p.objects);
+    if (radialSurfaceFit(objsNow, 'top')) {
+      applyRule('top_surface_pattern', 'archimedeanchords', `${goalName}: runde Deckfläche – das Spiralmuster (Archimedes) folgt der Rundung, ohne Richtungsstreifen und mit gleichmäßigem Glanz.`);
+    } else {
+      applyRule('top_surface_pattern', 'monotonicline', 'Einheitliche Extrusionsrichtung ohne Streifenbildung.');
+    }
+    const bedNow = plateChoice !== 'auto' ? plateChoice : String(getScalarOrig('curr_bed_type', ''));
+    if (!/textured/i.test(bedNow) && getScalarOrig('bottom_surface_pattern', undefined) !== undefined && radialSurfaceFit(objsNow, 'bottom')) {
+      applyRule('bottom_surface_pattern', 'archimedeanchords', `${goalName}: runde Unterseite auf glatter Platte – die Unterseite glänzt und zeigt das Spiralmuster statt Linien.`);
+    }
     applyRule('ironing_type', 'top', 'Glättet die oberste Deckfläche mit heißer Düse.');
     applyRule('seam_position', 'aligned', 'Versteckt die Z-Naht an einer Bauteilkante.');
     if (String(getScalarOrig('seam_slope_type', '')) === 'none') {
@@ -4684,17 +4777,25 @@ function runOptimization(dry, opts) {
   if (strengthAx === 'light') {
     applyRule('wall_loops', '2', `${goalName}: 2 Wände genügen für unbelastete Teile.`, 'max');
     applyRule('sparse_infill_density', '10%', `${goalName}: 10 % Infill spart Material und Zeit.`, 'max');
-    applyRule('sparse_infill_pattern', 'crosshatch', 'Schnelles, kreuzungsfreies Füllmuster.');
+    if (chooseInfillPattern('light', getScalarOrig('sparse_infill_pattern', 'grid'), { precise }) === 'lightning') {
+      applyRule('sparse_infill_pattern', 'lightning', `${goalName}: Blitz-Infill (Lightning) stützt nur die Oberseiten – rund zwei Drittel weniger Infill. Für unbelastete Teile ideal, trägt aber keine Last.`);
+    } else {
+      applyRule('sparse_infill_pattern', 'crosshatch', `${goalName} + Passgenau: Crosshatch statt Lightning – die Wände brauchen für Maßhaltigkeit Halt von innen.`);
+    }
     applyRule('top_shell_layers', '4', `${goalName}: 4 Deckschichten schließen die Oberseite.`, 'max');
     applyRule('top_shell_thickness', '0.8', `${goalName}: Mindest-Deckschichtdicke 0,8 mm statt mehr Schichten.`, 'max');
     applyRule('bottom_shell_layers', '3', `${goalName}: 3 Bodenschichten.`, 'max');
   } else if (strengthAx === 'normal') {
     applyRule('wall_loops', '3', `${goalName}: 3 Wände – Wände bringen pro Gramm mehr Stabilität als Infill.`, 'min');
     applyRule('sparse_infill_density', '15%', `${goalName}: solide Basis-Fülldichte.`, 'min');
+    const patN = chooseInfillPattern('normal', getScalarOrig('sparse_infill_pattern', 'grid'));
+    if (patN !== String(getScalarOrig('sparse_infill_pattern', 'grid')).toLowerCase()) {
+      applyRule('sparse_infill_pattern', patN, `${goalName}: Crosshatch statt kreuzendem Muster – die Düse rattert nicht über eigene Linien und bleibt zügiger als Gyroid.`);
+    }
   } else {
     applyRule('wall_loops', '5', `${goalName}: 5 Wände – der wirksamste Hebel für Festigkeit (mehr als Infill).`, 'min');
     applyRule('sparse_infill_density', '25%', `${goalName}: 25 % Infill stützt die Wände; mehr bringt kaum zusätzliche Festigkeit.`, 'min');
-    applyRule('sparse_infill_pattern', 'gyroid', 'Gyroid: gleich fest in alle Richtungen.');
+    applyRule('sparse_infill_pattern', 'gyroid', `${goalName}: Gyroid ist in alle Richtungen gleich fest – kostet aber etwas Zeit (kurze, kurvige Wege).`);
     applyRule('top_shell_layers', '5', 'Verstärkte Deckschichten gegen Durchbiegen.', 'min');
     applyRule('bottom_shell_layers', '4', 'Verstärkte Bodenschichten.', 'min');
     applyRule('outer_wall_speed', '120', 'Etwas langsamer: längere Schmelzzeit verbessert die Schichthaftung.', 'max');
@@ -4717,7 +4818,7 @@ function runOptimization(dry, opts) {
   {
     const pat0 = String(getScalarOrig('sparse_infill_pattern', 'grid')).toLowerCase();
     if (['grid', 'triangles', 'stars', 'cubic'].includes(pat0) && !plan['sparse_infill_pattern']) {
-      applyRule('sparse_infill_pattern', 'gyroid', 'Kreuzungsfreies Muster verhindert Düsenrattern bei CoreXY-Speed.');
+      applyRule('sparse_infill_pattern', 'crosshatch', 'Kreuzungsfreies Muster verhindert Düsenrattern bei CoreXY-Speed.');
     }
   }
 
@@ -5161,7 +5262,8 @@ function runOptimization(dry, opts) {
         });
         return;
       }
-      const fix = planFlankFix(o, inp, { keepDensity: false });
+      // Lightning stuetzt Flanken nicht flaechig – dort helfen nur Waende/Schichten, nicht mehr Dichte
+      const fix = planFlankFix(o, inp, { keepDensity: String(cur('sparse_infill_pattern', '')).toLowerCase() === 'lightning' });
       applyRule('wall_loops', String(fix.wall_loops), `${tag}: mehr Wände machen die Haut über dem Infill dicker – das Füllmuster scheint nicht mehr durch.`, 'min');
       applyRule('top_shell_layers', String(fix.top_shell_layers), `${tag}: mehr Deckschichten schließen geneigte Flächen nach oben.`, 'min');
       applyRule('bottom_shell_layers', String(fix.bottom_shell_layers), `${tag}: mehr Bodenschichten schließen geneigte Flächen nach unten (Unterseite der Rundungen).`, 'min');
@@ -6557,6 +6659,17 @@ function renderGoalGauges() {
     </div>`;
   }).join('');
 
+  // Muster: Infill, Deckflaeche, Unterseite – mit Bild, vorher → nachher
+  const patRows = [['sparse_infill_pattern', 'Infill-Muster', 'Füllung innen: bestimmt Festigkeit, Zeit und Material'],
+    ['top_surface_pattern', 'Deckfläche', 'Muster der obersten Schicht: bestimmt Glanz und Struktur'],
+    ['bottom_surface_pattern', 'Unterseite', 'Muster der ersten Schicht (auf glatter Platte sichtbar)']]
+    .filter(([k]) => getVal(a, k) !== null || getVal(b, k) !== null)
+    .map(([k, label, hint]) => {
+      const o = asArray(getVal(a, k))[0], n = asArray(getVal(b, k))[0], changed = String(o) !== String(n);
+      return `<div class="gauge-row pat-row" title="${esc(hint)}"><span>${esc(label)}</span>
+        <div class="pat-pair">${changed ? `<span class="pat-old">${patternIcon(o)}</span><span class="pat-arrow">→</span>` : ''}<span class="pat-new">${patternIcon(n)}</span></div>
+        <span class="gauge-val">${changed ? `${esc(patternLabel(o))} → <b>${esc(patternLabel(n))}</b>` : `<b>${esc(patternLabel(n))}</b> (gleich)`}</span></div>`;
+    }).join('');
   let eff = '';
   const ra = ratingsOf(a), rb = ratingsOf(b);
   const rChip = (label, x, y, hint) => {
@@ -6578,7 +6691,7 @@ function renderGoalGauges() {
     }
   } catch (_) { /* Schaetzung optional */ }
 
-  box.innerHTML = `<h3><span>So verändert dein Ziel die Einstellungen</span><span>○ Original &nbsp;● Vorschlag</span></h3>${rows}${ratingsHtml}${eff}`;
+  box.innerHTML = `<h3><span>So verändert dein Ziel die Einstellungen</span><span>○ Original &nbsp;● Vorschlag</span></h3>${rows}${patRows}${ratingsHtml}${eff}`;
 }
 
 function findingHtml(f) {
@@ -6791,6 +6904,26 @@ function currentMaterialCode(cfgOriginal) {
   return appState.selectedMaterial === 'auto' ? detectMaterialCategory(cfgOriginal).code : appState.selectedMaterial;
 }
 
+// Kleine Musterbilder (24×24) fuer Infill- und Deckflaechen-Muster
+function patternIcon(key) {
+  const k = String(key || '').toLowerCase();
+  const L = (d) => `<path d="${d}" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/>`;
+  let body;
+  if (k === 'grid' || k === 'cubic' || k === 'triangles' || k === 'stars') body = L('M2 8H22M2 16H22M8 2V22M16 2V22');
+  else if (k === 'crosshatch' || k === 'crosszag') body = L('M2 6L6 2M2 12L12 2M2 18L18 2M6 22L22 6M12 22L22 12') + L('M2 2L22 22');
+  else if (k === 'gyroid' || k === 'tpms-d') body = L('M2 6C6 2 8 10 12 6S18 2 22 6M2 12C6 8 8 16 12 12S18 8 22 12M2 18C6 14 8 22 12 18S18 14 22 18');
+  else if (k === 'lightning') body = L('M12 22V13M12 13L6 7M12 13L18 6M6 7L4 2M6 7L9 3M18 6L16 2M18 6L22 4');
+  else if (k === 'honeycomb' || k === '3dhoneycomb' || k === 'tri-hexagon') body = L('M7 3L12 3L14.5 7.5L12 12L7 12L4.5 7.5ZM12 12L14.5 16.5L12 21L7 21L4.5 16.5L7 12M14.5 7.5L19.5 7.5L22 12L19.5 16.5L14.5 16.5');
+  else if (k === 'adaptivecubic') body = L('M2 12H22M12 2V22M2 6H12M6 2V12M12 17H22M17 12V22');
+  else if (k === 'concentric') body = L('M3 3H21V21H3ZM7 7H17V17H7ZM11 11H13V13H11Z');
+  else if (k === 'archimedeanchords') body = L('M12 12m-1 0a1 1 0 1 1 2 0a3 3 0 1 1 -6 0a5 5 0 1 1 10 0a7 7 0 1 1 -14 0a9 9 0 1 1 18 0');
+  else if (k === 'octagramspiral') body = L('M12 2L14 9L21 7L16 12L21 17L14 15L12 22L10 15L3 17L8 12L3 7L10 9Z');
+  else if (k === 'hilbertcurve') body = L('M3 21V15H9V21M15 21V15H21V21M3 3V9H9V3M15 3V9H21V3M9 15H15M9 9H15');
+  else if (k === 'monotonic' || k === 'monotonicline') body = L('M2 5H22M2 10H22M2 15H22M2 20H22') + L('M19 2L22 5L19 8');
+  else body = L('M2 4L22 4M2 9L22 9M2 14L22 14M2 19L22 19');
+  return `<svg class="pat-ico" viewBox="0 0 24 24" width="22" height="22" aria-hidden="true">${body}</svg>`;
+}
+
 // Oberflaeche/Festigkeit (1–5) aus den effektiven Parametern – macht den Tausch Qualitaet ↔ Zeit sichtbar
 function ratingsOf(cfg) {
   const first = (k, fb) => toNum(asArray(getVal(cfg, k))[0], fb);
@@ -6835,12 +6968,15 @@ function estimateState(cfg, plates, profile, matCode) {
   const ironing = String(asArray(getVal(cfg, 'ironing_type'))[0] || 'no ironing') !== 'no ironing';
   const common = {
     wallLoops, lineWidth: lw, topLayers: top, bottomLayers: bot, layerHeight: lh, infillDensity: dens, materialCode: matCode,
+    pattern: asArray(getVal(cfg, 'sparse_infill_pattern'))[0],
     speeds: { outer: first('outer_wall_speed', 200), inner: first('inner_wall_speed', 300), infill: first('sparse_infill_speed', 270),
       top: first('top_surface_speed', 200), solid: first('internal_solid_infill_speed', 250) },
     lineWidths: { outer: lwOf('outer_wall_line_width'), inner: lwOf('inner_wall_line_width'), infill: lwOf('sparse_infill_line_width'),
       top: lwOf('top_surface_line_width'), solid: lwOf('internal_solid_infill_line_width') },
     mvs: first('filament_max_volumetric_speed', 0),
-    accel: { def: first('default_acceleration', 10000), outer: first('outer_wall_acceleration', 0), top: first('top_surface_acceleration', 0) },
+    accel: { def: first('default_acceleration', 10000), outer: first('outer_wall_acceleration', 0), top: first('top_surface_acceleration', 0),
+      infill: (() => { const raw = asArray(getVal(cfg, 'sparse_infill_acceleration'))[0]; const d = first('default_acceleration', 10000);
+        return String(raw).endsWith('%') ? d * toNum(raw, 100) / 100 : (toNum(raw, 0) > 0 ? toNum(raw, 0) : d); })() },
     topThickness: first('top_shell_thickness', 0), bottomThickness: first('bottom_shell_thickness', 0),
     ironing: ironing ? { speed: first('ironing_speed', 30), spacing: first('ironing_spacing', 0.15) } : null
   };

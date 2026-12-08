@@ -1,5 +1,18 @@
 [
   {
+    "version": "5.10.0",
+    "date": "2026-12-08",
+    "title": "Füllmuster passend zum Ziel – radial für runde Teile",
+    "items": [
+      "Infill-Muster je Festigkeit: leicht = Blitz (Lightning, stützt nur die Deckflächen), normal = Crosshatch (kreuzungsfrei, zügig), fest = Gyroid (gleich fest in alle Richtungen)",
+      "„Leicht + Passgenau“ nimmt Crosshatch statt Lightning, weil Lightning Wände und Bohrungen nicht stützt",
+      "Die Zeitschätzung kennt das Muster: kurze, kurvige Wege (Gyroid, Waben) bremsen über die Beschleunigung, Lightning braucht deutlich weniger Material",
+      "Optik „schön“ bei runden Teilen (Grundriss annähernd kreisförmig, flache Deckfläche): Deckfläche als Archimedes-Spirale statt Streifen, auf glatter Platte auch die Unterseite; eckige Teile bleiben monoton",
+      "Die Gauges zeigen Infill-, Deck- und Unterseiten-Muster als kleine Bilder (vorher → nachher); das Lexikon erklärt die Muster, neu mit Unterseiten-Muster",
+      "Neue Testdatei testdata/Rund-Dose.3mf (Zylinder Ø 60 × 20 mm) prüft die Rund-Erkennung im E2E-Test"
+    ]
+  },
+  {
     "version": "5.9.0",
     "date": "2026-12-08",
     "title": "Ziel-Matrix: Wie schön? × Wie fest?",

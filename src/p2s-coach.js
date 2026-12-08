@@ -259,6 +259,17 @@ function renderGoalGauges() {
     </div>`;
   }).join('');
 
+  // Muster: Infill, Deckflaeche, Unterseite – mit Bild, vorher → nachher
+  const patRows = [['sparse_infill_pattern', 'Infill-Muster', 'Füllung innen: bestimmt Festigkeit, Zeit und Material'],
+    ['top_surface_pattern', 'Deckfläche', 'Muster der obersten Schicht: bestimmt Glanz und Struktur'],
+    ['bottom_surface_pattern', 'Unterseite', 'Muster der ersten Schicht (auf glatter Platte sichtbar)']]
+    .filter(([k]) => getVal(a, k) !== null || getVal(b, k) !== null)
+    .map(([k, label, hint]) => {
+      const o = asArray(getVal(a, k))[0], n = asArray(getVal(b, k))[0], changed = String(o) !== String(n);
+      return `<div class="gauge-row pat-row" title="${esc(hint)}"><span>${esc(label)}</span>
+        <div class="pat-pair">${changed ? `<span class="pat-old">${patternIcon(o)}</span><span class="pat-arrow">→</span>` : ''}<span class="pat-new">${patternIcon(n)}</span></div>
+        <span class="gauge-val">${changed ? `${esc(patternLabel(o))} → <b>${esc(patternLabel(n))}</b>` : `<b>${esc(patternLabel(n))}</b> (gleich)`}</span></div>`;
+    }).join('');
   let eff = '';
   const ra = ratingsOf(a), rb = ratingsOf(b);
   const rChip = (label, x, y, hint) => {
@@ -280,7 +291,7 @@ function renderGoalGauges() {
     }
   } catch (_) { /* Schaetzung optional */ }
 
-  box.innerHTML = `<h3><span>So verändert dein Ziel die Einstellungen</span><span>○ Original &nbsp;● Vorschlag</span></h3>${rows}${ratingsHtml}${eff}`;
+  box.innerHTML = `<h3><span>So verändert dein Ziel die Einstellungen</span><span>○ Original &nbsp;● Vorschlag</span></h3>${rows}${patRows}${ratingsHtml}${eff}`;
 }
 
 function findingHtml(f) {
@@ -493,6 +504,26 @@ function currentMaterialCode(cfgOriginal) {
   return appState.selectedMaterial === 'auto' ? detectMaterialCategory(cfgOriginal).code : appState.selectedMaterial;
 }
 
+// Kleine Musterbilder (24×24) fuer Infill- und Deckflaechen-Muster
+function patternIcon(key) {
+  const k = String(key || '').toLowerCase();
+  const L = (d) => `<path d="${d}" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/>`;
+  let body;
+  if (k === 'grid' || k === 'cubic' || k === 'triangles' || k === 'stars') body = L('M2 8H22M2 16H22M8 2V22M16 2V22');
+  else if (k === 'crosshatch' || k === 'crosszag') body = L('M2 6L6 2M2 12L12 2M2 18L18 2M6 22L22 6M12 22L22 12') + L('M2 2L22 22');
+  else if (k === 'gyroid' || k === 'tpms-d') body = L('M2 6C6 2 8 10 12 6S18 2 22 6M2 12C6 8 8 16 12 12S18 8 22 12M2 18C6 14 8 22 12 18S18 14 22 18');
+  else if (k === 'lightning') body = L('M12 22V13M12 13L6 7M12 13L18 6M6 7L4 2M6 7L9 3M18 6L16 2M18 6L22 4');
+  else if (k === 'honeycomb' || k === '3dhoneycomb' || k === 'tri-hexagon') body = L('M7 3L12 3L14.5 7.5L12 12L7 12L4.5 7.5ZM12 12L14.5 16.5L12 21L7 21L4.5 16.5L7 12M14.5 7.5L19.5 7.5L22 12L19.5 16.5L14.5 16.5');
+  else if (k === 'adaptivecubic') body = L('M2 12H22M12 2V22M2 6H12M6 2V12M12 17H22M17 12V22');
+  else if (k === 'concentric') body = L('M3 3H21V21H3ZM7 7H17V17H7ZM11 11H13V13H11Z');
+  else if (k === 'archimedeanchords') body = L('M12 12m-1 0a1 1 0 1 1 2 0a3 3 0 1 1 -6 0a5 5 0 1 1 10 0a7 7 0 1 1 -14 0a9 9 0 1 1 18 0');
+  else if (k === 'octagramspiral') body = L('M12 2L14 9L21 7L16 12L21 17L14 15L12 22L10 15L3 17L8 12L3 7L10 9Z');
+  else if (k === 'hilbertcurve') body = L('M3 21V15H9V21M15 21V15H21V21M3 3V9H9V3M15 3V9H21V3M9 15H15M9 9H15');
+  else if (k === 'monotonic' || k === 'monotonicline') body = L('M2 5H22M2 10H22M2 15H22M2 20H22') + L('M19 2L22 5L19 8');
+  else body = L('M2 4L22 4M2 9L22 9M2 14L22 14M2 19L22 19');
+  return `<svg class="pat-ico" viewBox="0 0 24 24" width="22" height="22" aria-hidden="true">${body}</svg>`;
+}
+
 // Oberflaeche/Festigkeit (1–5) aus den effektiven Parametern – macht den Tausch Qualitaet ↔ Zeit sichtbar
 function ratingsOf(cfg) {
   const first = (k, fb) => toNum(asArray(getVal(cfg, k))[0], fb);
@@ -537,12 +568,15 @@ function estimateState(cfg, plates, profile, matCode) {
   const ironing = String(asArray(getVal(cfg, 'ironing_type'))[0] || 'no ironing') !== 'no ironing';
   const common = {
     wallLoops, lineWidth: lw, topLayers: top, bottomLayers: bot, layerHeight: lh, infillDensity: dens, materialCode: matCode,
+    pattern: asArray(getVal(cfg, 'sparse_infill_pattern'))[0],
     speeds: { outer: first('outer_wall_speed', 200), inner: first('inner_wall_speed', 300), infill: first('sparse_infill_speed', 270),
       top: first('top_surface_speed', 200), solid: first('internal_solid_infill_speed', 250) },
     lineWidths: { outer: lwOf('outer_wall_line_width'), inner: lwOf('inner_wall_line_width'), infill: lwOf('sparse_infill_line_width'),
       top: lwOf('top_surface_line_width'), solid: lwOf('internal_solid_infill_line_width') },
     mvs: first('filament_max_volumetric_speed', 0),
-    accel: { def: first('default_acceleration', 10000), outer: first('outer_wall_acceleration', 0), top: first('top_surface_acceleration', 0) },
+    accel: { def: first('default_acceleration', 10000), outer: first('outer_wall_acceleration', 0), top: first('top_surface_acceleration', 0),
+      infill: (() => { const raw = asArray(getVal(cfg, 'sparse_infill_acceleration'))[0]; const d = first('default_acceleration', 10000);
+        return String(raw).endsWith('%') ? d * toNum(raw, 100) / 100 : (toNum(raw, 0) > 0 ? toNum(raw, 0) : d); })() },
     topThickness: first('top_shell_thickness', 0), bottomThickness: first('bottom_shell_thickness', 0),
     ironing: ironing ? { speed: first('ironing_speed', 30), spacing: first('ironing_spacing', 0.15) } : null
   };
